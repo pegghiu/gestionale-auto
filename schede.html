@@ -158,6 +158,10 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
       <option value="pronta">Pronta</option>
       <option value="consegnata">Consegnata</option>
     </select>
+    <!-- DIVISIONE: popolato da popolaFiltroDivisioni() dalla tabella `divisioni` -->
+    <select id="fDivisione" onchange="filtra()">
+      <option value="">Tutte le divisioni</option>
+    </select>
     <select id="fTipo" onchange="filtra()">
       <option value="">Tutti i tipi</option>
       <option value="aperta">Aperte (senza suffisso)</option>
@@ -187,6 +191,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--ok)" id="kPronte">—</div><div class="kpi-mini-lbl">Pronte</div></div>
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--warn)" id="kCA">—</div><div class="kpi-mini-lbl">Da pagare (-CA)</div></div>
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--purple)" id="kPrev">—</div><div class="kpi-mini-lbl">Preventivi (-S)</div></div>
+    <div class="kpi-mini" style="cursor:pointer" title="Clicca per filtrare le schede dei noleggiatori" onclick="filtraNoleggio()"><div class="kpi-mini-val" style="color:#0B6E7A" id="kNol">—</div><div class="kpi-mini-lbl">Noleggio</div></div>
   </div>
 
   <!-- LISTA SCHEDE -->
@@ -242,6 +247,59 @@ const TIPI = {
   'X':  { label:'-X',      col:'#0B6E7A', bg:'#DEF1F4' },
 };
 
+// ══════════════════════════════════════════════════════════
+// DIVISIONI
+// ══════════════════════════════════════════════════════════
+// Officina / Vendite / noleggiatori. Determinano il prefisso del numero
+// (V, L, A, AL) e chi emette la fattura. Caricate dalla tabella `divisioni`,
+// con fallback locale se non raggiungibile.
+let DIVISIONI = {
+  OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  colore:'#706C65', ordine:10 },
+  VENDITE:  { codice:'VENDITE',  prefisso:'V',  etichetta:'Vendite',  fatturazione:'interna', colore:'#534AB7', ordine:20 },
+  AYVENS:   { codice:'AYVENS',   prefisso:'L',  etichetta:'Ayvens',   fatturazione:'promek',  colore:'#0B6E7A', ordine:30 },
+  ARVAL:    { codice:'ARVAL',    prefisso:'A',  etichetta:'Arval',    fatturazione:'portale', colore:'#854F0B', ordine:40 },
+  ALPHABET: { codice:'ALPHABET', prefisso:'AL', etichetta:'Alphabet', fatturazione:'portale', colore:'#1A4FAA', ordine:50 }
+};
+
+const FATT_LABEL = {
+  promek:  'fatturiamo noi',
+  interna: 'costo interno',
+  portale: 'fatturata sul portale del noleggiatore'
+};
+
+async function caricaDivisioni(){
+  try {
+    const { data, error } = await _sb.from('divisioni')
+      .select('codice, prefisso, etichetta, fatturazione, colore, ordine')
+      .eq('attivo', true)
+      .order('ordine', { ascending: true });
+    if (error) throw error;
+    if (data && data.length) {
+      const map = {};
+      data.forEach(d => { map[String(d.codice).toUpperCase()] = d; });
+      DIVISIONI = map;
+    }
+  } catch(e){
+    console.warn('caricaDivisioni — uso il fallback locale:', e.message||e);
+  }
+  popolaFiltroDivisioni();
+}
+
+function popolaFiltroDivisioni(){
+  const sel = document.getElementById('fDivisione');
+  if (!sel) return;
+  const attuale = sel.value;
+  const lista = Object.values(DIVISIONI).sort((a,b)=>(a.ordine||99)-(b.ordine||99));
+  sel.innerHTML = '<option value="">Tutte le divisioni</option>' +
+    lista.map(d => `<option value="${d.codice}">${d.etichetta}${d.prefisso ? ' (-'+d.prefisso+')' : ''}</option>`).join('') +
+    '<option value="__noleggio">— tutti i noleggiatori —</option>';
+  sel.value = attuale;
+}
+
+function divDi(s){
+  return DIVISIONI[String(s.divisione||'OFFICINA').toUpperCase()] || DIVISIONI.OFFICINA;
+}
+
 // Demo schede — in prod: Supabase
 const LS_KEY = 'gestionale_schede'; // fallback locale
 
@@ -255,6 +313,7 @@ async function init(){
   const a2 = document.getElementById('btnNuovoPreventivo');
   if (a2) a2.href = urlScheda('modo=preventivo');
 
+  await caricaDivisioni();
   await caricaDaSupabase();
   filtra();
 }
@@ -271,6 +330,7 @@ async function caricaDaSupabase(){
       id:      s.id,
       numero:  s.numero,
       tipo:    s.tipo||'',
+      divisione: String(s.divisione||'OFFICINA').toUpperCase(),
       stato:   s.stato,
       data:    s.data,            // data manuale della scheda (resta come prima)
       dataAttivita: s.data,        // verrà sovrascritta sotto se troviamo rapportini/DDT
@@ -283,6 +343,18 @@ async function caricaDaSupabase(){
       rap:     s.n_rapportini||0,
       note:    s.problema||''
     }));
+
+    // ─── Backfill divisione ───
+    // La vista `schede_aperte` potrebbe essere stata creata prima della colonna
+    // `divisione`: se manca, la leggo direttamente da `rapportini`.
+    if (data && data.length && data[0].divisione === undefined) {
+      try {
+        const { data: divs } = await _sb.from('rapportini').select('id, divisione');
+        const mDiv = {};
+        (divs||[]).forEach(r => { if (r.divisione) mDiv[r.id] = String(r.divisione).toUpperCase(); });
+        TUTTE.forEach(s => { if (mDiv[s.id]) s.divisione = mDiv[s.id]; });
+      } catch(e){ console.warn('Backfill divisione fallito (non critico):', e); }
+    }
 
     // ─── Backfill cliente mancante dall'anagrafica ───
     // Molte schede auto-create (da DDT / ore commesse) non hanno cliente_nome.
@@ -449,13 +521,18 @@ function filtra(){
   const stato   = document.getElementById('fStato').value;
   const tipo    = document.getElementById('fTipo').value;
   const tecnico = document.getElementById('fTecnico').value;
+  const divis   = document.getElementById('fDivisione') ? document.getElementById('fDivisione').value : '';
 
   _filtrate = TUTTE.filter(s=>{
     if(stato && s.stato!==stato) return false;
+    if(divis === '__noleggio'){
+      // Tutti i noleggiatori insieme (Ayvens + Arval + Alphabet e futuri)
+      if(divDi(s).fatturazione === 'interna' || (s.divisione||'OFFICINA') === 'OFFICINA') return false;
+    } else if(divis && (s.divisione||'OFFICINA') !== divis) return false;
     if(tipo==='aperta' && s.tipo!=='') return false;
     if(tipo && tipo!=='aperta' && s.tipo!==tipo) return false;
     if(tecnico && s.tecnico!==tecnico) return false;
-    if(q && ![s.numero,s.targa,s.modello,s.cliente,s.note].join(' ').toLowerCase().includes(q)) return false;
+    if(q && ![s.numero,s.targa,s.modello,s.cliente,s.note,divDi(s).etichetta].join(' ').toLowerCase().includes(q)) return false;
     return true;
   });
 
@@ -469,6 +546,11 @@ function renderKpi(){
   document.getElementById('kPronte').textContent = TUTTE.filter(s=>s.stato==='pronta').length;
   document.getElementById('kCA').textContent     = TUTTE.filter(s=>s.tipo==='CA').length;
   document.getElementById('kPrev').textContent   = TUTTE.filter(s=>s.tipo==='S').length;
+  const kNol = document.getElementById('kNol');
+  if (kNol) kNol.textContent = TUTTE.filter(s=>{
+    const d = divDi(s);
+    return d.codice !== 'OFFICINA' && d.fatturazione !== 'interna';
+  }).length;
 }
 
 function renderLista(){
@@ -527,8 +609,26 @@ function renderLista(){
   }
 }
 
+// Scorciatoia dal KPI: mostra tutte le schede dei noleggiatori
+function filtraNoleggio(){
+  const sel = document.getElementById('fDivisione');
+  if (!sel) return;
+  sel.value = sel.value === '__noleggio' ? '' : '__noleggio';
+  filtra();
+}
+
 function rigaScheda(s){
   const tipo = TIPI[s.tipo]||TIPI[''];
+  const div  = divDi(s);
+  // Badge: suffisso completo (prefisso divisione + tipo stato), colorato con
+  // il colore della divisione quando non è officina — così una 26/0041-LF
+  // resta riconoscibile come Ayvens anche dopo la fatturazione.
+  const suffisso  = (div.prefisso||'') + (s.tipo||'');
+  const usaDiv    = div.codice !== 'OFFICINA';
+  const badgeLbl  = suffisso ? '-' + suffisso : tipo.label;
+  const badgeCol  = usaDiv ? (div.colore || tipo.col) : tipo.col;
+  const badgeBg   = usaDiv ? (div.colore || tipo.col) + '1F' : tipo.bg;
+  const badgeTit  = usaDiv ? `${div.etichetta} — ${FATT_LABEL[div.fatturazione]||''}` : tipo.label;
 
   // Estrae HH:MM dall'orario di inserimento, solo se giorno coincide
   let ora = '';
@@ -584,7 +684,7 @@ function rigaScheda(s){
     <div class="sc-cell cell-num-scheda">
       <div class="sc-numscheda-bold">${s.numero}</div>
       <div style="margin-top:4px">
-        <span class="tipo-badge" style="background:${tipo.bg};color:${tipo.col}">${tipo.label}</span>
+        <span class="tipo-badge" style="background:${badgeBg};color:${badgeCol}" title="${badgeTit}">${badgeLbl}</span>
       </div>
     </div>
     <div class="sc-cell">
