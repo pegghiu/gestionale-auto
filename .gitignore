@@ -7,3 +7,4 @@ report-noleggio/
 *.csv
 clienti.csv
 veicoli_anagrafica.csv
+sync.ffs_db
