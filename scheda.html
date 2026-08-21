@@ -1156,6 +1156,7 @@ async function prossimoNumeroRapportino(){
 const SL = {
   id: null, numero: '', numeroBase: '', tipo: 'CA', stato: 'bozza',
   divisione: 'OFFICINA',       // OFFICINA | VENDITE | AYVENS | ARVAL | ALPHABET
+  _loading: false,             // true durante caricaScheda(): sopprime dirty() spurio
   data: '', data_consegna: '',
   targa: '', modello: '', anno: '', km: '',
   tecnico: '', problema: '', sintomi: [],
@@ -1353,6 +1354,12 @@ function popolaTendinaTipi(){
   }
   sel.innerHTML = opts.join('');
   sel.value = SL.tipo || '';
+
+  // Se la divisione ammette un solo suffisso (Vendite -V, Arval -A, Alphabet -AL)
+  // la tendina non offre alcuna scelta e ripeterebbe quanto già detto dalla
+  // tendina Divisione → la nascondo. Resta nel DOM per il JS che la legge.
+  const unicaScelta = ammessi.length <= 1 && ammessi.includes(SL.tipo || '');
+  sel.style.display = unicaScelta ? 'none' : '';
 }
 
 // Cambio divisione dalla tendina: aggiorna prefisso, tipi ammessi e numero
@@ -3714,10 +3721,11 @@ async function caricaDaDDT(ddtId){
 }
 
 async function caricaScheda(id){
+  SL._loading = true;   // sopprime dirty() finché non ho finito di popolare
   try {
     const { data: s, error } = await _sb.from('rapportini')
       .select('*').eq('id', id).single();
-    if(error || !s){ toast('Scheda non trovata','err'); return; }
+    if(error || !s){ toast('Scheda non trovata','err'); SL._loading = false; return; }
 
     SL.id          = s.id;
     SL.numeroBase  = s.numero_base || s.numero;
@@ -3882,6 +3890,14 @@ async function caricaScheda(id){
   } catch(e){
     console.error('caricaScheda:', e);
     toast('Errore caricamento scheda: '+e.message,'err');
+  } finally {
+    // Fine caricamento: da qui in poi dirty() torna attivo e la barra in basso
+    // segna "Modifiche non salvate" solo per modifiche vere dell'utente.
+    SL._loading = false;
+    SL._dirty   = false;
+    const fs = document.getElementById('fStato');
+    if (fs) { fs.textContent = '✓ Salvata'; fs.className = 'fbar-stato saved'; }
+    aggiornaHeaderXL();
   }
 
   // Leggi rapportino in arrivo FUORI dal try-catch — deve sempre eseguire
@@ -4767,6 +4783,10 @@ function fmtDataOra(iso){
 }
 
 function dirty(){
+  // Durante il caricamento della scheda i setter (setTipoScheda, onTarga, ...)
+  // chiamano dirty(): senza questa guardia la scheda risulta "non salvata"
+  // appena aperta, senza che l'utente abbia toccato nulla.
+  if (SL._loading) return;
   SL._dirty = true;
   document.getElementById('fStato').textContent = 'Modifiche non salvate';
   document.getElementById('fStato').className = 'fbar-stato';
