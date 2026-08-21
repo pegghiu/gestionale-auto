@@ -326,6 +326,8 @@ button.btn-blocked:hover{background:var(--ok)}
 .hdr-xl-tipo:hover{border-color:var(--accent)}
 .hdr-xl-tipo:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-l)}
 .hdr-xl-tipo.has-value{background-color:var(--accent-l);border-color:var(--accent);color:var(--accent-d)}
+.hdr-xl-div{max-width:190px;font-weight:800}
+.hdr-xl-div.div-set{background-color:#DEF1F4;border-color:#0B6E7A;color:#0B6E7A}
 .hdr-xl-dates{display:flex;gap:14px;padding-left:14px;border-left:1px solid var(--border)}
 .hdr-xl-date-lbl{font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-l)}
 .hdr-xl-date-val{font-size:13px;font-weight:700;color:var(--dark);font-variant-numeric:tabular-nums}
@@ -384,17 +386,16 @@ button.btn-blocked:hover{background:var(--ok)}
     <div class="hdr-xl-brand">Paghera Auto · Scheda di lavoro</div>
     <div class="hdr-xl-row">
       <div class="hdr-xl-num" id="hNum">Nuova</div>
+      <!-- DIVISIONE: officina / vendite / noleggiatori.
+           Determina il prefisso del suffisso nel numero scheda
+           (V=vendite, L=Ayvens, A=Arval, AL=Alphabet) e i tipi ammessi.
+           Le opzioni sono popolate da popolaTendinaDivisioni() dalla tabella `divisioni`. -->
+      <select id="divisioneScheda" class="hdr-xl-tipo hdr-xl-div" onchange="setDivisione(this.value)">
+        <option value="OFFICINA">Officina</option>
+      </select>
+      <!-- TIPO SCHEDA: le opzioni sono filtrate per divisione da popolaTendinaTipi() -->
       <select id="tipoScheda" class="hdr-xl-tipo" onchange="setTipoScheda(this.value)">
         <option value="">— tipo scheda —</option>
-        <option value="CA">-CA · Da pagare</option>
-        <option value="CAF">-CAF · Conclusa da fatturare (di solito a fine mese)</option>
-        <option value="CP">-CP · Pagata, non ancora fatturata</option>
-        <option value="V">-V · Veicolo in vendita / venduto</option>
-        <option value="R">-R · Pagata con scontrino fiscale</option>
-        <option value="F">-F · Fatturata</option>
-        <option value="FF">-FF · Fatturata su altro veicolo</option>
-        <option value="S">-S · Preventivo</option>
-        <option value="X">-X · Flotta (Arval / Ayvens / Alphabet)</option>
       </select>
       <div class="hdr-xl-tag" id="hTag" style="display:none">—</div>
       <div class="hdr-xl-dates">
@@ -1154,6 +1155,7 @@ async function prossimoNumeroRapportino(){
 // ══════════════════════════════════════════════════════════
 const SL = {
   id: null, numero: '', numeroBase: '', tipo: 'CA', stato: 'bozza',
+  divisione: 'OFFICINA',       // OFFICINA | VENDITE | AYVENS | ARVAL | ALPHABET
   data: '', data_consegna: '',
   targa: '', modello: '', anno: '', km: '',
   tecnico: '', problema: '', sintomi: [],
@@ -1177,6 +1179,9 @@ function init(){
   const oggi = new Date().toISOString().slice(0,10);
   SL.data = oggi;
   document.getElementById('dataAp').value = oggi;
+
+  // Divisioni dal DB (tendine + prefissi). Fallback locale se non raggiungibili.
+  caricaDivisioni();
 
   // Numero scheda formato: 26/0001 (sequenziale — caricato async da Supabase)
   const annoBreve = String(new Date().getFullYear()).slice(-2);
@@ -1262,14 +1267,120 @@ const TIPI_SCHEDA = {
   'F':  { label:'-F',     desc:'Fatturata — fattura emessa e collegata a questa scheda',             colore:'#1F7A35', bg:'#E6F5EB' },
   'FF': { label:'-FF',    desc:'Fatturata su altro veicolo — costi imputati a targa diversa',       colore:'#706C65', bg:'#F0EDE8' },
   'S':  { label:'-S',     desc:'Preventivo — può diventare scheda definitiva',                      colore:'#534AB7', bg:'#EEEDFE' },
-  'X':  { label:'-X',     desc:'Flotta — veicolo Arval / Ayvens / Alphabet, fatturazione dedicata', colore:'#0B6E7A', bg:'#DEF1F4' },
+  'X':  { label:'-X',     desc:'Flotta — veicolo Arval / Ayvens / Alphabet, fatturazione dedicata (legacy: sostituito dal prefisso divisione)', colore:'#0B6E7A', bg:'#DEF1F4' },
 };
 
-function setTipoScheda(tipo){
-  SL.tipo   = tipo;
-  SL.numero = tipo ? SL.numeroBase + '-' + tipo : SL.numeroBase;
+// ══════════════════════════════════════════════════════════
+// DIVISIONI
+// ══════════════════════════════════════════════════════════
+// La divisione arriva dalla colonna N del Google Form ORE COMMESSE ed è
+// salvata in `rapportini.divisione`. Determina:
+//   - il PREFISSO del suffisso nel numero scheda
+//     OFFICINA 26/0041 · VENDITE 26/0041-V · AYVENS 26/0041-L (poi -LF)
+//     ARVAL 26/0041-A · ALPHABET 26/0041-AL
+//   - quali suffissi di stato (tipo) sono selezionabili
+// Fallback hardcoded se la tabella `divisioni` non è raggiungibile.
+let DIVISIONI = {
+  OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  tipi_ammessi:['','CA','CAF','CP','R','F','FF','S'], colore:'#706C65', ordine:10 },
+  VENDITE:  { codice:'VENDITE',  prefisso:'V',  etichetta:'Vendite',  fatturazione:'interna', tipi_ammessi:[''],      colore:'#534AB7', ordine:20 },
+  AYVENS:   { codice:'AYVENS',   prefisso:'L',  etichetta:'Ayvens',   fatturazione:'promek',  tipi_ammessi:['','F'],  colore:'#0B6E7A', ordine:30 },
+  ARVAL:    { codice:'ARVAL',    prefisso:'A',  etichetta:'Arval',    fatturazione:'portale', tipi_ammessi:[''],      colore:'#854F0B', ordine:40 },
+  ALPHABET: { codice:'ALPHABET', prefisso:'AL', etichetta:'Alphabet', fatturazione:'portale', tipi_ammessi:[''],      colore:'#1A4FAA', ordine:50 }
+};
 
-  document.getElementById('tipoScheda').value = tipo;
+const FATT_LABEL = {
+  promek:  'fatturiamo noi',
+  interna: 'costo interno',
+  portale: 'fatturata sul portale del noleggiatore'
+};
+
+function divCorrente(){
+  return DIVISIONI[SL.divisione] || DIVISIONI.OFFICINA;
+}
+
+// Carica le divisioni dal DB (una sola volta) e ripopola le tendine
+async function caricaDivisioni(){
+  try {
+    const { data, error } = await _sb.from('divisioni')
+      .select('codice, prefisso, etichetta, fatturazione, tipi_ammessi, colore, ordine')
+      .eq('attivo', true)
+      .order('ordine', { ascending: true });
+    if (error) throw error;
+    if (data && data.length) {
+      const map = {};
+      data.forEach(d => { map[String(d.codice).toUpperCase()] = d; });
+      DIVISIONI = map;
+    }
+  } catch(e){
+    console.warn('caricaDivisioni — uso il fallback locale:', e.message||e);
+  }
+  popolaTendinaDivisioni();
+  popolaTendinaTipi();
+}
+
+function popolaTendinaDivisioni(){
+  const sel = document.getElementById('divisioneScheda');
+  if (!sel) return;
+  const lista = Object.values(DIVISIONI).sort((a,b)=>(a.ordine||99)-(b.ordine||99));
+  sel.innerHTML = lista.map(d =>
+    `<option value="${d.codice}">${d.etichetta}${d.prefisso ? ' · -'+d.prefisso : ''}</option>`
+  ).join('');
+  sel.value = SL.divisione || 'OFFICINA';
+  if (SL.divisione && SL.divisione !== 'OFFICINA') sel.classList.add('div-set');
+  else sel.classList.remove('div-set');
+}
+
+// Ripopola la tendina dei tipi con i soli suffissi ammessi per la divisione
+function popolaTendinaTipi(){
+  const sel = document.getElementById('tipoScheda');
+  if (!sel) return;
+  const div = divCorrente();
+  const ammessi = Array.isArray(div.tipi_ammessi) && div.tipi_ammessi.length
+    ? div.tipi_ammessi : [''];
+  const opts = ammessi.map(t => {
+    const info = TIPI_SCHEDA[t] || TIPI_SCHEDA[''];
+    const suff = (div.prefisso || '') + (t || '');
+    const etichetta = t === ''
+      ? (suff ? `-${suff} · ${div.etichetta}` : '— nessun suffisso (aperta) —')
+      : `-${suff} · ${(info.desc||'').split('—')[0].trim()}`;
+    return `<option value="${t}">${etichetta}</option>`;
+  });
+  // Se il tipo attuale non è tra gli ammessi (es. scheda legacy con -X),
+  // lo aggiungo comunque per non perderlo silenziosamente
+  if (!ammessi.includes(SL.tipo || '')) {
+    const info = TIPI_SCHEDA[SL.tipo];
+    opts.push(`<option value="${SL.tipo}">-${SL.tipo} · ${(info?.desc||'legacy').split('—')[0].trim()} (legacy)</option>`);
+  }
+  sel.innerHTML = opts.join('');
+  sel.value = SL.tipo || '';
+}
+
+// Cambio divisione dalla tendina: aggiorna prefisso, tipi ammessi e numero
+function setDivisione(codice){
+  const nuova = DIVISIONI[codice] || DIVISIONI.OFFICINA;
+  SL.divisione = nuova.codice;
+  // Se il tipo attuale non è più ammesso, azzero il suffisso di stato
+  const ammessi = Array.isArray(nuova.tipi_ammessi) && nuova.tipi_ammessi.length ? nuova.tipi_ammessi : [''];
+  if (!ammessi.includes(SL.tipo || '')) SL.tipo = '';
+  popolaTendinaDivisioni();
+  popolaTendinaTipi();
+  setTipoScheda(SL.tipo || '');
+  if (nuova.codice !== 'OFFICINA') {
+    toast(`Divisione ${nuova.etichetta} — ${FATT_LABEL[nuova.fatturazione]||''}`, 'info');
+  }
+}
+
+function setTipoScheda(tipo){
+  SL.tipo = tipo;
+  // Numero = numero_base + '-' + prefisso divisione + suffisso stato
+  //   officina: 26/0041 · 26/0041-CAF
+  //   Ayvens:   26/0041-L · 26/0041-LF
+  //   vendite:  26/0041-V · Arval: 26/0041-A · Alphabet: 26/0041-AL
+  const suff = (divCorrente().prefisso || '') + (tipo || '');
+  SL.numero = suff ? SL.numeroBase + '-' + suff : SL.numeroBase;
+
+  const selTipo = document.getElementById('tipoScheda');
+  if (selTipo) selTipo.value = tipo;
   document.getElementById('numeroDisplay').textContent = SL.numero;
   document.getElementById('hNum').textContent = SL.numero;
 
@@ -1287,9 +1398,17 @@ function setTipoScheda(tipo){
 
   const badge = document.getElementById('hBadge');
   if(badge && t){
-    badge.style.background = t.bg;
-    badge.style.color      = t.colore;
-    badge.textContent      = tipo ? t.label : 'Aperta';
+    const div  = divCorrente();
+    const suff = (div.prefisso || '') + (tipo || '');
+    // Divisione diversa da officina → colore della divisione, così una -LF
+    // resta riconoscibile come Ayvens anche dopo la fatturazione
+    const usaDiv = div.codice !== 'OFFICINA';
+    badge.style.background = usaDiv ? (div.colore || t.colore) + '22' : t.bg;
+    badge.style.color      = usaDiv ? (div.colore || t.colore) : t.colore;
+    badge.textContent      = suff ? '-' + suff : 'Aperta';
+    badge.title            = usaDiv
+      ? `${div.etichetta} — ${FATT_LABEL[div.fatturazione] || ''}`
+      : (t.desc || '');
   }
 
   // Evidenzia il select tipoScheda nell'header quando ha un valore
@@ -3602,6 +3721,7 @@ async function caricaScheda(id){
 
     SL.id          = s.id;
     SL.numeroBase  = s.numero_base || s.numero;
+    SL.divisione   = String(s.divisione || 'OFFICINA').toUpperCase();
     SL.stato       = s.stato || 'bozza';
     SL.targa       = s.targa || '';
     SL.modello     = s.modello || '';
@@ -3708,7 +3828,11 @@ async function caricaScheda(id){
     // Se null/assente, verrà auto-popolato da renderRiepilogo al primo render.
     SL.riepilogo_override = s.riepilogo_override || null;
 
-    setTipoScheda(s.tipo || '');
+    // Tendine coerenti con la divisione della scheda, poi compone il numero
+    popolaTendinaDivisioni();
+    SL.tipo = s.tipo || '';
+    popolaTendinaTipi();
+    setTipoScheda(SL.tipo);
 
     // Popola i campi form — optional chaining per evitare crash su elementi mancanti
     const setVal = (id, val) => { const el = document.getElementById(id); if(el) el.value = val||''; };
@@ -3841,6 +3965,7 @@ async function salvaBozzaSilente(){
       numero:         SL.numero,
       numero_base:    SL.numeroBase,
       tipo:           SL.tipo,
+      divisione:      SL.divisione || 'OFFICINA',
       stato:          SL.stato,
       data:           SL.data || new Date().toISOString().slice(0,10),
       targa:          SL.targa,
@@ -3962,6 +4087,7 @@ async function salvaBozza(){
       numero:         SL.numero,
       numero_base:    SL.numeroBase,
       tipo:           SL.tipo,
+      divisione:      SL.divisione || 'OFFICINA',
       stato:          SL.stato,
       data:           SL.data || new Date().toISOString().slice(0,10),
       targa:          SL.targa,
@@ -4031,7 +4157,7 @@ function buildPayload(){
   return {
     scheda: {
       id: SL.id, numero: SL.numero, numeroBase: SL.numeroBase,
-      tipo: SL.tipo, stato: SL.stato,
+      tipo: SL.tipo, divisione: SL.divisione, stato: SL.stato,
       data: SL.data, data_consegna: SL.data_consegna,
       targa: SL.targa, modello: SL.modello, anno: SL.anno, km: parseInt(SL.km)||0,
       tecnico: SL.tecnico, problema: SL.problema,
@@ -4767,12 +4893,20 @@ async function caricaDocumentiCollegati(){
   }
 }
 function _dcRiga(d){
-  const st=_dcStato(d);
-  const sc=d.numero_scontrino_fiscale;
+  const st = _dcStato(d);
+  const sc = d.numero_scontrino_fiscale;
   return `<a href="documento.html?id=${d.id}&_v=${Date.now()}" style="display:grid;grid-template-columns:118px 110px 88px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:var(--rs);margin-bottom:8px;text-decoration:none;color:inherit;background:#FFF">`+
     `<span style="font-family:monospace;font-weight:800;letter-spacing:.03em">${d.numero||'—'}</span>`+
     `<span style="font-size:12px;color:var(--text-m)">${_dcTipo(d.tipo)}</span>`+
     `<span style="font-size:12px;color:var(--text-m)">${_dcData(d.data)}</span>`+
     `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;min-width:0">`+
       `<span style="width:8px;height:8px;border-radius:50%;background:${st.c};flex-shrink:0"></span>${st.t}`+
-      `${sc?` · <span style="font-family:monospace;color:var(--text-m)">${sc}</spa
+      `${sc ? ` · <span style="font-family:monospace;color:var(--text-m)">${sc}</span>` : ''}`+
+    `</span>`+
+    `<span style="font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap">${_dcEuro(d.totale)}</span>`+
+  `</a>`;
+}
+</script>
+
+</body>
+</html>
