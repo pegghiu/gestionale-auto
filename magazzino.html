@@ -64,11 +64,14 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
 .filtri select{flex:1;min-width:140px}
 .vedi{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:44px;padding:0 14px;font-size:15px;font-weight:600;align-self:center}
 .empty{color:var(--text-m);text-align:center;padding:24px 8px}
-#presa{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:70px 16px 16px}
-#presa .box{width:100%;max-width:608px;background:var(--surface);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+#presa,#voce{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:70px 16px 16px}
+#presa .box,#voce .box{width:100%;max-height:calc(100vh - 86px);overflow:auto;max-width:608px;background:var(--surface);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
 #p-tit{font-weight:600}
 .parti{display:flex;flex-wrap:wrap;gap:8px}
 .parti button{min-height:44px;padding:0 14px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:22px;font-size:15px;font-weight:600}
+.parti button[aria-pressed="true"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+.voce-btn{min-height:48px;border:1px dashed var(--accent);background:var(--surface);color:var(--accent-d);border-radius:12px;font-size:15px;font-weight:600;padding:0 14px;margin-bottom:8px;width:100%}
+#v-tit{font-weight:600}
 .p-btn{display:flex;gap:8px;flex-wrap:wrap}
 .p-ok{flex:1;min-width:140px;min-height:52px;border:0;border-radius:10px;background:var(--accent);color:#FFF;font-size:16px;font-weight:600}
 .p-btn .vedi{min-height:52px}
@@ -95,6 +98,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
   </div>
   <div id="stato" class="notice" hidden></div>
   <section id="vista-g">
+    <button id="voce-apri" class="voce-btn" type="button">+ Ricambio usato o intervento (non a magazzino)</button>
     <ul id="lista"></ul>
     <div id="nuovo" class="newcode" hidden>
       <div id="nuovo-txt"></div>
@@ -109,7 +113,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
   <section id="vista-m" hidden>
     <div class="filtri">
       <select id="f-chi" aria-label="Filtra per persona"><option value="">Tutte le persone</option></select>
-      <select id="f-tipo" aria-label="Filtra per tipo"><option value="">Prelievi e carichi</option><option value="-">Solo prelievi</option><option value="+">Solo carichi</option></select>
+      <select id="f-tipo" aria-label="Filtra per tipo"><option value="">Prelievi e carichi</option><option value="-">Solo prelievi</option><option value="+">Solo carichi</option><option value="0">Solo usati e interventi</option></select>
     </div>
     <div class="sum" id="mov-sum"></div>
     <ul id="mov"></ul>
@@ -129,6 +133,35 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     <button type="submit" class="p-ok">Prendo</button>
     <button type="button" class="vedi" id="p-no">Senza targa</button>
     <button type="button" class="vedi" id="p-x">Annulla</button>
+  </div>
+</form></div>
+<div id="voce" hidden><form class="box" id="v-form" autocomplete="off">
+  <div id="v-tit">Ricambio non a magazzino o intervento: finisce sulla scheda del veicolo.</div>
+  <div class="parti" role="group" aria-label="Tipo di voce">
+    <button type="button" data-vt="usato" aria-pressed="true">Ricambio usato o non codificato</button>
+    <button type="button" data-vt="intervento" aria-pressed="false">Intervento</button>
+  </div>
+  <div class="who">
+    <label for="v-desc">Cosa</label>
+    <input id="v-desc" type="text" maxlength="80" autocomplete="off" placeholder="Es. cassetto portaoggetti usato">
+    <div id="v-rapidi" class="parti" hidden>
+      <button type="button" data-vd="EGR off">EGR off</button>
+      <button type="button" data-vd="AdBlue off">AdBlue off</button>
+    </div>
+  </div>
+  <div class="who">
+    <label for="v-targa">Targa del veicolo</label>
+    <input id="v-targa" type="text" autocapitalize="characters" autocomplete="off" placeholder="Es. GJ816RZ" maxlength="10">
+    <div id="v-rec" class="parti" role="group" aria-label="Targhe recenti"></div>
+  </div>
+  <div class="who">
+    <label for="v-prezzo">Prezzo senza IVA (facoltativo)</label>
+    <input id="v-prezzo" type="text" inputmode="decimal" autocomplete="off" placeholder="Es. 60">
+  </div>
+  <div class="app">Se non metti il prezzo, sulla scheda lavori compare l'avviso «prezzo?» e lo completa l'ufficio.</div>
+  <div class="p-btn">
+    <button type="submit" class="p-ok" id="v-ok">Aggiungi alla scheda</button>
+    <button type="button" class="vedi" id="v-x">Annulla</button>
   </div>
 </form></div>
 <div id="toast" hidden><div class="box"><span id="toast-txt"></span><button id="toast-undo" type="button">Annulla</button></div></div>
@@ -182,17 +215,19 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
     if (loaded) $('sum').textContent = stock.reduce((a,s)=>a+(s.qta||0),0) + ' pezzi in magazzino su ' + stock.filter(s=>s.qta>0).length + ' codici';
   }
 
-  const filtered = () => moves.filter(m => (!$('f-chi').value || (m.operatore||'') === $('f-chi').value) && (!$('f-tipo').value || ($('f-tipo').value === '+') === (m.delta > 0)));
+  const filtered = () => moves.filter(m => (!$('f-chi').value || (m.operatore||'') === $('f-chi').value) && (!$('f-tipo').value || ($('f-tipo').value === '0' ? m.delta === 0 : m.delta !== 0 && ($('f-tipo').value === '+') === (m.delta > 0))));
   const quando = m => new Date(m.created_at);
   function renderMoves(){
     const sel = $('f-chi').value, chi = [...new Set(moves.map(m => m.operatore).filter(Boolean))].sort();
     $('f-chi').innerHTML = '<option value="">Tutte le persone</option>' + chi.map(n => '<option value="'+esc(n)+'">'+esc(n)+'</option>').join('');
     $('f-chi').value = chi.includes(sel) ? sel : '';
-    const rows = filtered(), out = rows.filter(m => m.delta < 0).length;
-    $('mov-sum').textContent = moves.length ? rows.length + ' movimenti: ' + out + ' prelievi, ' + (rows.length - out) + ' carichi' : '';
+    const rows = filtered(), out = rows.filter(m => m.delta < 0).length, voci = rows.filter(m => m.delta === 0).length;
+    $('mov-sum').textContent = moves.length ? rows.length + ' movimenti: ' + out + ' prelievi, ' + (rows.length - out - voci) + ' carichi' + (voci ? ', ' + voci + ' usati o interventi' : '') : '';
     $('mov').innerHTML = rows.slice(0, shown).map(m => {
       const d = m.delta>0 ? '+'+m.delta : '−'+Math.abs(m.delta);
       const t = quando(m).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
+      if (m.delta === 0) return '<li class="mv"><div class="d">•</div><div class="t"><b>'+esc(m.codice === 'INTERVENTO' ? 'Intervento' : 'Usato')+'</b> '+esc(m.descrizione||'')+
+        '<div class="m">'+esc(m.operatore||'')+' · '+t+' · targa '+esc(m.targa)+' · '+(m.prezzo ? Number(m.prezzo).toLocaleString('it-IT',{minimumFractionDigits:2})+' €' : 'senza prezzo')+'</div></div></li>';
       return '<li class="mv"><div class="d '+(m.delta>0?'pos':'neg')+'">'+d+'</div><div class="t"><b>'+esc(m.codice)+'</b> '+esc(m.marca||'')+(m.annullo?' (annullo)':'')+
         '<div class="m">'+esc(m.operatore||'')+' · '+t+' · restano '+esc(m.giacenza_dopo)+(m.targa ? ' · targa '+esc(m.targa) : '')+'</div></div></li>';
     }).join('') || '<li class="empty">'+(moves.length ? 'Nessun movimento con questi filtri.' : 'Ancora nessun movimento registrato.')+'</li>';
@@ -204,9 +239,9 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
   $('mov-altri').addEventListener('click', () => { shown += 100; renderMoves(); });
   $('mov-csv').addEventListener('click', () => {
     const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
-    const lines = ['Data;Ora;Persona;Movimento;Quantita;Marca;Codice;Giacenza dopo;Annullo;Targa'].concat(filtered().map(m => {
+    const lines = ['Data;Ora;Persona;Movimento;Quantita;Marca;Codice;Giacenza dopo;Annullo;Targa;Descrizione;Prezzo'].concat(filtered().map(m => {
       const d = quando(m);
-      return [d.toLocaleDateString('it-IT'), d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), q(m.operatore), m.delta>0?'Carico':'Prelievo', Math.abs(m.delta), q(m.marca), q(m.codice), m.giacenza_dopo, m.annullo?'si':'', q(m.targa||'')].join(';');
+      return [d.toLocaleDateString('it-IT'), d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), q(m.operatore), m.delta>0?'Carico':(m.delta<0?'Prelievo':'Voce libera'), Math.abs(m.delta) || 1, q(m.marca), q(m.codice), m.giacenza_dopo == null ? '' : m.giacenza_dopo, m.annullo?'si':'', q(m.targa||''), q(m.descrizione||''), m.prezzo ? String(m.prezzo).replace('.', ',') : ''].join(';');
     }));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'}));
@@ -251,7 +286,7 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
   }
 
   $('lista').addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (!b) return; const d = Number(b.dataset.d); if (d < 0) apriPresa(b.dataset.id); else move(b.dataset.id, d); });
-  $('toast-undo').addEventListener('click', () => { const m = lastMove; lastMove = null; $('toast').hidden = true; if (m) move(m.id, -m.delta, {undo:true, plate:m.plate}); });
+  $('toast-undo').addEventListener('click', () => { const m = lastMove; lastMove = null; $('toast').hidden = true; if (!m) return; if (m.voce) annullaVoce(m.voce); else move(m.id, -m.delta, {undo:true, plate:m.plate}); });
 
   // ---- prelievo: chiede la targa; con la targa il ricambio entra nel gestionale come DDT in ingresso ----
   function apriPresa(id){
@@ -259,11 +294,12 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
     presaId = id;
     $('p-tit').textContent = 'Prendo 1 pezzo ' + s.codice + ' ' + s.marca + '. Per quale veicolo?';
     $('p-targa').value = '';
-    const rec = [...new Set(moves.filter(m => m.targa && m.delta < 0 && !m.annullo).map(m => m.targa))].slice(0, 6);
+    const rec = targheRecenti();
     $('p-rec').innerHTML = rec.map(p => '<button type="button" data-pl="'+esc(p)+'">'+esc(p)+'</button>').join('');
     $('p-rec').hidden = !rec.length;
     $('presa').hidden = false; $('p-targa').focus();
   }
+  function targheRecenti(){ return [...new Set(moves.filter(m => m.targa && m.delta <= 0 && !m.annullo).map(m => m.targa))].slice(0, 6); }
   function chiudiPresa(plate){ const id = presaId; presaId = null; $('presa').hidden = true; if (id && plate !== undefined) move(id, -1, {plate}); }
   $('p-form').addEventListener('submit', ev => {
     ev.preventDefault();
@@ -275,6 +311,59 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
   $('p-no').addEventListener('click', () => chiudiPresa(''));
   $('p-x').addEventListener('click', () => chiudiPresa());
   $('p-rec').addEventListener('click', ev => { const b = ev.target.closest('button[data-pl]'); if (b) chiudiPresa(b.dataset.pl); });
+
+  // ---- ricambio usato / non codificato o intervento (EGR off, AdBlue off…): va in scheda come DDT, prezzo facoltativo ----
+  let voceTipo = 'usato';
+  function disegnaVoce(){
+    document.querySelectorAll('#voce [data-vt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vt === voceTipo));
+    $('v-rapidi').hidden = voceTipo !== 'intervento';
+    $('v-desc').placeholder = voceTipo === 'intervento' ? 'Es. EGR off' : 'Es. cassetto portaoggetti usato';
+  }
+  $('voce-apri').addEventListener('click', () => {
+    if (!op) return;
+    voceTipo = 'usato'; $('v-desc').value = ''; $('v-targa').value = ''; $('v-prezzo').value = ''; disegnaVoce();
+    const rec = targheRecenti();
+    $('v-rec').innerHTML = rec.map(p => '<button type="button" data-pl="'+esc(p)+'">'+esc(p)+'</button>').join('');
+    $('v-rec').hidden = !rec.length;
+    $('voce').hidden = false; $('v-desc').focus();
+  });
+  $('voce').addEventListener('click', ev => {
+    const t = ev.target.closest('button[data-vt]'), d = ev.target.closest('button[data-vd]'), pl = ev.target.closest('button[data-pl]');
+    if (t){ voceTipo = t.dataset.vt; disegnaVoce(); }
+    if (d){ $('v-desc').value = d.dataset.vd; }
+    if (pl){ $('v-targa').value = pl.dataset.pl; }
+  });
+  $('v-x').addEventListener('click', () => { $('voce').hidden = true; });
+  $('v-form').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const desc = $('v-desc').value.trim(), targa = norm($('v-targa').value), ptxt = $('v-prezzo').value.trim().replace(',', '.');
+    if (desc.length < 3){ toast('Scrivi cosa hai montato o fatto.'); $('v-desc').focus(); return; }
+    if (targa.length < 5 || targa.length > 9){ toast('Controlla la targa: non sembra completa.'); $('v-targa').focus(); return; }
+    let prezzo = null;
+    if (ptxt !== ''){ prezzo = Number(ptxt); if (!isFinite(prezzo) || prezzo < 0){ toast('Controlla il prezzo: scrivi solo il numero, es. 60 oppure 245,90.'); $('v-prezzo').focus(); return; } if (prezzo === 0) prezzo = null; }
+    $('v-ok').disabled = true;
+    try {
+      const r = await _sb.rpc('mag_voce_libera', { p_token: op.token, p_tipo: voceTipo, p_descrizione: desc, p_targa: targa, p_prezzo: prezzo });
+      if (r.error){
+        if (/SESSIONE_NON_VALIDA/.test(r.error.message || '')){ $('voce').hidden = true; return sessionePersa(); }
+        toast('Voce non registrata. Controlla la connessione e riprova.'); return;
+      }
+      const d = r.data || {};
+      if (!d.ok){ toast(d.errore || 'Voce non registrata.'); return; }
+      $('voce').hidden = true; lastMove = { voce: d.id };
+      toast('Aggiunto alla scheda di ' + targa + (d.senza_prezzo ? '. Senza prezzo: in scheda comparirà l\'avviso.' : '.'), true);
+      await carica(true);
+    } catch(e){ toast('Voce non registrata. Controlla la connessione e riprova.'); }
+    finally { $('v-ok').disabled = false; }
+  });
+  async function annullaVoce(id){
+    try {
+      const r = await _sb.rpc('mag_voce_annulla', { p_token: op.token, p_id: id });
+      if (r.error){ toast('Annullo non riuscito. Controlla la connessione e riprova.'); return; }
+      toast(r.data && r.data.ok ? 'Voce annullata.' : (r.data && r.data.errore) || 'Annullo non riuscito.');
+      await carica(true);
+    } catch(e){ toast('Annullo non riuscito. Controlla la connessione e riprova.'); }
+  }
 
   $('nuovo-btn').addEventListener('click', () => {
     const brand = $('n-marca').value.trim();
@@ -299,7 +388,7 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
 
   (async function start(){
     await accedi(); await carica();
-    setInterval(() => { if (!document.hidden && op && !busy.size && presaId === null) carica(true); }, 30000);
+    setInterval(() => { if (!document.hidden && op && !busy.size && presaId === null && $('voce').hidden) carica(true); }, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && op) carica(true); });
   })();
 })();

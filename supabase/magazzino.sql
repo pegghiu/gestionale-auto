@@ -198,3 +198,73 @@ grant execute on function public.mag_movimento(uuid, text, int, text, boolean, t
 insert into public.operatori (nome, attivazione_fino_al)
 select n, now() + interval '14 days' from unnest(array['Marco','Cristian','Davide','Ivan','Stagista','Luca','Andrea','Bepi']) n
 on conflict (nome) do nothing;
+
+-- ============================================================
+-- VOCI LIBERE: ricambi usati / non codificati e interventi (EGR off, AdBlue off…)
+-- Aggiunto il 27/12/2026. Prezzo facoltativo: senza prezzo la riga arriva in scheda a 0
+-- e la scheda lavori mostra l'avviso "prezzo?".
+-- ============================================================
+alter table public.mag_movimenti add column if not exists descrizione text;
+alter table public.mag_movimenti add column if not exists prezzo numeric;
+
+create or replace function public.mag_voce_libera(p_token uuid, p_tipo text, p_descrizione text, p_targa text, p_prezzo numeric default null) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  o public.operatori; v_ddt uuid;
+  v_mov uuid := gen_random_uuid();
+  v_targa text := upper(regexp_replace(coalesce(p_targa, ''), '[^A-Za-z0-9]', '', 'g'));
+  v_desc text := upper(trim(regexp_replace(coalesce(p_descrizione, ''), '\s+', ' ', 'g')));
+  v_int boolean := coalesce(p_tipo, '') = 'intervento';
+  v_cod text;
+  v_prezzo numeric := case when p_prezzo is not null and p_prezzo > 0 then round(p_prezzo, 2) else 0 end;
+  v_data date := (now() at time zone 'Europe/Rome')::date;
+begin
+  o := _op_da_token(p_token);
+  if length(v_targa) < 5 or length(v_targa) > 9 then
+    return jsonb_build_object('ok', false, 'errore', 'Controlla la targa: non sembra completa.');
+  end if;
+  if length(v_desc) < 3 then
+    return jsonb_build_object('ok', false, 'errore', 'Scrivi cosa hai montato o fatto.');
+  end if;
+  if v_prezzo > 100000 then
+    return jsonb_build_object('ok', false, 'errore', 'Controlla il prezzo.');
+  end if;
+  v_desc := left(v_desc, 80);
+  -- codice diverso per ogni voce: così il listino articoli non ripropone il prezzo di un'altra voce
+  v_cod := case when v_int then 'INT-' else 'USATO-' end || upper(left(v_mov::text, 6));
+  insert into ddt_in_arrivo (email_da, email_oggetto, email_data, ddt_estratto, stato)
+  values ('', 'Voce officina ' || v_targa || ' del ' || to_char(v_data, 'DD/MM/YYYY'),
+          (v_data::text || 'T00:00:00+00')::timestamptz,
+          jsonb_build_object(
+            'data', v_data::text, '_file', '', 'numero', 'OFF/' || v_mov::text, 'ordine', '', 'telaio', '',
+            'causale', case when v_int then 'Intervento officina' else 'Ricambio non codificato' end,
+            'modello', '', 'fornitore', 'OFFICINA PAGHERA AUTO',
+            'riferimento', v_targa || ' officina ' || o.nome, 'tipo_movimento', 'entrata', 'rif_ddt_originale', '',
+            'targa', v_targa,
+            'righe', jsonb_build_array(jsonb_build_object(
+              'qty', 1, 'tipo', 'ricambio', 'codice', v_cod, 'descrizione', v_desc,
+              'prezzo_netto', 0, 'prezzo_listino', v_prezzo, 'prezzo_da_confermare', v_prezzo = 0))),
+          'da_confermare')
+  returning id into v_ddt;
+  insert into mag_movimenti (id, articolo_id, codice, marca, delta, operatore, targa, giacenza_dopo, annullo, ddt_id, descrizione, prezzo)
+  values (v_mov, 'VOCE', case when v_int then 'INTERVENTO' else 'USATO' end, '', 0, o.nome, v_targa, null, false, v_ddt, v_desc, nullif(v_prezzo, 0));
+  return jsonb_build_object('ok', true, 'id', v_mov, 'senza_prezzo', v_prezzo = 0);
+end $$;
+
+create or replace function public.mag_voce_annulla(p_token uuid, p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare o public.operatori; m public.mag_movimenti;
+begin
+  o := _op_da_token(p_token);
+  select * into m from mag_movimenti where id = p_id and articolo_id = 'VOCE' and operatore = o.nome;
+  if not found then return jsonb_build_object('ok', false, 'errore', 'Voce non trovata.'); end if;
+  delete from ddt_in_arrivo where id = m.ddt_id and stato = 'da_confermare';
+  if not found then
+    return jsonb_build_object('ok', false, 'errore', 'La voce è già stata messa in scheda: avvisa l''ufficio di toglierla.');
+  end if;
+  delete from mag_movimenti where id = m.id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+grant execute on function public.mag_voce_libera(uuid, text, text, text, numeric) to anon, authenticated;
+grant execute on function public.mag_voce_annulla(uuid, uuid) to anon, authenticated;
