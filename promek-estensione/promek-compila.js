@@ -1,0 +1,145 @@
+// Compila il modulo di ProMEK con i dati della scheda. NON salva: l'ultimo passo resta a chi guarda.
+(function(){
+  if(window.__pmkCompila) return; window.__pmkCompila = true;
+  var $ = window.jQuery;
+  function pausa(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  async function quieto(max){                       // aspetta che ProMEK finisca le sue richieste
+    var t0 = Date.now(); await pausa(150);
+    while($.active > 0 && Date.now() - t0 < (max || 8000)) await pausa(100);
+    await pausa(120);
+  }
+  function num(n, dec){ return (Math.round((Number(n)||0) * Math.pow(10, dec||2)) / Math.pow(10, dec||2)).toFixed(dec||2); }
+  function euro(n){ return '€ ' + (Number(n)||0).toLocaleString('it-IT', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+  function leggiTotale(){
+    var t = ($('#totale_documento').text() || '').replace(/[^\d.,-]/g, '');
+    if(/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+    return parseFloat(t) || 0;
+  }
+  function righe(){ return $('#table-doc tbody tr').filter(function(){ return $(this).find('.elimina').length > 0; }).length; }
+  function chiudiAvvisi(){
+    var testo = '';
+    $('#dialog-alert:visible, #modal-alert:visible').each(function(){
+      testo += ' ' + $(this).find('.modal-body').text().replace(/\s+/g, ' ').trim();
+      $(this).find('button').first().trigger('click');
+    });
+    return testo.trim();
+  }
+  function fuori(nome){ return $('[name="' + nome + '"]').filter(function(){ return !$(this).closest('.modal').length; }).first(); }
+  function metti($el, v){ $el.val(v).trigger('input').trigger('keyup').trigger('change').trigger('blur'); }
+  function scegliIva($sel, pct){
+    if(pct == null || Number(pct) === 22) return true;
+    var trovata = null;
+    $sel.find('option').each(function(){ if($(this).text().trim() === Number(pct) + '%') trovata = this.value; });
+    if(trovata == null) return false;
+    $sel.val(trovata).trigger('change'); return true;
+  }
+
+  var $barra;
+  function barra(html, colore){
+    if(!$barra){
+      $barra = $('<div id="pmk-barra"></div>').css({ position:'fixed', left:0, right:0, bottom:0, zIndex:99999, padding:'12px 18px',
+        color:'#FFF', fontSize:'15px', lineHeight:1.45, boxShadow:'0 -4px 18px rgba(0,0,0,.3)', fontFamily:'Arial, sans-serif' }).appendTo(document.body);
+    }
+    $barra.css('background', colore || '#1A1A1A').html(html);
+  }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  async function compila(job){
+    var avvisi = [];
+    var nome = job.tipo === 'fattura' ? 'Fattura' : 'Documento non fiscale';
+    barra('<b>Gestionale Paghera Auto</b> — compilo ' + nome + ' dalla scheda ' + esc(job.numero) + '… non toccare la pagina.');
+    try {
+      // 1. Veicolo e cliente dalla targa (anagrafica ProMEK, non consuma crediti)
+      var targa = String(job.targa || '').toUpperCase().replace(/\s+/g, '');
+      var agganciata = false;
+      if(targa.length >= 4){
+        var $t = $('#targa');
+        $t.val(targa).trigger('input');
+        try { $t.autocomplete('search', targa); } catch(e){}
+        var $voce = $();
+        for(var i = 0; i < 40 && !$voce.length; i++){
+          await pausa(150);
+          var $menu; try { $menu = $t.autocomplete('widget'); } catch(e){ $menu = $(); }
+          $voce = $menu.find('li').filter(function(){ return $(this).text().toUpperCase().replace(/\s+/g, '').indexOf(targa) === 0; }).first();
+          if(!$voce.length && i > 8 && $.active === 0 && $menu.find('li').length === 0) break;
+        }
+        if($voce.length){
+          var $clic = $voce.find('a,div').first(); if(!$clic.length) $clic = $voce;
+          $clic.trigger('mouseenter').trigger('click');
+          await quieto(10000);
+          agganciata = !!(fuori('head[nominativo]').val() || '').trim();
+        } else {
+          try { $t.autocomplete('close'); } catch(e){}
+          $t.val('');
+        }
+      }
+      if(!agganciata) avvisi.push('Targa ' + (targa || '(mancante)') + ' non trovata nell’anagrafica ProMEK: scegli cliente e veicolo a mano' + (job.cliente ? ' (in scheda: ' + job.cliente + ')' : '') + '.');
+      if($('#modal-scelta-veicolo:visible').length) avvisi.push('Il cliente ha più veicoli: scegli quello giusto nella finestra aperta.');
+
+      // 2. Km
+      if(job.km) metti(fuori('head[km]'), String(job.km));
+
+      // 3. Manodopera
+      for(var m = 0; m < (job.manodopera || []).length; m++){
+        var md = job.manodopera[m], prima = righe();
+        $('#modal-manodopera-button').trigger('click');
+        var $M = $('#modal-manodopera');
+        for(var k = 0; k < 30 && !$M.is(':visible'); k++) await pausa(100);
+        await pausa(250);
+        metti($M.find('[name="quantita"]'), num(md.ore, 2));
+        metti($M.find('[name="prezzo_vendita"]'), num(md.prezzo, 2));
+        if(md.sconto) metti($M.find('[name="sconto1"]'), num(md.sconto, 2));
+        metti($M.find('[name="descrizione"]'), md.descrizione || 'Manodopera');
+        await pausa(150);
+        $('#modal-manodopera-insert').trigger('click');
+        for(var k2 = 0; k2 < 40 && righe() <= prima; k2++) await pausa(100);
+        var a1 = chiudiAvvisi();
+        if(righe() <= prima){ avvisi.push('Manodopera non inserita (' + num(md.ore) + ' h × ' + num(md.prezzo) + ')' + (a1 ? ': ' + a1 : '') + '.'); $M.find('#modal-manodopera-cancel').trigger('click'); }
+        await pausa(350);
+      }
+
+      // 4. Ricambi
+      for(var r = 0; r < (job.ricambi || []).length; r++){
+        var ri = job.ricambi[r], prima2 = righe();
+        metti(fuori('codice'), ri.codice || '');
+        await quieto(5000);
+        metti(fuori('descrizione'), ri.descrizione || ri.codice || 'Ricambio');
+        metti(fuori('prezzo_vendita'), num(ri.prezzo, 2));
+        metti(fuori('quantita'), num(ri.qty, 2));
+        metti(fuori('sconto1'), ri.sconto ? num(ri.sconto, 2) : '');
+        if(!scegliIva(fuori('iva_id'), ri.iva)) avvisi.push('Aliquota IVA ' + ri.iva + '% non trovata per ' + (ri.codice || ri.descrizione) + ': controlla la riga.');
+        await pausa(120);
+        $('#inserisci-riga-button').trigger('click');
+        for(var k3 = 0; k3 < 50 && righe() <= prima2; k3++) await pausa(100);
+        await quieto(5000);
+        var a2 = chiudiAvvisi();
+        if(righe() <= prima2){ avvisi.push('Riga non inserita: ' + (ri.codice || '') + ' ' + (ri.descrizione || '') + (a2 ? ' (' + a2 + ')' : '') + '.'); $('#annulla-inserisci-riga-button').trigger('click'); }
+      }
+
+      // 5. Nota interna (non va in stampa)
+      var $nota = $('textarea[name="head[nota_non_in_stampa]"]');
+      if($nota.length && !$nota.val()) metti($nota, 'Scheda gestionale ' + job.numero);
+
+      // 6. Controllo del totale
+      await quieto(4000);
+      var tot = leggiTotale(), atteso = Number(job.totale) || 0;
+      var uguale = Math.abs(tot - atteso) <= 0.02;
+      if(!uguale) avvisi.push('Totale diverso: scheda ' + euro(atteso) + ', ProMEK ' + euro(tot) + '.');
+      window.scrollTo(0, 0);
+      barra('<b>' + nome + ' compilata dalla scheda ' + esc(job.numero) + '</b> — totale ' + euro(tot) +
+        (uguale ? ' (uguale alla scheda)' : '') + '. Non è salvata: controlla e premi «Salva e continua».' +
+        (avvisi.length ? '<br>⚠️ ' + avvisi.map(esc).join('<br>⚠️ ') : '') +
+        ' <a href="#" id="pmk-chiudi" style="color:#FFF;margin-left:10px;text-decoration:underline">nascondi</a>',
+        avvisi.length ? '#B82020' : '#1F7A35');
+      $('#pmk-chiudi').on('click', function(e){ e.preventDefault(); $barra.remove(); $barra = null; });
+    } catch(e){
+      barra('<b>Compilazione interrotta</b> alla scheda ' + esc(job.numero) + ': ' + esc(e && e.message || e) + '. Niente è stato salvato: completa a mano o chiudi la pagina.', '#B82020');
+    }
+  }
+
+  window.addEventListener('message', function(ev){
+    if(ev.source !== window || !ev.data || ev.data.source !== 'pmk-ext' || ev.data.type !== 'PMK_COMPILA' || !ev.data.job) return;
+    if(!$ || !$('#inserisci-riga-button').length){ return; }
+    compila(ev.data.job);
+  });
+})();

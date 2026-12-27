@@ -7,6 +7,9 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Ore e interventi — Paghera Auto</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1A1A1A">
+<link rel="apple-touch-icon" href="icona-192.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <style>
 /* Pagina per i ragazzi in officina: sostituisce il modulo Google "ORE COMMESSE".
@@ -96,6 +99,11 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
 
   <form id="vista-n" autocomplete="off" novalidate>
     <div class="card">
+      <h2>Cosa segni?</h2>
+      <div id="tipi" class="chips" role="group" aria-label="Tipo di inserimento"></div>
+      <div id="tipo-aiuto" class="aiuto" hidden></div>
+    </div>
+    <div class="card" id="card-veicolo">
       <h2>Veicolo</h2>
       <div>
         <label for="targa">Targa</label>
@@ -117,12 +125,12 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     </div>
 
     <div class="card">
-      <h2>Ore lavorate</h2>
+      <h2 id="ore-tit">Ore lavorate</h2>
       <div id="ore"></div>
       <button id="ore-piu" class="link" type="button">+ Aggiungi un collega</button>
     </div>
 
-    <div class="card">
+    <div class="card" id="card-olio">
       <h2>Olio motore <small>se l'hai cambiato o rabboccato</small></h2>
       <div id="olio" class="chips" role="group" aria-label="Olio motore"></div>
       <div id="olio-box" class="due" hidden>
@@ -132,10 +140,12 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     </div>
 
     <div class="card">
-      <h2>Lavoro fatto</h2>
+      <h2 id="note-tit">Lavoro fatto</h2>
       <textarea id="note" maxlength="1000" placeholder="Es. tagliando, pastiglie anteriori, controllo rumore sospensione"></textarea>
-      <a class="link" href="magazzino.html">Hai preso ricambi? Segnali nel Magazzino</a>
-      <div class="aiuto">I ricambi presi dal magazzino con la targa finiscono da soli sulla stessa scheda.</div>
+      <div id="mag-box" style="display:flex;flex-direction:column;gap:10px">
+        <a class="link" href="magazzino.html">Hai preso ricambi? Segnali nel Magazzino</a>
+        <div class="aiuto">I ricambi presi dal magazzino con la targa finiscono da soli sulla stessa scheda.</div>
+      </div>
     </div>
   </form>
 
@@ -143,6 +153,14 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     <h2>Le mie ore di oggi</h2>
     <div class="tot" id="oggi-tot"></div>
     <ul id="oggi"></ul>
+  </section>
+
+  <section id="card-push" class="card" hidden>
+    <h2>Promemoria sul telefono</h2>
+    <div id="push-txt" class="aiuto"></div>
+    <button id="push-btn" class="link" type="button" hidden></button>
+    <button id="push-prova" class="link" type="button" hidden>Manda una notifica di prova</button>
+    <button id="push-via" class="link" type="button" hidden style="border-color:var(--border);color:var(--text-m)">Disattiva su questo telefono</button>
   </section>
 </div>
 
@@ -161,6 +179,14 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   const $ = id => document.getElementById(id);
   const DIVISIONI = [['OFFICINA','Officina'],['VENDITE','Vendite'],['ARVAL','Arval'],['AYVENS','Ayvens'],['ALPHABET','Alphabet']];
   const OLI = ['5W-30','5W-30 STELLANTIS','0W-20','0W-30','Altro'];
+  // Tipi di inserimento. Lavoro e presa/riconsegna vanno sulla scheda del veicolo; ferie e varie restano senza veicolo
+  // (le varie vanno giustificate e finiscono nel rapporto di rendimento di fine mese).
+  const TIPI = {
+    lavoro:           { nome: 'Lavoro su veicolo',  veicolo: true,  ore: 'Ore lavorate',            note: 'Lavoro fatto',               segna: 'Es. tagliando, pastiglie anteriori, controllo rumore sospensione' },
+    presa_riconsegna: { nome: 'Presa e riconsegna', veicolo: true,  ore: 'Ore di presa e riconsegna', note: 'Nota (facoltativa)',        segna: 'Es. ritiro dal cliente a Desenzano', aiuto: 'Le ore finiscono sulla scheda del veicolo come «Presa e riconsegna veicolo».' },
+    ferie:            { nome: 'Ferie o permesso',   veicolo: false, ore: 'Ore di ferie o permesso', note: 'Nota (facoltativa)',          segna: 'Es. permesso per visita', aiuto: 'Giornata intera: 8 ore.' },
+    varie:            { nome: 'Varie',              veicolo: false, ore: 'Ore',                     note: 'Motivo (obbligatorio)',       segna: 'Es. pulizia officina, corso, sistemazione magazzino', aiuto: 'Ore non legate a un veicolo: vanno giustificate ed entrano nel rapporto di rendimento di fine mese.' }
+  };
   const RAPIDE = [0.5,1,1.5,2,3,4,6,8];
   // ---- PERIODO DI PROVA: la stessa riga va anche al modulo Google "ORE COMMESSE 2026" (quindi al foglio). ----
   // Nelle note viaggia il marcatore #M-XXXXXXXX: process-ore-commesse lo riconosce e non crea doppioni.
@@ -179,7 +205,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   const SCALA = FOGLIO.attivo ? [0].concat(FOGLIO.valori) : null;
   const CODA = 'pa_foglio_coda';
   let op = null, schede = [], nomi = [], oggi = [], loaded = false, sending = false, invioFoglio = false;
-  let divisione = 'OFFICINA', olio = '', righe = [], rigaId = 1, ultimo = null, toastTimer = null, cercata = null, cercaTimer = null;
+  let divisione = 'OFFICINA', olio = '', righe = [], rigaId = 1, ultimo = null, toastTimer = null, cercata = null, cercaTimer = null, tipo = 'lavoro', pushChiave = null, promemoriaOra = '17:45';
 
   const norm = s => String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -219,6 +245,14 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('div-box').hidden = !!s || t.length < 4;   // la commessa si sceglie solo per una scheda nuova
     $('divisioni').innerHTML = DIVISIONI.map(d => '<button type="button" data-d="'+d[0]+'" aria-pressed="'+(d[0]===divisione)+'">'+d[1]+'</button>').join('');
   }
+  function disegnaTipo(){
+    const t = TIPI[tipo];
+    $('tipi').innerHTML = Object.keys(TIPI).map(k => '<button type="button" data-tp="'+k+'" aria-pressed="'+(k===tipo)+'">'+TIPI[k].nome+'</button>').join('');
+    $('tipo-aiuto').textContent = t.aiuto || ''; $('tipo-aiuto').hidden = !t.aiuto;
+    $('card-veicolo').hidden = !t.veicolo; $('card-olio').hidden = tipo !== 'lavoro'; $('mag-box').hidden = tipo !== 'lavoro';
+    $('ore-tit').textContent = t.ore; $('note-tit').textContent = t.note; $('note').placeholder = t.segna;
+    riepiloga();
+  }
   function disegnaOre(){
     $('ore').innerHTML = righe.map(r => {
       const liberi = nomi.filter(n => n === r.nome || !righe.some(x => x.nome === n));
@@ -240,27 +274,30 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   }
   function riepiloga(){
     const tot = righe.reduce((a,r) => a + (r.nome ? r.ore : 0), 0), t = norm($('targa').value);
+    if (!TIPI[tipo].veicolo){ $('riepilogo').innerHTML = '<b>'+TIPI[tipo].nome+'</b> · ' + (tot ? fmtH(tot)+' h' : 'nessuna ora'); return; }
     $('riepilogo').innerHTML = t ? '<b>'+esc(t)+'</b> · ' + (tot ? fmtH(tot)+' h' : 'nessuna ora') : 'Scrivi la targa';
   }
   function disegnaOggi(){
     const vive = oggi.filter(x => !x.annullato);
     const mie = vive.reduce((a,x) => a + x.ore.filter(o => op && o.operatore === op.nome).reduce((b,o) => b + o.ore, 0), 0);
-    const nv = new Set(vive.map(x => x.targa)).size;
-    $('oggi-tot').innerHTML = vive.length ? 'Oggi hai segnato <b>'+fmtH(mie)+' h</b> su '+nv+' veicol'+(nv===1?'o':'i') : '';
+    const nv = new Set(vive.filter(x => x.targa).map(x => x.targa)).size;
+    $('oggi-tot').innerHTML = vive.length ? 'Oggi hai segnato <b>'+fmtH(mie)+' h</b>' + (nv ? ' su '+nv+' veicol'+(nv===1?'o':'i') : '') : '';
     $('oggi').innerHTML = oggi.map(x => {
       const tot = x.ore.reduce((a,o) => a + o.ore, 0);
       const det = [x.annullato ? 'ANNULLATO' : '', x.da && op && x.da !== op.nome ? 'inserito da '+x.da : '', x.ore.map(o => o.operatore+' '+fmtH(o.ore)+' h').join(', '), x.olio ? 'olio '+x.olio+(x.litri?' '+fmtH(x.litri)+' l':'') : '', x.note].filter(Boolean).join(' · ');
-      return '<li class="mv"'+(x.annullato?' style="opacity:.55"':'')+'><div class="d">'+fmtH(tot)+' h</div><div class="t"><b>'+esc(x.targa)+'</b> scheda '+esc(x.numero)+
+      const cosa = x.tipo === 'ferie' ? '<b>Ferie o permesso</b>' : x.tipo === 'varie' ? '<b>Varie</b>' : '<b>'+esc(x.targa)+'</b> scheda '+esc(x.numero);
+      return '<li class="mv"'+(x.annullato?' style="opacity:.55"':'')+'><div class="d">'+fmtH(tot)+' h</div><div class="t">'+cosa+
         '<div class="m">'+esc(x.ora)+(det ? ' · '+esc(det) : '')+'</div></div>'+(x.annullabile ? '<button type="button" data-a="'+esc(x.id)+'">Annulla</button>' : '')+'</li>';
     }).join('') || '<li class="empty">Oggi non hai ancora registrato ore.</li>';
   }
   function azzera(){
     $('targa').value = ''; $('km').value = ''; $('litri').value = ''; $('olio-altro').value = ''; $('note').value = '';
-    olio = ''; divisione = 'OFFICINA'; righe = [{id:rigaId++, nome: op && nomi.includes(op.nome) ? op.nome : '', ore: 0}];
-    disegnaVeicolo(); disegnaOre(); disegnaOlio();
+    olio = ''; divisione = 'OFFICINA'; tipo = 'lavoro'; righe = [{id:rigaId++, nome: op && nomi.includes(op.nome) ? op.nome : '', ore: 0}];
+    disegnaVeicolo(); disegnaOre(); disegnaOlio(); disegnaTipo();
   }
 
   // ---------- eventi ----------
+  $('tipi').addEventListener('click', ev => { const b = ev.target.closest('button[data-tp]'); if (!b) return; tipo = b.dataset.tp; if (tipo !== 'lavoro'){ olio = ''; disegnaOlio(); } disegnaTipo(); });
   $('targa').addEventListener('input', () => { disegnaVeicolo(); riepiloga(); cerca(); });
   function cerca(){
     clearTimeout(cercaTimer);
@@ -292,6 +329,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   $('vista-n').addEventListener('submit', async ev => {
     ev.preventDefault();
     if (sending || !op) return;
+    if (!TIPI[tipo].veicolo) return registraAltro();
     const targa = norm($('targa').value), km = Number($('km').value), s = trovata();
     if (targa.length < 4){ toast('Scrivi la targa del veicolo.'); $('targa').focus(); return; }
     if (!$('km').value || !(km > 0)){ toast('Scrivi i km del veicolo.'); $('km').focus(); return; }
@@ -306,19 +344,35 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       if (!(litri > 0) || litri > 60){ toast('Scrivi i litri di olio, es. 4,5.'); $('litri').focus(); return; }
     }
     const note = $('note').value.trim();
+    if (tipo === 'presa_riconsegna' && !ore.length){ toast('Segna le ore di presa e riconsegna.'); return; }
     if (!ore.length && !tipoOlio && !note && !window.confirm('Non hai segnato ore né lavori. Registro solo l\'ingresso di ' + targa + '?')) return;
     sending = true; $('ok').disabled = true;
     try {
-      const d = await chiama('int_registra', { p_targa: targa, p_divisione: s ? s.divisione : divisione, p_km: km, p_ore: ore, p_olio: tipoOlio, p_litri: litri, p_note: note });
+      const d = await chiama('int_registra', { p_targa: targa, p_divisione: s ? s.divisione : divisione, p_km: km, p_ore: ore, p_olio: tipoOlio, p_litri: litri, p_note: note, p_tipo: tipo });
       if (!d) return;
       if (!d.ok){ toast(d.errore || 'Non registrato.'); return; }
       ultimo = d.id; cercata = null;
-      accoda({ id: d.id, codice: d.codice, quando: Date.now(), divisione: d.divisione || divisione, targa, km, ore, olio: tipoOlio, litri, note });
+      accoda({ id: d.id, codice: d.codice, quando: Date.now(), divisione: d.divisione || divisione, targa, km, ore, olio: tipoOlio, litri, note: d.note != null ? d.note : note });
       const tot = ore.reduce((a,o) => a + o.ore, 0);
       toast((tot ? fmtH(tot) + ' h registrate' : 'Registrato') + ' su ' + targa + ', scheda ' + d.numero + (d.nuova ? ' (nuova)' : '') + '.', true);
       azzera(); await carica(true); window.scrollTo({top:0, behavior:'smooth'});
     } finally { sending = false; $('ok').disabled = false; }
   });
+  async function registraAltro(){
+    if (righe.some(r => r.ore > 0 && !r.nome)){ toast('Scegli di chi sono le ore.'); return; }
+    const ore = righe.filter(r => r.nome && r.ore > 0).map(r => ({operatore: r.nome, ore: r.ore})), note = $('note').value.trim(), cosa = TIPI[tipo].nome;
+    if (!ore.length){ toast('Segna le ore.'); return; }
+    if (tipo === 'varie' && note.length < 5){ toast('Scrivi il motivo: le voci varie vanno giustificate.'); $('note').focus(); return; }
+    sending = true; $('ok').disabled = true;
+    try {
+      const d = await chiama('int_registra_altro', { p_tipo: tipo, p_ore: ore, p_note: note });
+      if (!d) return;
+      if (!d.ok){ toast(d.errore || 'Non registrato.'); return; }
+      ultimo = d.id;
+      toast(fmtH(ore.reduce((a,o) => a + o.ore, 0)) + ' h registrate come ' + cosa.toLowerCase() + '.', true);
+      azzera(); await carica(true); window.scrollTo({top:0, behavior:'smooth'});
+    } finally { sending = false; $('ok').disabled = false; }
+  }
   async function annulla(id){
     const inCoda = togliDaCoda(id);              // non ancora mandato al foglio: non ci andrà
     const d = await chiama('int_annulla', { p_id: id }); if (!d) return;
@@ -384,16 +438,77 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       }
       d = r.data || {};
     }
-    schede = d.schede || []; nomi = (d.operatori || []).filter(n => !FOGLIO.attivo || FOGLIO.ore[n]); oggi = d.oggi || []; invioFoglio = !!d.invio_foglio; setState('');
+    schede = d.schede || []; nomi = (d.operatori || []).filter(n => !FOGLIO.attivo || FOGLIO.ore[n]); oggi = d.oggi || []; invioFoglio = !!d.invio_foglio; pushChiave = d.push_chiave || null; promemoriaOra = d.promemoria_ora || '17:45'; setState('');
     if (!loaded){ loaded = true; azzera(); } else { disegnaVeicolo(); disegnaOre(); }
-    disegnaOggi();
+    disegnaOggi(); disegnaPush();
   }
   $('utente').addEventListener('click', async () => {
     if (DEMO){ toast('Nell\'anteprima l\'operatore è sempre Marco.'); return; }
     if (!window.confirm('Vuoi uscire e far entrare un altro operatore? Servirà di nuovo la password.')) return;
-    await Operatore.esci(_sb); op = null; loaded = false; $('utente').hidden = true;
+    await pushVia(true); await Operatore.esci(_sb); op = null; loaded = false; $('utente').hidden = true;
     await accedi(); await carica();
   });
+
+  // ---------- promemoria sul telefono (notifiche web push) ----------
+  // Ogni telefono si iscrive una volta: il promemoria arriva all'ora dell'operatore (17:45, Davide 18:15) anche a pagina chiusa.
+  const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const suIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installata = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const b64 = s => { const p = (s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(p), c => c.charCodeAt(0)); };
+  async function iscrizione(){ try { const reg = await navigator.serviceWorker.getRegistration(); return reg ? await reg.pushManager.getSubscription() : null; } catch(e){ return null; } }
+  async function disegnaPush(){
+    if (DEMO || !op){ $('card-push').hidden = true; return; }
+    $('card-push').hidden = false;
+    const btn = $('push-btn'), txt = $('push-txt');
+    $('push-prova').hidden = true; $('push-via').hidden = true; btn.hidden = true;
+    if (!pushOk()){
+      txt.textContent = suIphone() && !installata()
+        ? 'Su iPhone: tocca Condividi, poi «Aggiungi alla schermata Home». Apri la pagina dalla nuova icona e torna qui per attivare il promemoria delle ' + promemoriaOra + '.'
+        : 'Questo telefono o questo browser non permette le notifiche. Prova con Chrome.';
+      return;
+    }
+    if (!pushChiave){ txt.textContent = 'Il promemoria non è ancora disponibile. Riprova più tardi.'; return; }
+    if (Notification.permission === 'denied'){ txt.textContent = 'Le notifiche di questo sito sono bloccate nelle impostazioni del telefono: vanno riattivate da lì.'; return; }
+    const sub = await iscrizione();
+    if (sub && Notification.permission === 'granted'){
+      txt.textContent = 'Attivo su questo telefono: dal lunedì al venerdì alle ' + promemoriaOra + ' arriva la notifica, se non hai ancora segnato 8 ore.';
+      $('push-prova').hidden = false; $('push-via').hidden = false;
+      chiama('push_iscrivi', { p_sub: sub.toJSON() }, true);   // tiene il telefono legato a chi è entrato adesso
+    } else {
+      txt.textContent = 'Ricevi una notifica alle ' + promemoriaOra + ' per ricordarti di segnare le ore prima di andare a casa.';
+      btn.textContent = 'Attiva il promemoria delle ' + promemoriaOra; btn.hidden = false;
+    }
+  }
+  $('push-btn').addEventListener('click', async () => {
+    $('push-btn').disabled = true;
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      await navigator.serviceWorker.ready;
+      if (await Notification.requestPermission() !== 'granted'){ toast('Senza il permesso alle notifiche il promemoria non può arrivare.'); return; }
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(pushChiave) });
+      const d = await chiama('push_iscrivi', { p_sub: sub.toJSON() });
+      if (!d || !d.ok){ toast((d && d.errore) || 'Promemoria non attivato. Riprova.'); return; }
+      toast('Promemoria attivo: arriva alle ' + d.ora + '.');
+    } catch(e){ toast('Promemoria non attivato su questo telefono.'); }
+    finally { $('push-btn').disabled = false; disegnaPush(); }
+  });
+  $('push-prova').addEventListener('click', async () => {
+    $('push-prova').disabled = true;
+    try {
+      const r = await fetch(SUPABASE_URL + '/functions/v1/promemoria-ore', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + SUPABASE_KEY, apikey: SUPABASE_KEY }, body: JSON.stringify({ action: 'prova', token: op.token }) });
+      const d = await r.json().catch(() => ({}));
+      toast(d.ok ? 'Notifica di prova inviata: dovrebbe arrivare tra pochi secondi.' : 'Notifica di prova non riuscita' + (d.errore ? ': ' + d.errore : '.'));
+    } catch(e){ toast('Notifica di prova non riuscita. Controlla la connessione.'); }
+    finally { $('push-prova').disabled = false; }
+  });
+  async function pushVia(silenzioso){
+    if (DEMO || !pushOk()) return;
+    const sub = await iscrizione(); if (!sub) return;
+    await chiama('push_disiscrivi', { p_endpoint: sub.endpoint }, true);
+    try { await sub.unsubscribe(); } catch(e){}
+    if (!silenzioso){ toast('Promemoria disattivato su questo telefono.'); disegnaPush(); }
+  }
+  $('push-via').addEventListener('click', () => pushVia(false));
 
   // ---------- dati di prova per l'anteprima ----------
   const prova = {
@@ -416,6 +531,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       prova.oggi.unshift({id, ora:new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), targa:a.p_targa, numero:s.numero, ore:a.p_ore, olio:a.p_olio, litri:a.p_litri, note:a.p_note, annullabile:true});
       return { ok:true, id, codice:'DEMO0000', numero:s.numero, nuova, divisione:s.divisione };
     }
+    if (fn === 'int_registra_altro'){ const id = 'p' + Date.now(); prova.oggi.unshift({id, tipo:a.p_tipo, ora:new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), targa:'', numero:'', ore:a.p_ore, olio:'', litri:null, note:a.p_note, annullabile:true}); return { ok:true, id }; }
     if (fn === 'int_cerca') return { targa: a.p_targa, scheda: a.p_targa === 'AB123CD' ? {numero:'26/0388', targa:'AB123CD', modello:'Fiat 500', divisione:'OFFICINA', km:60100, data:'2026-11-18'} : null };
     if (fn === 'int_annulla'){ prova.oggi = prova.oggi.filter(x => x.id !== a.p_id); return { ok:true }; }
     return {};

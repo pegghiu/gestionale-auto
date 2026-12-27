@@ -68,7 +68,7 @@ a{color:var(--info);text-decoration:none;font-weight:600} a:hover{text-decoratio
     <label>Dal<input id="f-dal" type="date"></label>
     <label>Al<input id="f-al" type="date"></label>
     <label>Persona<select id="f-chi"><option value="">Tutti</option></select></label>
-    <label>Commessa<select id="f-div"><option value="">Tutte</option><option>OFFICINA</option><option>VENDITE</option><option>ARVAL</option><option>AYVENS</option><option>ALPHABET</option></select></label>
+    <label>Commessa<select id="f-div"><option value="">Tutte</option><option>OFFICINA</option><option>VENDITE</option><option>ARVAL</option><option>AYVENS</option><option>ALPHABET</option><option value="FERIE">Ferie e permessi</option><option value="VARIE">Varie</option></select></label>
     <label>Cerca<input id="f-cerca" type="search" placeholder="Targa, scheda o testo delle note" autocomplete="off"></label>
     <label class="chk"><input id="f-ann" type="checkbox"> Mostra annullati</label>
     <button id="csv" class="btn" type="button">Scarica CSV</button>
@@ -127,6 +127,13 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       intervento: (r.ore || []).length > 0 || oli.length > 0 || !!r.sync_hash || maschera.has(r.numero)
     };
   }
+  // Ferie, permessi e voci varie: ore senza veicolo, segnate solo dalla maschera
+  function senzaVeicolo(x){
+    const ore = {}; (x.ore || []).forEach(o => { ore[o.operatore] = (ore[o.operatore] || 0) + (parseFloat(o.ore) || 0); });
+    return { numero: '', data: iso(new Date(x.created_at)), quando: x.created_at, km: null, note: x.note || '', annullato: !!x.annullato_at,
+      divisione: x.tipo === 'ferie' ? 'FERIE' : 'VARIE', targa: '', scheda: '', schedaId: '', ore, tot: Object.values(ore).reduce((a,b) => a + b, 0),
+      olio: '', litri: 0, daMaschera: true, intervento: true };
+  }
   function filtrate(){
     const chi = $('f-chi').value, div = $('f-div').value, q = $('f-cerca').value.trim().toLowerCase(), qt = q.toUpperCase().replace(/[^A-Z0-9]/g,''), ann = $('f-ann').checked;
     return righe.filter(r => r.intervento && (ann || !r.annullato) && (!chi || r.ore[chi] > 0) && (!div || r.divisione === div) &&
@@ -142,7 +149,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       if (r.data !== ultimo){
         ultimo = r.data;
         const delGiorno = rs.filter(x => x.data === r.data && !x.annullato);
-        html += '<tr class="giorno"><td colspan="' + (10 + cols.length) + '">' + esc(settimana(r.data)) + ' ' + giorno(r.data) + ' · ' + delGiorno.length + ' interventi · ' + (fmtH(delGiorno.reduce((a,x) => a + x.tot, 0)) || '0') + ' h</td></tr>';
+        html += '<tr class="giorno"><td colspan="' + (10 + cols.length) + '">' + esc(settimana(r.data)) + ' ' + giorno(r.data) + ' · ' + delGiorno.length + ' righe · ' + (fmtH(delGiorno.reduce((a,x) => a + x.tot, 0)) || '0') + ' h</td></tr>';
       }
       html += '<tr' + (r.annullato ? ' class="ann"' : '') + '><td>' + esc(ora(r.quando)) + '</td><td>' + esc(r.divisione.charAt(0) + r.divisione.slice(1).toLowerCase()) + '</td><td class="targa">' + esc(r.targa) + '</td><td class="n">' + (r.km ? Number(r.km).toLocaleString('it-IT') : '') + '</td>' +
         cols.map(n => '<td class="h' + (r.ore[n] ? '' : ' zero') + '">' + (fmtH(r.ore[n]) || '·') + '</td>').join('') +
@@ -154,7 +161,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     const vive = rs.filter(r => !r.annullato), tot = vive.reduce((a,r) => a + r.tot, 0);
     $('piede').innerHTML = vive.length ? '<tr><td colspan="4">Totale periodo</td>' + cols.map(n => '<td class="h">' + (fmtH(vive.reduce((a,r) => a + (r.ore[n] || 0), 0)) || '·') + '</td>').join('') +
       '<td class="n">' + fmtH(tot) + '</td><td></td><td class="n">' + fmtH(vive.reduce((a,r) => a + r.litri, 0)) + '</td><td colspan="3"></td></tr>' : '';
-    $('sum').innerHTML = '<b>' + vive.length + '</b> interventi su <b>' + new Set(vive.map(r => r.targa)).size + '</b> veicoli · <b>' + (fmtH(tot) || '0') + ' h</b> · le ore dello stagista sono già al 30%';
+    $('sum').innerHTML = '<b>' + vive.length + '</b> righe su <b>' + new Set(vive.filter(r => r.targa).map(r => r.targa)).size + '</b> veicoli · <b>' + (fmtH(tot) || '0') + ' h</b> · le ore dello stagista sui veicoli sono già al 30%';
     const sel = $('f-chi').value;
     $('f-chi').innerHTML = '<option value="">Tutti</option>' + cols.map(n => '<option' + (n === sel ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
   }
@@ -168,12 +175,13 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       _sb.from('rapportini_giornalieri')
         .select('numero, data, submitted_at, created_at, km, divisione, note, ore, elementi, stato_sync, sync_hash, rapportini!inner(id, numero, targa, divisione)')
         .gte('data', dal).lte('data', al).order('data', { ascending: false }).order('submitted_at', { ascending: false }).limit(3000),
-      _sb.from('int_inserimenti').select('rapportino_numero').gte('created_at', dal + 'T00:00:00').limit(3000)
+      _sb.from('int_inserimenti').select('rapportino_numero, tipo, created_at, ore, note, annullato_at').gte('created_at', dal + 'T00:00:00').limit(3000)
     ]);
     if (a.error){ $('stato').textContent = 'Interventi non disponibili. Controlla la connessione e ricarica la pagina.'; $('stato').hidden = false; $('sum').textContent = ''; return; }
     $('stato').hidden = true;
-    maschera = new Set((b.data || []).map(x => x.rapportino_numero));
-    righe = (a.data || []).map(prepara);
+    maschera = new Set((b.data || []).map(x => x.rapportino_numero).filter(Boolean));
+    righe = (a.data || []).map(prepara).concat((b.data || []).filter(x => x.tipo === 'ferie' || x.tipo === 'varie').map(senzaVeicolo).filter(r => r.data >= dal && r.data <= al));
+    righe.sort((x, y) => x.data < y.data ? 1 : x.data > y.data ? -1 : String(y.quando || '').localeCompare(String(x.quando || '')));
     if ((a.data || []).length >= 3000){ $('stato').textContent = 'Periodo troppo lungo: mostro solo i 3.000 interventi più recenti. Restringi le date.'; $('stato').hidden = false; }
     disegna();
   }

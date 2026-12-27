@@ -12,3 +12,7 @@ sync.ffs_db
 # File grande estraneo al gestionale (supera il limite di 100 MB di GitHub)
 piano-delle-regole.zip
 .promek-export-log.backup.json
+
+# Copie di sicurezza e istruzioni degli agenti (restano solo sul PC)
+_backup_codice/
+.claude/
