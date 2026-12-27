@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Officina — Paghera Auto</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1A1A1A">
+<link rel="apple-touch-icon" href="icona-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Menu dei ragazzi in officina: tre voci sole (ingresso veicolo, ore, magazzino).
+   Stesso accesso delle tre pagine (operatore.js, password solo la prima volta sul dispositivo). */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--accent:#E85A00;--accent-d:#C04800;--dark:#1A1A1A;--surface:#FFF;--bg:#EDEBE6;--border:#DEDAD4;--text:#1A1A1A;--text-m:#706C65;--warn:#7A5000;--warn-bg:#FFF8E6}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.4;min-height:100vh}
+[hidden]{display:none!important}
+.hdr{background:var(--dark);color:#FFF;min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;position:sticky;top:0;z-index:100}
+.brand{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.4);margin-right:12px}
+.hdr-title{font-size:15px;font-weight:600}
+.btn-back{background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.85);min-height:36px;padding:0 12px;border-radius:5px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
+.wrap{max-width:560px;margin:0 auto;padding:16px 16px 96px;display:flex;flex-direction:column;gap:12px}
+.demo{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:14px}
+h1{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:6px 2px 2px}
+.sotto{color:var(--text-m);font-size:14px;margin:0 2px 6px}
+.voce{background:var(--surface);border:1px solid var(--border);border-left:5px solid var(--accent);border-radius:14px;text-decoration:none;color:inherit;
+  display:flex;align-items:center;gap:16px;padding:18px 16px;min-height:104px}
+.voce:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.voce:active{background:#FFF8F3}
+.ic{width:60px;height:60px;border-radius:14px;background:#FFF3EC;display:flex;align-items:center;justify-content:center;font-size:30px;flex:none}
+.t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.t b{font-size:20px;font-weight:800;letter-spacing:-.01em}
+.t small{font-size:14px;color:var(--text-m);line-height:1.35}
+.t .n{font-size:14px;font-weight:600;color:var(--accent-d)}
+.fr{flex:none;font-size:24px;color:var(--text-m)}
+.completo{min-height:52px;border:1px dashed var(--accent);background:var(--surface);color:var(--accent-d);border-radius:12px;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div><span class="brand">Paghera Auto</span><span class="hdr-title">Officina</span></div>
+  <button id="utente" class="btn-back" type="button" hidden></button>
+</div>
+<div class="wrap">
+  <div id="demo" class="demo" hidden>Anteprima con dati di prova.</div>
+  <h1 id="ciao">Officina</h1>
+  <p class="sotto">Cosa devi fare?</p>
+
+  <a class="voce" href="ingresso.html">
+    <span class="ic" aria-hidden="true">🚗</span>
+    <span class="t"><b>Ingresso veicolo</b><small>È arrivato un veicolo: fotografa la targa. Ordine ricambi, giro piazzale.</small><span class="n" id="n-officina"></span></span>
+    <span class="fr" aria-hidden="true">›</span>
+  </a>
+  <a class="voce" href="interventi.html">
+    <span class="ic" aria-hidden="true">🕒</span>
+    <span class="t"><b>Ore e interventi</b><small>Il rapportino della giornata: ore, lavoro fatto, olio, ferie.</small><span class="n" id="n-ore"></span></span>
+    <span class="fr" aria-hidden="true">›</span>
+  </a>
+  <a class="voce" href="magazzino.html">
+    <span class="ic" aria-hidden="true">📦</span>
+    <span class="t"><b>Magazzino</b><small>Prendi o carica un ricambio, con la targa del veicolo.</small></span>
+    <span class="fr" aria-hidden="true">›</span>
+  </a>
+  <!-- solo dove c'è il login del gestionale (ufficio): gli altri non lo vedono e, anche aprendo l'indirizzo, trovano la pagina di accesso -->
+  <a id="completo" class="completo" href="index.html" hidden>Menu completo dell'ufficio →</a>
+</div>
+
+<script src="operatore.js"></script>
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
+const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
+
+(function(){
+  const $ = id => document.getElementById(id);
+  let op = null;
+  const fmtH = n => String(Math.round((n || 0) * 100) / 100).replace('.', ',');
+  async function accedi(){
+    op = DEMO ? { token:'demo', nome:'Marco' } : await Operatore.richiedi(_sb);
+    $('utente').textContent = op.nome + ' · cambia'; $('utente').hidden = false;
+    $('ciao').textContent = 'Ciao ' + op.nome;
+  }
+  async function numeri(){
+    if (DEMO){ $('n-officina').textContent = '3 veicoli in officina adesso'; $('n-ore').textContent = 'Oggi hai segnato 5,5 h'; return; }
+    // i numeri sono un aiuto: se non arrivano il menu funziona lo stesso
+    try {
+      const [a, b] = await Promise.all([_sb.rpc('ing_dati', { p_token: op.token }), _sb.rpc('int_dati', { p_token: op.token })]);
+      if (/SESSIONE_NON_VALIDA/.test(((a.error || b.error) || {}).message || '')){ Operatore.dimentica(); op = null; $('utente').hidden = true; await accedi(); return numeri(); }
+      if (a.data && a.data.veicoli){ const n = a.data.veicoli.length; $('n-officina').textContent = n === 1 ? '1 veicolo in officina adesso' : n + ' veicoli in officina adesso'; }
+      if (b.data && b.data.oggi){
+        let h = 0;
+        b.data.oggi.forEach(i => { if (!i.annullato) (i.ore || []).forEach(o => { if (o.operatore === op.nome) h += parseFloat(o.ore) || 0; }); });
+        $('n-ore').textContent = h > 0 ? 'Oggi hai segnato ' + fmtH(h) + ' h' : 'Oggi non hai ancora segnato ore';
+      }
+    } catch(e){}
+  }
+  $('utente').addEventListener('click', async () => {
+    if (DEMO || !window.confirm('Esco e cambio utente su questo dispositivo?')) return;
+    await Operatore.esci(_sb); op = null; $('utente').hidden = true; $('n-officina').textContent = ''; $('n-ore').textContent = '';
+    await accedi(); numeri();
+  });
+  (async function(){
+    $('demo').hidden = !DEMO;
+    await accedi(); await numeri();
+    // login del gestionale presente su questo dispositivo? Allora mostro il collegamento al menu completo
+    if (!DEMO || /[?&]ufficio\b/.test(location.search)){
+      try { const s = DEMO ? { data: { session: {} } } : await window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY).auth.getSession(); $('completo').hidden = !(s.data && s.data.session); } catch(e){}
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && op) numeri(); });
+  })();
+})();
+</script>
+<script src="richieste.js?v=20261227"></script>
+</body>
+</html>

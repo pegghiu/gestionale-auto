@@ -109,6 +109,36 @@ body{
 .kpi-card.info .kpi-val{color:var(--blue)}
 .kpi-card.money .kpi-val{color:var(--green);font-size:22px}
 
+/* ── MENU A GRUPPI ───────────────────────────────────────── */
+.gruppo{margin-bottom:22px}
+.gruppo-tit{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-m);margin-bottom:10px}
+.voci{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.voce{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--sh);text-decoration:none;color:inherit;
+  display:flex;align-items:center;gap:14px;padding:14px 16px;min-height:72px;transition:transform .12s,box-shadow .12s}
+.voce:hover,.voce:focus-visible{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.1);outline:none;border-color:#E85A00}
+.voce-ic{width:44px;height:44px;border-radius:10px;background:#F3F1EC;display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}
+.voce-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.voce-t b{font-size:16px;font-weight:700;letter-spacing:-.01em}
+.voce-t small{font-size:13px;color:var(--text-m);line-height:1.35}
+.voce-n{flex:none;font-size:12px;color:var(--text-m);text-align:right;white-space:nowrap}
+.voce-n strong{color:var(--text);font-size:18px;font-weight:800}
+.voci.grandi .voce{min-height:92px;border-left:4px solid #E85A00}
+.voci.grandi .voce-ic{width:52px;height:52px;font-size:26px;background:#FFF3EC}
+.voci.grandi .voce-t b{font-size:18px}
+details.vecchie summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px}
+details.vecchie summary::-webkit-details-marker{display:none}
+details.vecchie summary::after{content:"▸";font-size:12px}
+details.vecchie[open] summary::after{content:"▾"}
+details.vecchie .voce{box-shadow:none;background:transparent}
+details.vecchie .voce-ic{filter:grayscale(1);opacity:.7}
+@media (max-width:720px){ .voci{grid-template-columns:1fr} .voce-n{white-space:normal} }
+
+/* Sul telefono il menu parte semplice: ingresso veicolo, ore, magazzino. Il resto si apre con "Menu completo". */
+.menu-cambia{width:100%;min-height:52px;border:1px dashed #E85A00;background:var(--surface);color:#C04800;border-radius:var(--r);font:600 15px inherit;cursor:pointer;margin-bottom:22px}
+body.semplice #menuCompleto, body.semplice .solo-completo, body.semplice .ddt-alert{display:none!important}
+body.semplice .voci.grandi .voce{min-height:104px}
+@media (max-width:720px){ #dataOggi{display:none} .hdr-pill{white-space:nowrap} .page{padding-top:18px} }
+
 /* ── MODULE CARDS ────────────────────────────────────────── */
 .modules{
   display:grid;
@@ -291,6 +321,99 @@ body{
     <span class="ddt-alert-cta" style="color:var(--red)">Gestisci resi →</span>
   </a>
 
+  <!-- Menu: le pagine raggruppate per quello che si fa (dicembre 2026). Gli id dei contatori sono quelli di prima. -->
+  <div class="gruppo">
+    <div class="gruppo-tit" style="display:flex;justify-content:space-between;gap:10px"><span>Ogni giorno in officina</span><a href="officina.html" style="color:#C04800;text-decoration:none;letter-spacing:.04em">Menu dei ragazzi →</a></div>
+    <div class="voci grandi">
+      <a href="ingresso.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">🚗</span>
+        <span class="voce-t"><b>In officina</b><small>Registra un veicolo che entra, vedi chi c'è, giro piazzale</small></span>
+        <span class="voce-n"><strong id="mOfficina">—</strong> veicoli</span>
+      </a>
+      <a href="schede.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">🔧</span>
+        <span class="voce-t"><b>Schede di lavoro</b><small>Tutte le schede aperte, nuove schede e preventivi</small></span>
+        <span class="voce-n"><strong id="mRapAperti">—</strong> aperte</span>
+      </a>
+      <a href="interventi.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">🕒</span>
+        <span class="voce-t"><b>Ore e interventi</b><small>Segna ore, olio e lavoro fatto su un veicolo</small></span>
+        
+      </a>
+      <a href="magazzino.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">📦</span>
+        <span class="voce-t"><b>Magazzino</b><small>Prendi o carica ricambi, giacenze</small></span>
+        
+      </a>
+    </div>
+  </div>
+
+  <button id="menuCambia" class="menu-cambia" type="button" hidden></button>
+
+  <div id="menuCompleto">
+  <div class="gruppo">
+    <div class="gruppo-tit">Ricambi e fornitori</div>
+    <div class="voci">
+      <a href="ddt.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">📄</span>
+        <span class="voce-t"><b>DDT in arrivo</b><small>Bolle dei fornitori da confermare sulle schede</small></span>
+        <span class="voce-n"><strong id="mDdtAttesa">—</strong> da confermare</span>
+      </a>
+      <a href="ddt-orfani.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">🔗</span>
+        <span class="voce-t"><b>DDT senza scheda</b><small>Ricambi arrivati per una targa che non ha la scheda</small></span>
+        <span class="voce-n"><strong id="mOrfani">—</strong> da gestire</span>
+      </a>
+      <a href="ingresso.html#card-ordini" class="voce">
+        <span class="voce-ic" aria-hidden="true">🛒</span>
+        <span class="voce-t"><b>Ricambi richiesti</b><small>Cosa è stato chiesto ai ricambisti, per targa o per pezzo</small></span>
+        
+      </a>
+      <a href="resi.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">↩️</span>
+        <span class="voce-t"><b>Resi a fornitore</b><small>Ricambi da rendere e note di credito</small></span>
+        <span class="voce-n"><strong id="mResiAperti">—</strong> aperti · <strong id="mResiNc">—</strong> NC</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="gruppo">
+    <div class="gruppo-tit">Controllo</div>
+    <div class="voci">
+      <a href="interventi-lista.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">📋</span>
+        <span class="voce-t"><b>Interventi inseriti</b><small>Ore e lavori segnati dai ragazzi, in tabella</small></span>
+        
+      </a>
+      <a href="rendimento.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">📈</span>
+        <span class="voce-t"><b>Rapporto di rendimento</b><small>Ore segnate e ore fatturate, mese per mese</small></span>
+        
+      </a>
+    </div>
+  </div>
+
+  <details class="gruppo vecchie">
+    <summary class="gruppo-tit">Pagine vecchie, non più in uso</summary>
+    <div class="voci">
+      <a href="rapportino.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">🗒️</span>
+        <span class="voce-t"><b>Rapportino</b><small>Vecchia pagina dei rapportini</small></span>
+        
+      </a>
+      <a href="fattura.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">🧾</span>
+        <span class="voce-t"><b>Fattura elettronica</b><small>Non collegata: le fatture si fanno su ProMEK</small></span>
+        <span class="voce-n"><strong id="mFatBozze">—</strong> bozze</span>
+      </a>
+      <a href="report.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">📊</span>
+        <span class="voce-t"><b>Report efficienza</b><small>Vecchio report, sostituito dal rapporto di rendimento</small></span>
+        
+      </a>
+    </div>
+  </details>
+
   <!-- KPI -->
   <div class="section-head">
     <span class="section-title">Situazione attuale</span>
@@ -320,173 +443,6 @@ body{
     </div>
   </div>
 
-  <!-- Moduli -->
-  <div class="section-head" style="margin-top:4px">
-    <span class="section-title">Moduli</span>
-  </div>
-
-  <div class="modules">
-
-    <!-- Scheda di lavoro -->
-    <a href="schede.html" class="mod" style="border-top:3px solid var(--accent)">
-      <div class="mod-top">
-        <div class="mod-icon" style="background:var(--accent-l,#FFF3EC);color:var(--accent)">🔧</div>
-        <span class="mod-badge" style="background:var(--accent-l,#FFF3EC);color:var(--accent)">Lavori</span>
-      </div>
-      <div class="mod-body">
-        <div class="mod-title">Schede di lavoro</div>
-        <div class="mod-desc">Lista di tutte le schede aperte ordinate per data. Crea nuove schede o preventivi.</div>
-      </div>
-      <div class="mod-footer">
-        <span class="mod-stat"><strong id="mRapAperti">—</strong> aperte</span>
-        <span class="mod-cta">Vedi schede →</span>
-      </div>
-    </a>
-
-    <!-- Fattura -->
-      <div class="mod-top">
-        <div class="mod-icon">🔧</div>
-        <span class="mod-badge" style="background:var(--blue-l);color:var(--blue)">Riparazioni</span>
-      </div>
-      <div class="mod-body">
-        <div class="mod-title">Rapportino</div>
-        <div class="mod-desc">Apri una scheda di riparazione, aggiungi ricambi e servizi, allega foto del veicolo.</div>
-      </div>
-      <div class="mod-footer">
-        <span class="mod-stat"><strong id="mRapAperti">—</strong> aperti</span>
-        <span class="mod-cta">Nuovo rapportino →</span>
-      </div>
-    </a>
-
-    <!-- Fattura -->
-    <a href="fattura.html" class="mod mod-fat">
-      <div class="mod-top">
-        <div class="mod-icon">🧾</div>
-        <span class="mod-badge" style="background:var(--purple-l);color:var(--purple)">Fatturazione</span>
-      </div>
-      <div class="mod-body">
-        <div class="mod-title">Fattura elettronica</div>
-        <div class="mod-desc">Genera PDF e XML FatturaPA 1.2.2, invia al SDI tramite Aruba con un click.</div>
-      </div>
-      <div class="mod-footer">
-        <span class="mod-stat"><strong id="mFatBozze">—</strong> bozze</span>
-        <span class="mod-cta">Nuova fattura →</span>
-      </div>
-    </a>
-
-    <!-- DDT / Magazzino -->
-    <a href="ddt.html" class="mod mod-ddt">
-      <div class="mod-top">
-        <div class="mod-icon">📦</div>
-        <span class="mod-badge" style="background:var(--green-l);color:var(--green)">Magazzino</span>
-      </div>
-      <div class="mod-body">
-        <div class="mod-title">DDT &amp; Magazzino</div>
-        <div class="mod-desc">Le DDT arrivano via email e vengono lette dall'AI. Gestione scorte, movimenti e fornitori.</div>
-      </div>
-      <div class="mod-footer">
-        <span class="mod-stat"><strong id="mDdtAttesa">—</strong> da confermare</span>
-        <span class="mod-cta">Apri magazzino →</span>
-      </div>
-    </a>
-
-    <!-- DDT Orfani -->
-    <a href="ddt-orfani.html" class="mod" style="border-top:3px solid var(--amber)">
-      <div class="mod-top">
-        <div class="mod-icon" style="background:var(--amber-l);color:var(--amber);font-size:20px">🔗</div>
-        <span class="mod-badge" style="background:var(--amber-l);color:var(--amber)">Orfani</span>
-      </div>
-      <div class="mod-body">
-        <div class="mod-title">DDT Orfani</div>
-        <div class="mod-desc">DDT con targa valida ma senza scheda di lavoro. Crea scheda al volo, collega a esistente, correggi targa o carica a magazzino.</div>
-      </div>
-      <div class="mod-footer">
-        <span class="mod-stat"><strong id="mOrfani">—</strong> da gestire</span>
-        <span class="mod-cta">Apri orfani →</span>
-      </div>
-    </a>
-
-    <!-- Veicoli in officina (registro ingressi con foto della targa, giro piazzale, segnalazioni) -->
-    <a href="ingresso.html" class="mod" style="border-top:3px solid var(--accent)">
-      <div class="mod-top">
-        <div class="mod-icon" style="background:#FFF3EC;color:#C04800;font-size:20px">🚗</div>
-        <span class="mod-badge" style="background:#FFF3EC;color:#C04800">Officina</span>
-      </div>
-      <div class="mod-body">
-        <div class="mod-title">Veicoli in officina</div>
-        <div class="mod-desc">Registro degli ingressi: chi riceve un veicolo fotografa la targa e la scheda nasce subito. Lista dei presenti, giro piazzale e segnalazioni dei veicoli non registrati o fermi.</div>
-      </div>
-      <div class="mod-footer">
-        <span class="mod-stat">Ingressi, giro piazzale, segnalazioni</span>
-        <span class="mod-cta">Apri →</span>
-      </div>
-    </a>
-
-    <!-- Interventi inseriti (ore, olio, note: come il foglio ORE COMMESSE) -->
-    <a href="interventi-lista.html" class="mod" style="border-top:3px solid var(--accent)">
-      <div class="mod-top">
-        <div class="mod-icon" style="background:#FFF3EC;color:#C04800;font-size:20px">🕒</div>
-        <span class="mod-badge" style="background:#FFF3EC;color:#C04800">Ore</span>
-      </div>
-      <div class="mod-body">
-        <div class="mod-title">Interventi inseriti</div>
-        <div class="mod-desc">Tutte le ore e gli interventi segnati dai ragazzi, in tabella come il foglio ORE COMMESSE: per giorno, persona, commessa e veicolo.</div>
-      </div>
-      <div class="mod-footer">
-        <span class="mod-stat">Maschera e modulo Google</span>
-        <span class="mod-cta">Apri elenco →</span>
-      </div>
-    </a>
-
-    <!-- Resi a fornitore -->
-    <a href="resi.html" class="mod" style="border-top:3px solid var(--red)">
-      <div class="mod-top">
-        <div class="mod-icon" style="background:var(--red-l);color:var(--red);font-size:20px">🔄</div>
-        <span class="mod-badge" style="background:var(--red-l);color:var(--red)">Resi</span>
-      </div>
-      <div class="mod-body">
-        <div class="mod-title">Resi a fornitore</div>
-        <div class="mod-desc">Tracciamento ricambi resi: da rendere → spedito → accettato → NC ricevuta → chiuso. Scarico magazzino automatico e riepilogo per fornitore.</div>
-      </div>
-      <div class="mod-footer">
-        <span class="mod-stat"><strong id="mResiAperti">—</strong> aperti · <strong id="mResiNc">—</strong> NC</span>
-        <span class="mod-cta">Apri resi →</span>
-      </div>
-    </a>
-
-    <!-- Rapporto di rendimento mensile -->
-    <a href="rendimento.html" class="mod" style="border-top:3px solid var(--accent)">
-      <div class="mod-top">
-        <div class="mod-icon" style="background:#FFF3EC;color:#C04800;font-size:20px">📈</div>
-        <span class="mod-badge" style="background:#FFF3EC;color:#C04800">Rendimento</span>
-      </div>
-      <div class="mod-body">
-        <div class="mod-title">Rapporto di rendimento</div>
-        <div class="mod-desc">Mese per mese e persona per persona: ore sui veicoli, ore segnate in più rispetto alle fatturate, voci varie da giustificare, ferie. Da valutare con i dipendenti.</div>
-      </div>
-      <div class="mod-footer">
-        <span class="mod-stat">Mensile</span>
-        <span class="mod-cta">Apri rapporto →</span>
-      </div>
-    </a>
-
-    <!-- Report efficienza -->
-    <a href="report.html" class="mod" style="border-top:3px solid #534AB7">
-      <div class="mod-top">
-        <div class="mod-icon" style="background:#EEEDFE;color:#534AB7;font-size:20px">📊</div>
-        <span class="mod-badge" style="background:#EEEDFE;color:#534AB7">Analisi</span>
-      </div>
-      <div class="mod-body">
-        <div class="mod-title">Report efficienza</div>
-        <div class="mod-desc">Ore dichiarate vs riconosciute, delta mensile e annuale, KPI per operatore.</div>
-      </div>
-      <div class="mod-footer">
-        <span class="mod-stat">Mensile &amp; annuale</span>
-        <span class="mod-cta">Apri report →</span>
-      </div>
-    </a>
-
-  </div>
   <div class="section-head">
     <span class="section-title">Attività recente</span>
     <a href="rapportino.html" class="section-link">Vedi tutto →</a>
@@ -520,7 +476,8 @@ body{
 
 </div><!-- /page -->
 
-<div class="toasts" id="toasts"></div>
+<div class="toasts" id="toasts"></div><!-- /menuCompleto -->
+</div>
 
 <script>
 // ══════════════════════════════════════════════════════════
@@ -545,12 +502,25 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // ══════════════════════════════════════════════════════════
 // INIT
 // ══════════════════════════════════════════════════════════
+// Menu semplice sul telefono, completo sul PC. Sul telefono la scelta resta memorizzata.
+function menuTelefono(){
+  const tel = window.matchMedia('(max-width:720px)').matches, btn = document.getElementById('menuCambia');
+  let completo = false; try { completo = localStorage.getItem('pa_menu') === 'completo'; } catch(e){}
+  const applica = () => {
+    document.body.classList.toggle('semplice', tel && !completo);
+    btn.hidden = !tel; btn.textContent = completo ? 'Torna al menu semplice' : 'Apri il menu completo';
+  };
+  btn.addEventListener('click', () => { completo = !completo; try { localStorage.setItem('pa_menu', completo ? 'completo' : 'semplice'); } catch(e){} applica(); });
+  applica();
+}
+
 function init(){
+  menuTelefono();
   // Data oggi in header
   document.getElementById('dataOggi').textContent =
     new Date().toLocaleDateString('it-IT',{weekday:'short',day:'2-digit',month:'long'});
 
-  caricaKpi();
+  caricaKpi(); caricaOfficina();
   caricaOrfaniCount();
   caricaResiCount();
   caricaAttivita();
@@ -568,6 +538,11 @@ async function caricaKpi(){
     console.error('KPI error:', e);
     renderKpi({rapportini_aperti:0,da_fatturare:0,fatturato_mese:0,scorte_basse:0,ddt_in_attesa:0});
   }
+}
+
+// veicoli in officina adesso (registro ingressi)
+async function caricaOfficina(){
+  try { const r = await _sb.rpc('ing_dati', { p_token: null }); if (r.data && r.data.veicoli) document.getElementById('mOfficina').textContent = r.data.veicoli.length; } catch(e){}
 }
 
 function renderKpi(d){

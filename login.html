@@ -38,6 +38,9 @@
   .msg{margin-top:14px; font-size:13px; min-height:18px}
   .msg.err{color:var(--err)}
   .msg.ok{color:#1a7a3a}
+  .link{display:block; margin-top:14px; font-size:13px; color:#706C65; text-align:center}
+  .info{font-size:13px; color:#706C65; margin:-12px 0 6px}
+  [hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -50,6 +53,20 @@
     <input id="password" type="password" required autocomplete="current-password">
     <button id="btn" type="submit">Entra</button>
     <div class="msg" id="msg"></div>
+    <a href="#" id="dimenticata" class="link">Password dimenticata?</a>
+  </form>
+
+  <!-- Primo accesso (invito) o password dimenticata: chi ha ricevuto la mail sceglie qui la propria password -->
+  <form class="card" id="nuovaForm" autocomplete="off" hidden>
+    <div class="brand">Paghera Auto</div>
+    <h1 id="nuovaTit">Scegli la tua password</h1>
+    <p class="info" id="nuovaChi"></p>
+    <label for="np1">Nuova password (almeno 8 caratteri)</label>
+    <input id="np1" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="np2">Ripeti la password</label>
+    <input id="np2" type="password" autocomplete="new-password" minlength="8" required>
+    <button id="nbtn" type="submit">Salva ed entra</button>
+    <div class="msg" id="nmsg"></div>
   </form>
 
 <script>
@@ -60,9 +77,45 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const params = new URLSearchParams(location.search);
 const next = params.get('next') || 'index.html';
 
-// Se già loggato, vai dritto dentro
+// Arrivo da una mail di invito o di recupero password? (il collegamento porta type=invite / type=recovery)
+const daMail = /type=(invite|recovery|signup|magiclink)/.test(location.hash + location.search);
+function mostraNuova(sessione){
+  document.getElementById('loginForm').hidden = true;
+  document.getElementById('nuovaForm').hidden = false;
+  document.getElementById('nuovaChi').textContent = sessione && sessione.user ? 'Accesso di ' + sessione.user.email : '';
+  document.getElementById('np1').focus();
+}
+_sb.auth.onAuthStateChange(function(ev, sessione){
+  if(ev === 'PASSWORD_RECOVERY' || (daMail && ev === 'SIGNED_IN')) mostraNuova(sessione);
+});
+
+// Se già loggato, vai dritto dentro (ma non se sta scegliendo la password)
 _sb.auth.getSession().then(function(r){
-  if(r.data && r.data.session) location.replace(next);
+  if(r.data && r.data.session){ if(daMail) mostraNuova(r.data.session); else location.replace(next); }
+});
+
+document.getElementById('nuovaForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const m = document.getElementById('nmsg'), b = document.getElementById('nbtn');
+  const p1 = document.getElementById('np1').value, p2 = document.getElementById('np2').value;
+  m.className = 'msg err';
+  if(p1.length < 8){ m.textContent = 'La password deve avere almeno 8 caratteri.'; return; }
+  if(p1 !== p2){ m.textContent = 'Le due password non sono uguali.'; return; }
+  b.disabled = true; m.textContent = '';
+  const { error } = await _sb.auth.updateUser({ password: p1 });
+  if(error){ m.textContent = 'Non salvata: ' + error.message; b.disabled = false; return; }
+  m.className = 'msg ok'; m.textContent = 'Password salvata, entro…';
+  location.replace('index.html');
+});
+
+document.getElementById('dimenticata').addEventListener('click', async function(e){
+  e.preventDefault();
+  const email = document.getElementById('email').value.trim();
+  const m = document.getElementById('msg');
+  if(!email){ m.className = 'msg err'; m.textContent = 'Scrivi prima la tua email qui sopra.'; return; }
+  const { error } = await _sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  m.className = error ? 'msg err' : 'msg ok';
+  m.textContent = error ? 'Non riuscito: ' + error.message : 'Se questa email ha un accesso, riceverai un collegamento per scegliere una nuova password.';
 });
 
 const form = document.getElementById('loginForm');

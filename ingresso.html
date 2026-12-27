@@ -100,7 +100,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
 </head>
 <body>
 <div class="hdr">
-  <div><span class="brand">Paghera Auto</span><span class="hdr-title">In officina</span></div>
+  <div><a id="torna-menu" class="brand" href="officina.html" style="text-decoration:none;color:rgba(255,255,255,.8)" aria-label="Torna al menu">‹ Menu</a><span class="hdr-title">In officina</span></div>
   <button id="utente" class="btn-back" type="button" hidden></button>
   <a id="menu" class="btn-back" href="index.html" hidden>Menu</a>
 </div>
@@ -239,7 +239,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     }
     $('utente').textContent = ufficio ? 'Ufficio' : op.nome + ' · cambia';
     $('utente').hidden = false; $('utente').disabled = ufficio;
-    $('menu').hidden = !ufficio; $('nav').hidden = ufficio;
+    $('menu').hidden = true; $('nav').hidden = ufficio; $('torna-menu').href = ufficio ? 'index.html' : 'officina.html';
   }
   async function sessionePersa(){
     if (ufficio){ location.replace('login.html?next=' + encodeURIComponent('ingresso.html')); return; }
