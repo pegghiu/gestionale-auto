@@ -368,7 +368,18 @@ async function caricaDaSupabase(){
     // `divisione`: se manca, la leggo direttamente da `rapportini`.
     if (data && data.length && data[0].divisione === undefined) {
       try {
-        const { data: divs } = await _sb.from('rapportini').select('id, divisione');
+        // Solo le schede NON officina e a pagine da 1000: Supabase restituisce al
+        // massimo 1000 righe per richiesta, e leggendo tutta la tabella le schede
+        // oltre la millesima restavano senza divisione (quindi senza colore).
+        const divs = [];
+        for (let da = 0; ; da += 1000) {
+          const { data: pag, error: eDiv } = await _sb.from('rapportini')
+            .select('id, divisione').neq('divisione', 'OFFICINA')
+            .order('id').range(da, da + 999);
+          if (eDiv) throw eDiv;
+          divs.push(...(pag||[]));
+          if (!pag || pag.length < 1000) break;
+        }
         const mDiv = {};
         (divs||[]).forEach(r => { if (r.divisione) mDiv[r.id] = String(r.divisione).toUpperCase(); });
         TUTTE.forEach(s => { if (mDiv[s.id]) s.divisione = mDiv[s.id]; });
@@ -770,5 +781,6 @@ function toast(msg,tipo=''){
 
 init();
 </script>
+<script src="richieste.js?v=20261227"></script>
 </body>
 </html>

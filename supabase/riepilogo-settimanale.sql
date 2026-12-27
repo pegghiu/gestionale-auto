@@ -1,6 +1,6 @@
 -- ============================================================
 -- RIEPILOGO SETTIMANALE (Paghera Auto) — 27/12/2026. Rieseguibile senza danni.
---  • Sabato alle 7:00 ogni dipendente riceve sul telefono il proprio riepilogo (notifica web push,
+--  • Sabato alle 10:00 ogni dipendente riceve sul telefono il proprio riepilogo (notifica web push,
 --    funzione edge promemoria-ore v2, elenco da _push_settimanale()).
 --  • Il riepilogo generale per la direzione è il testo di _riepilogo_generale_testo(dal, al):
 --    lo legge l'attività programmata di Claude del sabato mattina (connettore Supabase) e lo spedisce per mail.
@@ -40,7 +40,10 @@ language sql security definer set search_path = public, extensions as $$
                             'quota', (e ->> 'quota')::numeric, 'motivo', c.motivo) order by c.confermato_at), '[]'::jsonb)
                      from ore_conferme c join rapportini s on s.id = c.scheda_id, jsonb_array_elements(c.persone) e
                     where c.differenza > 0 and e ->> 'operatore' = p_nome and coalesce((e ->> 'quota')::numeric, 0) > 0
-                      and (c.confermato_at at time zone 'Europe/Rome')::date between p_dal and p_al));
+                      and (c.confermato_at at time zone 'Europe/Rome')::date between p_dal and p_al))
+    || jsonb_build_object(
+    'attese', (select m.attese from _ore_mancanti(p_nome, p_dal, p_al) m),
+    'mancanti', (select m.mancanti from _ore_mancanti(p_nome, p_dal, p_al) m));
 $$;
 revoke all on function public._riepilogo_persona(text, date, date) from public, anon, authenticated;
 
@@ -54,14 +57,14 @@ begin
 end $$;
 grant execute on function public.int_settimana(uuid) to anon, authenticated;
 
--- chi avvisare il sabato alle 7:00 (entro le 7:30, una volta sola): chi ha un telefono iscritto
+-- chi avvisare il sabato alle 10:00 (entro le 10:30, una volta sola): chi ha un telefono iscritto
 create or replace function public._push_settimanale() returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare
   v_ora time := (now() at time zone 'Europe/Rome')::time; v_oggi date := (now() at time zone 'Europe/Rome')::date;
   v_dal date := date_trunc('week', (now() at time zone 'Europe/Rome')::date)::date; r jsonb;
 begin
-  if extract(isodow from v_oggi) <> 6 or v_ora < time '07:00' or v_ora >= time '07:30' then return '[]'::jsonb; end if;
+  if extract(isodow from v_oggi) <> 6 or v_ora < time '10:00' or v_ora >= time '10:30' then return '[]'::jsonb; end if;
   select coalesce(jsonb_agg(jsonb_build_object('operatore', o.nome, 'riepilogo', _riepilogo_persona(o.nome, v_dal, v_oggi),
            'iscrizioni', (select jsonb_agg(jsonb_build_object('endpoint', p.endpoint, 'keys', jsonb_build_object('p256dh', p.p256dh, 'auth', p.auth)))
                             from push_iscrizioni p where p.operatore = o.nome))), '[]'::jsonb) into r
@@ -113,6 +116,16 @@ begin
      and not exists (select 1 from _ore_periodo(p_dal, p_al) q where q.operatore = o.nome);
   if h is not null then t := t || 'Nessuna ora in settimana: ' || h || E'.\n'; end if;
 
+  t := t || E'\nORE CHE MANCANO ALL''APPELLO (ore attese nei giorni lavorativi lun-ven, tolti festivi e ferie)\n'; n := 0;
+  for x in select o.nome, m.attese, m.ferie, m.segnate, m.mancanti
+             from operatori o cross join lateral _ore_mancanti(o.nome, p_dal, p_al) m
+            where o.attivo and m.mancanti > 0 and exists (select 1 from _ore_periodo(p_dal - 28, p_al) q where q.operatore = o.nome)
+            order by o.nome loop
+    n := n + 1; t := t || '- ' || x.nome || ': mancano ' || _hh(x.mancanti) || ' h (attese ' || _hh(x.attese)
+           || case when x.ferie > 0 then ', ferie ' || _hh(x.ferie) else '' end || ', segnate ' || _hh(x.segnate) || E')\n';
+  end loop;
+  if n = 0 then t := t || E'- Nessuna: tutte le ore attese sono coperte.\n'; end if;
+
   t := t || E'\nORE SEGNATE IN PIÙ RISPETTO ALLE FATTURATE (schede confermate nella settimana)\n'; n := 0;
   for x in select s.numero, s.targa, c.segnate, c.fatturate, c.differenza, c.motivo,
                   (select string_agg((e ->> 'operatore') || ' ' || _hh((e ->> 'quota')::numeric) || ' h', ', ')
@@ -146,9 +159,9 @@ revoke all on function public._riepilogo_generale_testo(date, date) from public,
 drop function if exists public.riepilogo_settimana_testo(text);
 delete from public.int_impostazioni where chiave = 'riepilogo_chiave';
 
--- pg_cron: sabato alle 5:00, 5:15, 6:00 e 6:15 UTC (le 7:00 italiane cadono in una delle due ore; l'ora la controlla _push_settimanale)
+-- pg_cron: sabato alle 8:00, 8:15, 9:00 e 9:15 UTC (le 10:00 italiane cadono in una delle due ore; l'ora la controlla _push_settimanale)
 select cron.unschedule(jobid) from cron.job where jobname = 'riepilogo-settimanale';
-select cron.schedule('riepilogo-settimanale', '0,15 5,6 * * 6', $c$select net.http_post(
+select cron.schedule('riepilogo-settimanale', '0,15 8,9 * * 6', $c$select net.http_post(
   url := 'https://iztrrgqkzsovorcmixum.supabase.co/functions/v1/promemoria-ore',
   headers := '{"Content-Type":"application/json","Authorization":"Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U"}'::jsonb,
   body := '{}'::jsonb)$c$);

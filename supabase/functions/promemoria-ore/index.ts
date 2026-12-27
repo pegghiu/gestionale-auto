@@ -1,5 +1,5 @@
 // ========================================================================
-// promemoria-ore — v2
+// promemoria-ore — v3
 // Supabase Edge Function: notifiche sul telefono ("web push") ai ragazzi dell'officina
 // per ricordare di segnare le ore prima di andare a casa (maschera interventi.html).
 //
@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}))
     const action = String(body.action || 'promemoria').toLowerCase()
     const k = await chiavi(supabase)
-    if (action === 'avvia') return json({ ok: true, versione: 'v2' })
+    if (action === 'avvia') return json({ ok: true, versione: 'v3' })
 
     // ── notifica di prova chiesta dalla pagina ──────────────────────
     if (action === 'prova') {
@@ -108,12 +108,13 @@ Deno.serve(async (req) => {
       const r = p.riepilogo || {}
       const v = parseFloat(r.veicoli) || 0, va = parseFloat(r.varie) || 0, fe = parseFloat(r.ferie) || 0
       const inPiu = (r.differenze || []).reduce((a: number, d: any) => a + (parseFloat(d.quota) || 0), 0)
+      const manc = parseFloat(r.mancanti) || 0   // ore attese (lun-ven, tolti festivi e ferie) non ancora segnate
       const parti = [`${fmtH(v)} h sui veicoli`]
       if (va > 0) parti.push(`${fmtH(va)} h varie`)
       if (fe > 0) parti.push(`${fmtH(fe)} h ferie o permessi`)
       const n = await mandaATutti(supabase, p.iscrizioni, k, {
         title: 'La tua settimana',
-        body: `${parti.join(', ')}: totale ${fmtH(v + va + fe)} h.` + (inPiu > 0 ? ` ${fmtH(inPiu)} h in più rispetto al fatturato, da vedere insieme.` : '') + ' Tocca per il dettaglio.',
+        body: `${parti.join(', ')}: totale ${fmtH(v + va + fe)} h.` + (manc > 0 ? ` Mancano all'appello ${fmtH(manc)} h.` : '') + (inPiu > 0 ? ` ${fmtH(inPiu)} h in più rispetto al fatturato, da vedere insieme.` : '') + ' Tocca per il dettaglio.',
         url: PAGINA + '#settimana', tag: 'riepilogo-settimana'
       })
       await supabase.from('push_inviati').upsert({ operatore: `settimana:${p.operatore}`, giorno, dispositivi: n })
