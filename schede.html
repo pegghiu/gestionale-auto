@@ -89,6 +89,16 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
   border-radius:var(--r) var(--r) 0 0;margin-bottom:0;
 }
 .scheda-row.header:hover{box-shadow:none;transform:none}
+/* COLORE RIGA: rosa = aperta (senza suffisso), verde = suffisso assegnato,
+   blu = noleggio, giallo = vendite. Divisione vince sul suffisso. */
+.scheda-row.riga-aperta  { background:#FDE4EC; border-left:5px solid #E0608A; }
+.scheda-row.riga-suffisso{ background:#E1F4E5; border-left:5px solid #3C9A56; }
+.scheda-row.riga-noleggio{ background:#DDEBFB; border-left:5px solid #2F6FCB; }
+.scheda-row.riga-vendita { background:#FFF4BF; border-left:5px solid #D9A800; }
+.scheda-row[class*="riga-"] .sc-cell{ border-right-color:rgba(0,0,0,.07); }
+.legenda-colori{ display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-m); margin:0 0 10px 2px; }
+.legenda-colori span{ display:inline-flex; align-items:center; gap:6px; }
+.legenda-colori i{ width:14px; height:14px; border-radius:3px; border:1px solid rgba(0,0,0,.15); display:inline-block; }
 .sc-cell{padding:11px 14px;border-right:1px solid #F0EDE8}
 .sc-cell:last-child{border-right:none}
 .scheda-row.header .sc-cell{padding:9px 14px}
@@ -193,6 +203,14 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--warn)" id="kCA">—</div><div class="kpi-mini-lbl">Da pagare (-CA)</div></div>
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--purple)" id="kPrev">—</div><div class="kpi-mini-lbl">Preventivi (-S)</div></div>
     <div class="kpi-mini" style="cursor:pointer" title="Clicca per filtrare le schede dei noleggiatori" onclick="filtraNoleggio()"><div class="kpi-mini-val" style="color:#0B6E7A" id="kNol">—</div><div class="kpi-mini-lbl">Noleggio</div></div>
+  </div>
+
+  <!-- LEGENDA COLORI RIGHE -->
+  <div class="legenda-colori" id="legendaColori">
+    <span><i style="background:#FDE4EC"></i>Aperta (senza suffisso)</span>
+    <span><i style="background:#E1F4E5"></i>Suffisso assegnato</span>
+    <span><i style="background:#DDEBFB"></i>Noleggio</span>
+    <span><i style="background:#FFF4BF"></i>Vendite</span>
   </div>
 
   <!-- LISTA SCHEDE -->
@@ -630,6 +648,16 @@ function promekScheda(id, e){
   PromekUI.apri(_sb, { id:s.id, numero:s.numero, targa:s.targa, cliente:s.cliente, totale:s.tot, avviso });
 }
 
+// Colore della riga in lista. La divisione vince sul suffisso:
+// vendite = giallo, noleggiatori = blu; per l'officina rosa se la scheda
+// e' ancora aperta (senza suffisso), verde se il suffisso e' stato assegnato.
+function classeRiga(s){
+  const div = divDi(s);
+  if (div.codice === 'VENDITE' || div.fatturazione === 'interna' || s.tipo === 'V') return 'riga-vendita';
+  if (div.codice !== 'OFFICINA') return 'riga-noleggio';
+  return s.tipo ? 'riga-suffisso' : 'riga-aperta';
+}
+
 function rigaScheda(s){
   const tipo = TIPI[s.tipo]||TIPI[''];
   const div  = divDi(s);
@@ -687,7 +715,7 @@ function rigaScheda(s){
     return String(d);
   };
 
-  return `<a href="${urlScheda(`id=${s.id}`)}" class="scheda-row">
+  return `<a href="${urlScheda(`id=${s.id}`)}" class="scheda-row ${classeRiga(s)}">
     <div class="sc-cell">
       <div class="sc-data-short">${fmtDataShort(s.dataAttivita || s.data)}</div>
       ${ora ? `<div style="font-size:12px;color:var(--text-m);font-family:monospace;margin-top:2px">${ora}</div>` : ''}
