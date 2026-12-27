@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>In officina — Paghera Auto</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1A1A1A">
+<link rel="apple-touch-icon" href="icona-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Registro dei veicoli in officina. Chi riceve un veicolo fotografa la targa: il veicolo entra in lista
+   e ha subito la sua scheda. Stessa grafica e stesso accesso di interventi.html (operatore.js);
+   sul PC dell'ufficio, con il login del gestionale, la pagina si apre come "Ufficio".
+   Dati via funzioni Supabase ing_* ; la foto passa dalla funzione edge "ingressi". */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --accent:#E85A00;--accent-d:#C04800;--dark:#1A1A1A;--surface:#FFF;--bg:#EDEBE6;
+  --border:#DEDAD4;--text:#1A1A1A;--text-m:#706C65;
+  --bad:#B82020;--bad-bg:#FDECEC;--ok:#1F7A35;--ok-bg:#E6F5EB;--warn:#7A5000;--warn-bg:#FFF8E6
+}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.4;min-height:100vh}
+[hidden]{display:none!important}
+.hdr{background:var(--dark);color:#FFF;min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;position:sticky;top:0;z-index:100}
+.brand{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.4);margin-right:12px}
+.hdr-title{font-size:15px;font-weight:600}
+.btn-back{background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.85);min-height:36px;padding:0 12px;border-radius:5px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.wrap{max-width:640px;margin:0 auto;padding:12px 16px 96px;display:flex;flex-direction:column;gap:12px}
+.demo{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:14px}
+.pagine{display:flex;gap:8px}
+.pagine a{flex:1;min-height:40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--surface);color:var(--text-m);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none;text-align:center;line-height:1.15;padding:0 6px}
+.pagine a[aria-current="page"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+label,.lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-m);font-weight:600;display:block;margin-bottom:6px}
+input,textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;width:100%;min-height:48px;outline:none}
+input:focus{border-color:var(--accent)}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card h2{font-size:16px;font-weight:700;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.card h2 small{font-size:13px;font-weight:400;color:var(--text-m)}
+.foto-btn{min-height:76px;border:0;border-radius:12px;background:var(--accent);color:#FFF;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px;width:100%}
+.foto-btn svg{width:28px;height:28px;flex:none}
+.link{min-height:48px;border:1px dashed var(--accent);background:var(--surface);color:var(--accent-d);border-radius:12px;font-size:15px;font-weight:600;padding:0 14px;display:flex;align-items:center;justify-content:center;text-decoration:none;width:100%}
+.link.grigio{border-color:var(--border);color:var(--text-m)}
+.pieno{min-height:52px;border:0;border-radius:10px;background:var(--accent);color:#FFF;font-size:16px;font-weight:600;width:100%;padding:0 18px}
+.pieno.scuro{background:var(--dark)}
+.aiuto{color:var(--text-m);font-size:13px}
+#targa{font-size:26px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:tabular-nums;text-align:center}
+#anteprima{width:100%;max-height:180px;object-fit:cover;border-radius:10px;border:1px solid var(--border)}
+.due{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.tre{display:grid;grid-template-columns:1.3fr .8fr 1.5fr;gap:10px}
+.spunta{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--text);min-height:44px;margin:0}
+.spunta input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--accent)}
+textarea{min-height:72px;resize:vertical}
+.anteprima-msg{font:inherit;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;color:var(--text)}
+.esito{border-radius:10px;padding:10px 12px;font-size:14px}
+.esito.ok{background:var(--ok-bg);color:var(--ok)} .esito.new{background:var(--warn-bg);color:var(--warn)} .esito.bad{background:var(--bad-bg);color:var(--bad)}
+.notice{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:12px 14px;font-size:15px}
+ul{list-style:none;display:flex;flex-direction:column;gap:8px}
+.vei{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.vei-top{display:flex;gap:10px;align-items:flex-start}
+.vei .t{flex:1;min-width:0}
+.vei .tg{font-weight:800;font-size:20px;letter-spacing:.05em;font-variant-numeric:tabular-nums}
+.vei .m{color:var(--text-m);font-size:13px;overflow-wrap:anywhere}
+.vei .m a{color:var(--accent-d);font-weight:600}
+.vei .azioni{display:flex;gap:8px;flex-wrap:wrap}
+.vei button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:600}
+.vei button.via{color:var(--bad)}
+.vei button[aria-pressed="true"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+.vei button.c-ok[aria-pressed="true"]{background:var(--ok);border-color:var(--ok)}
+.seg{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:6px;padding:2px 7px;margin-right:4px}
+.seg.w{background:var(--warn-bg);color:var(--warn)} .seg.b{background:var(--bad-bg);color:var(--bad)} .seg.g{background:var(--ok-bg);color:var(--ok)}
+.empty{color:var(--text-m);text-align:center;padding:20px 8px}
+.cli{border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.cli .n{font-weight:700;font-size:16px} .cli .n small{font-weight:400;color:var(--text-m);font-size:13px}
+.cli .vv{display:flex;flex-wrap:wrap;gap:8px}
+.cli .vv button{min-height:48px;padding:4px 12px;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:10px;font-size:15px;font-weight:800;letter-spacing:.04em;text-align:left;line-height:1.15}
+.cli .vv button small{display:block;font-size:11px;font-weight:400;letter-spacing:0;color:var(--text-m)}
+.cli .vv button.altro{border-style:dashed;border-color:var(--accent);color:var(--accent-d);background:var(--surface);font-weight:600;letter-spacing:0;font-size:14px}
+.scelto{background:var(--ok-bg);color:var(--ok);border-radius:10px;padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:center}
+.scelto span{flex:1;min-width:0} .scelto button{border:0;background:transparent;color:var(--ok);font-weight:700;font-size:13px;text-decoration:underline;min-height:36px}
+.avv{font-size:14px;border-left:3px solid var(--accent);padding:2px 0 2px 10px;overflow-wrap:anywhere}
+.avv b{font-variant-numeric:tabular-nums}
+.giro-barra{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--bg);border-top:1px solid var(--border);padding:10px 16px}
+.giro-barra div{max-width:608px;margin:0 auto;display:flex;gap:10px;align-items:center}
+.giro-barra span{flex:1;min-width:0;font-size:14px;color:var(--text-m)}
+.giro-barra button{min-height:52px;padding:0 18px;border:0;border-radius:10px;background:var(--accent);color:#FFF;font-size:16px;font-weight:600}
+.giro-barra button.no{background:transparent;color:var(--text-m);border:1px solid var(--border);padding:0 12px}
+#toast{position:fixed;left:0;right:0;bottom:16px;z-index:200;padding:0 16px}
+#toast.su{bottom:84px}
+#toast .box{max-width:608px;margin:0 auto;background:var(--dark);color:#FFF;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;font-size:15px}
+#toast .box span{flex:1;min-width:0}
+#toast button{border:0;border-radius:8px;min-height:40px;padding:0 14px;background:#FFF;color:var(--dark);font-size:14px;font-weight:600}
+@media (min-width:900px){ .wrap{max-width:760px} }
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div><span class="brand">Paghera Auto</span><span class="hdr-title">In officina</span></div>
+  <button id="utente" class="btn-back" type="button" hidden></button>
+  <a id="menu" class="btn-back" href="index.html" hidden>Menu</a>
+</div>
+<div class="wrap">
+  <div id="demo" class="demo" hidden>Anteprima con dati di prova: non salva nulla nel gestionale.</div>
+  <nav class="pagine" id="nav" aria-label="Pagine officina">
+    <a href="ingresso.html" aria-current="page">In officina</a>
+    <a href="interventi.html">Ore e interventi</a>
+    <a href="magazzino.html">Magazzino</a>
+  </nav>
+  <div id="stato" class="notice" hidden></div>
+
+  <section class="card" id="card-entra">
+    <h2 id="entra-tit">È arrivato un veicolo? <small>prima di metterci le mani</small></h2>
+    <div id="passo1" style="display:flex;flex-direction:column;gap:10px">
+      <div class="aiuto" style="text-align:center">Va bene anche la foto del numero di telaio o del libretto.</div>
+      <button id="foto-btn" class="foto-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
+        <span id="foto-txt">Fotografa la targa</span>
+      </button>
+      <input id="foto-file" type="file" accept="image/*" capture="environment" hidden>
+      <div id="cli-scelto" class="scelto" hidden><span id="cli-scelto-txt"></span><button id="cli-togli" type="button">Togli</button></div>
+      <button id="per-cliente" class="link" type="button">Cerca per nome del cliente</button>
+      <button id="a-mano" class="link grigio" type="button">Scrivi la targa a mano</button>
+    </div>
+    <div id="passo-cerca" hidden style="display:flex;flex-direction:column;gap:10px">
+      <div>
+        <label for="cerca">Cliente — cognome, nome o ditta</label>
+        <input id="cerca" type="search" autocomplete="off" placeholder="Es. Rossi Mario" maxlength="60">
+      </div>
+      <div id="cerca-esito" class="aiuto">Scrivi almeno 3 lettere: escono i clienti con i loro veicoli.</div>
+      <div id="cerca-lista" style="display:flex;flex-direction:column;gap:8px"></div>
+      <button id="cerca-indietro" class="link grigio" type="button">Indietro</button>
+    </div>
+    <form id="passo2" autocomplete="off" novalidate hidden style="display:flex;flex-direction:column;gap:10px">
+      <img id="anteprima" alt="Foto della targa" hidden>
+      <div id="letta" class="esito" hidden></div>
+      <div>
+        <label for="targa">Targa (o telaio, se non è targato) — controlla che sia giusta</label>
+        <input id="targa" type="text" autocapitalize="characters" placeholder="GJ816RZ" maxlength="17">
+      </div>
+      <div><label for="cliente">Cliente</label><input id="cliente" type="text" maxlength="120" placeholder="Se lo sai: cognome e nome o ditta"></div>
+      <div class="due">
+        <div><label for="km">Km</label><input id="km" type="text" inputmode="numeric" placeholder="84200" maxlength="7"></div>
+        <div><label for="note">Cosa deve fare</label><input id="note" type="text" maxlength="200" placeholder="Es. tagliando, rumore davanti"></div>
+      </div>
+      <label class="spunta" id="vendita-box"><input id="vendita" type="checkbox"> <span>Veicolo in vendita (scheda sulla commessa Vendite)</span></label>
+      <button id="piu-btn" class="link grigio" type="button">Aggiungi telaio, motore, kW, immatricolazione</button>
+      <div id="piu" hidden style="display:flex;flex-direction:column;gap:10px">
+        <div><label for="telaio">Telaio (17 caratteri)</label><input id="telaio" type="text" autocapitalize="characters" maxlength="17" style="font-variant-numeric:tabular-nums;letter-spacing:.04em"></div>
+        <div class="tre">
+          <div><label for="motore">Tipo motore</label><input id="motore" type="text" maxlength="40"></div>
+          <div><label for="kw">kW</label><input id="kw" type="text" inputmode="decimal" maxlength="6"></div>
+          <div><label for="imm">Immatricolazione</label><input id="imm" type="date"></div>
+        </div>
+      </div>
+      <div class="aiuto">Cliente, km e lavoro si possono lasciare vuoti: basta la targa. Se il veicolo è già in anagrafica il cliente lo trova il sistema.</div>
+      <button id="registra" class="pieno" type="submit">Registra ingresso</button>
+      <button id="lascia" class="link grigio" type="button">Lascia perdere</button>
+    </form>
+    <div id="esito" class="esito" hidden></div>
+    <div id="manda" hidden style="display:flex;flex-direction:column;gap:10px">
+      <div><label for="ricambi">Devi ordinare ricambi? Scrivi cosa serve</label><textarea id="ricambi" maxlength="500" placeholder="Es. pastiglie anteriori, filtro olio"></textarea></div>
+      <pre id="manda-testo" class="anteprima-msg"></pre>
+      <button id="manda-btn" class="pieno scuro" type="button">Manda su WhatsApp con la foto</button>
+      <button id="manda-testo-btn" class="link" type="button">Manda solo il testo</button>
+      <button id="manda-no" class="link grigio" type="button">Non serve</button>
+    </div>
+  </section>
+
+  <section class="card" id="card-giro">
+    <h2>Giro piazzale <small>una volta al giorno, prima di chiudere</small></h2>
+    <div id="giro-txt" class="aiuto"></div>
+    <button id="giro-btn" class="link" type="button">Inizia il giro</button>
+  </section>
+
+  <section class="card">
+    <h2>In officina adesso <small id="conta"></small></h2>
+    <div id="giro-aiuto" class="notice" hidden>Guarda i veicoli uno per uno: tocca <b>C'è</b> se lo vedi, <b>Uscito</b> se è stato riconsegnato. Se vedi un veicolo che qui non c'è, fotografa la targa qui sopra.</div>
+    <ul id="lista"></ul>
+  </section>
+
+  <section class="card" id="card-avvisi" hidden>
+    <h2>Segnalazioni <small>ultimi 7 giorni</small></h2>
+    <div id="avvisi-nota" class="aiuto" hidden></div>
+    <div id="avvisi" style="display:flex;flex-direction:column;gap:8px"></div>
+  </section>
+</div>
+
+<div class="giro-barra" id="giro-barra" hidden><div><button id="giro-no" class="no" type="button">Annulla</button><span id="giro-conta"></span><button id="giro-ok" type="button">Concludi il giro</button></div></div>
+<div id="toast" hidden><div class="box"><span id="toast-txt"></span><button id="toast-undo" type="button">Annulla</button></div></div>
+
+<script src="operatore.js"></script>
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+// Anteprima: fuori dal sito pubblicato (o con ?demo) usa dati di prova e non scrive nulla.
+const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
+// Qui la sessione del gestionale viene letta (non come in interventi.html): se sul dispositivo c'è il login dell'ufficio, la pagina lavora come "Ufficio".
+const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const TIPI_AVVISO = { ore_senza_ingresso:'Lavorato senza ingresso', aggiunto_al_giro:'Trovato al giro', non_trovato:'Non trovato al giro',
+                        ddt_senza_ingresso:'Ricambi senza veicolo', fermo:'Fermo', giro_non_fatto:'Giro non fatto' };
+  let op = null;          // operatore dell'officina { token, nome } oppure null se ufficio
+  let ufficio = false, jwt = null;
+  let dati = null, loaded = false;
+  let foto = '', letta = '';
+  let lettoMod = '';      // marca e modello letti dal libretto
+  let fotoDati = null;    // la foto appena scattata (per mandarla su WhatsApp)
+  let ultimo = null;      // veicolo appena registrato: dati per il messaggio al ricambista
+  let cli = null;         // cliente scelto dalla ricerca { id, nome }
+  let giro = null;        // durante il giro: { id: 'c' | 'u' }
+  let undo = null, toastTimer = null;
+
+  // ---------- accesso ----------
+  async function accedi(){
+    if (DEMO){ op = { token:'demo', nome:'Marco' }; ufficio = /[?&]ufficio\b/.test(location.search); if (ufficio) op = null; }
+    else {
+      let s = null;
+      try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
+      if (s && !Operatore.attuale()){ ufficio = true; jwt = s.access_token; op = null; }
+      else { ufficio = false; op = await Operatore.richiedi(_sb); }
+    }
+    $('utente').textContent = ufficio ? 'Ufficio' : op.nome + ' · cambia';
+    $('utente').hidden = false; $('utente').disabled = ufficio;
+    $('menu').hidden = !ufficio; $('nav').hidden = ufficio;
+  }
+  async function sessionePersa(){
+    if (ufficio){ location.replace('login.html?next=' + encodeURIComponent('ingresso.html')); return; }
+    Operatore.dimentica(); op = null; $('utente').hidden = true; await accedi(); await carica();
+  }
+  $('utente').addEventListener('click', async () => {
+    if (ufficio || DEMO) return;
+    if (!window.confirm('Esco e cambio utente su questo dispositivo?')) return;
+    await Operatore.esci(_sb); op = null; loaded = false; $('utente').hidden = true; await accedi(); await carica();
+  });
+
+  // ---------- dati ----------
+  const token = () => ufficio ? null : op.token;
+  async function chiama(fn, args, zitto){
+    if (DEMO) return finto(fn, args);
+    try {
+      const r = await _sb.rpc(fn, Object.assign({ p_token: token() }, args));
+      if (r.error){
+        if (/SESSIONE_NON_VALIDA/.test(r.error.message || '')){ await sessionePersa(); return null; }
+        if (!zitto) toast('Non registrato. Controlla la connessione e riprova.'); return null;
+      }
+      return r.data || {};
+    } catch(e){ if (!zitto) toast('Non registrato. Controlla la connessione e riprova.'); return null; }
+  }
+  async function carica(silenzioso){
+    if (!op && !ufficio) return;
+    const d = await chiama('ing_dati', {}, true);
+    if (!d || !d.veicoli){
+      if (!silenzioso || !loaded) stato('Dati non disponibili. Controlla la connessione: riprovo da solo tra poco.');
+      return;
+    }
+    dati = d; loaded = true; stato('');
+    disegna();
+  }
+  function stato(t){ $('stato').textContent = t; $('stato').hidden = !t; }
+
+  // ---------- foto della targa ----------
+  $('foto-btn').addEventListener('click', () => $('foto-file').click());
+  $('a-mano').addEventListener('click', () => apriPasso2('', '', null));
+  $('foto-file').addEventListener('change', async ev => {
+    const f = ev.target.files && ev.target.files[0]; ev.target.value = '';
+    if (!f) return;
+    $('foto-btn').disabled = true; $('foto-txt').textContent = 'Leggo la foto…'; mostraEsito(''); $('manda').hidden = true;
+    try {
+      const url = await rimpicciolisci(f);
+      const r = await leggi(url);
+      if (r === null) return;
+      apriPasso2(r.targa || '', r.foto || '', url, r);
+    } catch(e){
+      apriPasso2('', '', null);
+      $('letta').className = 'esito bad'; $('letta').textContent = 'La foto non si è caricata: scrivi la targa a mano.'; $('letta').hidden = false;
+    } finally { $('foto-btn').disabled = false; $('foto-txt').textContent = 'Fotografa la targa'; }
+  });
+  // porta la foto a 2000 px sul lato lungo, JPEG: pesa poco e si leggono ancora targa, telaio e libretto
+  function rimpicciolisci(file){
+    return new Promise((ok, no) => {
+      const u = URL.createObjectURL(file); const im = new Image();
+      im.onload = () => {
+        const k = Math.min(1, 2000 / Math.max(im.width, im.height));
+        const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        ok(c.toDataURL('image/jpeg', 0.8));
+      };
+      im.onerror = () => { URL.revokeObjectURL(u); no(new Error('foto')); };
+      im.src = u;
+    });
+  }
+  async function leggi(dataUrl){
+    if (DEMO){ await new Promise(r => setTimeout(r, 600)); return { ok:true, tipo:'libretto', targa:'GJ816RZ', telaio:'VR3UPHNKSLT012345', modello:'PEUGEOT 208', motore:'HN05', kw:'74', immatricolazione:'2021-03-15', foto:'' }; }
+    if (ufficio){ try { const s = (await _sb.auth.getSession()).data.session; if (s) jwt = s.access_token; } catch(e){} }
+    const r = await fetch(SUPABASE_URL + '/functions/v1/ingressi', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (ufficio && jwt ? jwt : SUPABASE_KEY), apikey: SUPABASE_KEY },
+      body: JSON.stringify({ action: 'leggi', token: token(), immagine: dataUrl.split(',')[1] })
+    });
+    if (r.status === 401){ await sessionePersa(); return null; }
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.ok) throw new Error('lettura');
+    return j;
+  }
+  function apriPasso2(targa, percorso, anteprima, x){
+    x = x || {};
+    fotoDati = anteprima || null; lettoMod = x.modello || ''; $('manda').hidden = true;
+    if (!targa && x.telaio) targa = x.telaio;          // veicolo senza targa: vale il telaio
+    foto = percorso; letta = targa;
+    $('telaio').value = x.telaio && x.telaio !== targa ? x.telaio : ''; $('motore').value = x.motore || ''; $('kw').value = x.kw || ''; $('imm').value = x.immatricolazione || '';
+    const haDati = !!($('telaio').value || x.motore || x.kw || x.immatricolazione);
+    $('piu').hidden = !haDati; $('piu-btn').hidden = haDati;
+    $('vendita').checked = x.tipo === 'telaio' && targa.length === 17;
+    $('passo1').hidden = true; $('passo2').hidden = false; mostraEsito('');
+    $('anteprima').hidden = !anteprima; if (anteprima) $('anteprima').src = anteprima;
+    $('targa').value = targa; $('km').value = ''; $('note').value = '';
+    $('cliente').value = cli ? cli.nome : ''; $('passo-cerca').hidden = true;
+    const l = $('letta');
+    if (anteprima && targa){ l.className = 'esito ok'; l.hidden = false;
+      l.textContent = (x.tipo === 'libretto' ? 'Libretto letto' + (x.modello ? ': ' + x.modello : '') + '. Controlla targa e dati.'
+        : targa.length === 17 ? 'Numero di telaio letto dalla foto. Controlla che sia giusto.' : 'Targa letta dalla foto. Se è sbagliata, correggila.'); }
+    else if (anteprima){ l.className = 'esito new'; l.textContent = 'Non sono riuscito a leggere la foto: scrivi tu la targa o il telaio. La foto resta salvata.'; l.hidden = false; }
+    else l.hidden = true;
+    if (!targa) $('targa').focus();
+  }
+  function chiudiPasso2(){ $('passo2').hidden = true; $('passo1').hidden = false; foto = ''; letta = ''; scegliCliente(null); }
+  function scegliCliente(c){
+    cli = c; $('cli-scelto').hidden = !c; $('per-cliente').hidden = !!c;
+    if (c) $('cli-scelto-txt').textContent = 'Cliente: ' + c.nome + '. Ora fotografa o scrivi la targa del suo veicolo.';
+  }
+  $('cli-togli').addEventListener('click', () => scegliCliente(null));
+  $('cliente').addEventListener('input', () => { if (cli && $('cliente').value.trim() !== cli.nome) cli = null; });
+
+  // ---------- ricerca per cliente ----------
+  let cercaTimer = null, cercaN = 0, trovati = [];
+  $('per-cliente').addEventListener('click', () => {
+    $('passo1').hidden = true; $('passo-cerca').hidden = false; mostraEsito('');
+    $('cerca').value = ''; $('cerca-lista').innerHTML = ''; $('cerca-esito').textContent = 'Scrivi almeno 3 lettere: escono i clienti con i loro veicoli.'; $('cerca-esito').hidden = false;
+    $('cerca').focus();
+  });
+  $('cerca-indietro').addEventListener('click', () => { $('passo-cerca').hidden = true; $('passo1').hidden = false; });
+  $('cerca').addEventListener('input', () => {
+    clearTimeout(cercaTimer);
+    const t = $('cerca').value.trim();
+    if (t.length < 3){ $('cerca-lista').innerHTML = ''; $('cerca-esito').textContent = 'Scrivi almeno 3 lettere: escono i clienti con i loro veicoli.'; $('cerca-esito').hidden = false; return; }
+    cercaTimer = setTimeout(async () => {
+      const n = ++cercaN;
+      const r = await chiama('ing_cerca', { p_testo: t }, true);
+      if (n !== cercaN) return;
+      if (!r){ $('cerca-esito').textContent = 'Ricerca non riuscita. Controlla la connessione.'; $('cerca-esito').hidden = false; return; }
+      trovati = r.clienti || [];
+      $('cerca-esito').hidden = trovati.length > 0 && trovati.length < 10;
+      $('cerca-esito').textContent = trovati.length ? 'Sono i primi 10: scrivi anche il nome per restringere.' : 'Nessun cliente trovato. Torna indietro e registra il veicolo con la targa: il cliente lo puoi scrivere a mano.';
+      $('cerca-lista').innerHTML = trovati.map((c, k) => '<div class="cli"><div class="n">' + esc(c.nome || '(senza nome)') + (c.comune ? ' <small>' + esc(c.comune) + '</small>' : '') + '</div><div class="vv">'
+        + (c.veicoli || []).map(v => '<button type="button" data-c="' + k + '" data-t="' + esc(v.targa) + '">' + esc(v.targa) + '<small>' + esc(v.dentro ? 'già in officina' : (v.modello || ' ')) + '</small></button>').join('')
+        + '<button type="button" class="altro" data-c="' + k + '" data-t="">+ Altro veicolo</button></div>'
+        + (c.altri ? '<div class="aiuto">Ha altri ' + c.altri + ' veicoli: scrivi un pezzo di targa per trovarli.</div>' : '') + '</div>').join('');
+    }, 350);
+  });
+  $('cerca-lista').addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-c]'); if (!b) return;
+    const c = trovati[+b.dataset.c]; if (!c) return;
+    scegliCliente({ id: c.id, nome: c.nome });
+    if (b.dataset.t) apriPasso2(b.dataset.t, '', null);
+    else { $('passo-cerca').hidden = true; $('passo1').hidden = false; }
+  });
+  $('lascia').addEventListener('click', chiudiPasso2);
+  $('piu-btn').addEventListener('click', () => { $('piu').hidden = false; $('piu-btn').hidden = true; $('telaio').focus(); });
+  $('telaio').addEventListener('input', () => { const v = $('telaio').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== $('telaio').value) $('telaio').value = v; });
+  $('targa').addEventListener('input', () => { const v = $('targa').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== $('targa').value) $('targa').value = v; });
+  $('km').addEventListener('input', () => { $('km').value = $('km').value.replace(/\D/g, ''); });
+
+  $('passo2').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const targa = $('targa').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const telaio = $('telaio').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (telaio && telaio.length !== 17){ mostraEsito('Il telaio deve avere 17 caratteri: ne hai scritti ' + telaio.length + '.', 'bad'); $('telaio').focus(); return; }
+    if (targa.length < 4 && !telaio){ mostraEsito('Controlla la targa: non sembra completa.', 'bad'); $('targa').focus(); return; }
+    const kw = parseFloat($('kw').value.replace(',', '.'));
+    const km = parseInt($('km').value, 10);
+    $('registra').disabled = true;
+    const r = await chiama('ing_entra', { p_targa: targa, p_km: km > 0 ? km : null, p_note: $('note').value.trim(), p_foto: foto, p_letta: letta, p_giro: !!giro,
+      p_cliente_id: cli ? cli.id : null, p_cliente: $('cliente').value.trim(),
+      p_vendita: $('vendita').checked, p_telaio: telaio, p_motore: $('motore').value.trim(), p_kw: kw > 0 ? kw : null, p_immatricolazione: $('imm').value || '' });
+    $('registra').disabled = false;
+    if (!r) return;
+    if (!r.ok){ mostraEsito(r.errore || 'Non registrato.', 'bad'); return; }
+    ultimo = { targa: r.targa, modello: r.modello || lettoMod, telaio: r.telaio || '', motore: r.motore || $('motore').value.trim(), kw: r.kw || (kw > 0 ? kw : ''),
+               imm: r.immatricolazione || '', foto: fotoDati };
+    chiudiPasso2(); apriManda();
+    if (r.gia) mostraEsito(r.targa + ' è già in lista dal ' + r.dal + ' (registrato da ' + r.da + '), scheda ' + r.numero + '.', 'new');
+    else {
+      mostraEsito(r.targa + (r.modello ? ' ' + r.modello : '') + (r.cliente ? ' di ' + r.cliente : '') + ' registrato. ' + (r.nuova ? 'Scheda ' + r.numero + ' creata.' : 'Agganciato alla scheda ' + r.numero + ' già aperta.'), 'ok');
+      if (giro) giro[r.id] = 'c';
+      toast(r.targa + ' è in officina.', () => chiama('ing_annulla', { p_id: r.id }).then(x => { if (x && x.ok) mostraEsito('Ingresso annullato.', 'new'); else if (x) toast(x.errore || 'Non annullato.'); carica(true); }));
+    }
+    await carica(true);
+  });
+  // ---------- messaggio al ricambista (WhatsApp) ----------
+  function testoMsg(){
+    const u = ultimo, r = $('ricambi').value.trim();
+    return ['Paghera Auto',
+      (u.targa.length === 17 ? 'Telaio ' : 'Targa ') + u.targa + (u.modello ? ' — ' + u.modello : ''),
+      u.telaio && u.telaio !== u.targa ? 'Telaio ' + u.telaio : '',
+      [u.motore ? 'Motore ' + u.motore : '', u.kw ? String(u.kw).replace('.', ',') + ' kW' : ''].filter(Boolean).join(' · '),
+      u.imm ? 'Immatricolazione ' + u.imm : '',
+      r ? 'Ricambi: ' + r : ''].filter(Boolean).join('\n');
+  }
+  function apriManda(){ $('ricambi').value = ''; $('manda-testo').textContent = testoMsg(); $('manda-btn').textContent = ultimo.foto ? 'Manda su WhatsApp con la foto' : 'Manda su WhatsApp'; $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; }
+  $('ricambi').addEventListener('input', () => { $('manda-testo').textContent = testoMsg(); });
+  $('manda-no').addEventListener('click', () => { $('manda').hidden = true; });
+  $('manda-testo-btn').addEventListener('click', () => invia(false));
+  $('manda-btn').addEventListener('click', () => invia(true));
+  async function invia(conFoto){
+    const testo = testoMsg();
+    try { await navigator.clipboard.writeText(testo); } catch(e){}
+    let file = null;
+    if (conFoto && ultimo.foto){ try { const b = await (await fetch(ultimo.foto)).blob(); file = new File([b], ultimo.targa + '.jpg', { type: 'image/jpeg' }); } catch(e){} }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })){
+      try { await navigator.share({ files: [file], text: testo }); toast('Se nella chat manca il testo, incollalo: è già copiato.'); }
+      catch(e){ if (e && e.name !== 'AbortError') toast('Condivisione non riuscita. Il testo è copiato: incollalo in WhatsApp.'); }
+      return;
+    }
+    window.open('https://wa.me/?text=' + encodeURIComponent(testo), '_blank');
+    if (conFoto && ultimo.foto) toast('Da questo dispositivo la foto non si allega: parte solo il testo.');
+  }
+  function mostraEsito(t, tipo){ const e = $('esito'); e.textContent = t; e.className = 'esito ' + (tipo || 'ok'); e.hidden = !t; }
+
+  // ---------- lista ----------
+  function quando(v){ return v.giorni <= 0 ? 'da oggi' : v.giorni === 1 ? 'da ieri' : 'da ' + v.giorni + ' giorni'; }
+  function oreTxt(n){ return String(Math.round((n || 0) * 100) / 100).replace('.', ','); }
+  function disegna(){
+    const vs = dati.veicoli || [];
+    $('conta').textContent = vs.length === 1 ? '1 veicolo' : vs.length + ' veicoli';
+    $('card-giro').hidden = !!giro;
+    $('giro-aiuto').hidden = !giro; $('giro-barra').hidden = !giro;
+    $('toast').classList.toggle('su', !!giro);
+    $('entra-tit').firstChild.textContent = giro ? 'Un veicolo che non è in lista? ' : 'È arrivato un veicolo? ';
+    const g = dati.giro;
+    $('giro-txt').textContent = g
+      ? 'Oggi fatto da ' + g.da + ' alle ' + g.ora + ': ' + g.presenti + ' presenti' + (g.usciti ? ', ' + g.usciti + ' usciti' : '') + (g.aggiunti ? ', ' + g.aggiunti + ' non registrati aggiunti' : '') + (g.non_trovati ? ', ' + g.non_trovati + ' non trovati' : '') + '.'
+      : 'Oggi non è ancora stato fatto. Serve a trovare i veicoli che nessuno ha registrato: basta che lo faccia uno di voi.';
+    $('giro-btn').textContent = g ? 'Rifai il giro' : 'Inizia il giro';
+    $('giro-btn').className = g ? 'link grigio' : 'link';
+
+    $('lista').innerHTML = vs.length ? vs.map(v => {
+      const segni = (v.origine === 'ore' ? '<span class="seg b">ingresso non registrato</span>' : '')
+        + (v.origine === 'giro' ? '<span class="seg w">trovato al giro</span>' : '')
+        + (v.fermo >= 2 ? '<span class="seg w">fermo</span>' : '')
+        + (!giro && v.visto_oggi ? '<span class="seg g">visto oggi</span>' : '');
+      const scheda = ufficio && v.scheda_id && !DEMO
+        ? '<a href="scheda.html?id=' + encodeURIComponent(v.scheda_id) + '&t=' + Date.now() + '">scheda ' + esc(v.numero) + '</a>'
+        : 'scheda ' + esc(v.numero || '?');
+      const righe = [
+        [v.modello, v.cliente].filter(Boolean).map(esc).join(' · '),
+        scheda + ' · ' + quando(v) + ' (' + esc(v.entrato) + ', ' + esc(v.da) + ')',
+        (v.ore > 0 ? oreTxt(v.ore) + ' h segnate, ultime il ' + esc(v.ultimo || '') : 'nessuna ora segnata') + (v.problema ? ' · ' + esc(v.problema) : '')
+      ].filter(Boolean).map(x => '<div class="m">' + x + '</div>').join('');
+      let azioni;
+      if (giro){
+        const s = giro[v.id];
+        azioni = '<button type="button" class="c-ok" data-g="c" data-id="' + v.id + '" aria-pressed="' + (s === 'c') + '">C\'è</button>'
+               + '<button type="button" data-g="u" data-id="' + v.id + '" aria-pressed="' + (s === 'u') + '">Uscito</button>';
+      } else {
+        azioni = '<button type="button" class="via" data-esce="' + v.id + '">Uscito</button>'
+               + (ufficio && v.foto ? '<button type="button" data-foto="' + esc(v.foto) + '">Foto</button>' : '')
+               + (v.mio || ufficio ? '<button type="button" data-annulla="' + v.id + '">Registrato per sbaglio</button>' : '');
+      }
+      return '<li class="vei"><div class="vei-top"><div class="t"><div class="tg">' + esc(v.targa) + '</div>' + (segni ? '<div>' + segni + '</div>' : '') + righe + '</div></div><div class="azioni">' + azioni + '</div></li>';
+    }).join('') : '<li class="empty">Nessun veicolo registrato in officina.</li>';
+
+    if (giro){
+      const c = vs.filter(v => giro[v.id] === 'c').length, u = vs.filter(v => giro[v.id] === 'u').length, n = vs.length - c - u;
+      $('giro-conta').innerHTML = '<b>' + c + '</b> ci sono' + (u ? ', <b>' + u + '</b> usciti' : '') + (n ? ', <b>' + n + '</b> da guardare' : '');
+    }
+    const av = dati.avvisi || [];
+    $('card-avvisi').hidden = !ufficio;
+    if (ufficio){
+      const oggi = new Date().toISOString().slice(0, 10);
+      const nota = dati.avvisi_dal && dati.avvisi_dal > oggi;
+      $('avvisi-nota').hidden = !nota;
+      if (nota) $('avvisi-nota').textContent = 'Le segnalazioni partono dal ' + dati.avvisi_dal.split('-').reverse().join('/') + '.';
+      $('avvisi').innerHTML = av.length ? av.map(a => '<div class="avv"><b>' + esc(a.giorno) + '</b> · ' + esc(TIPI_AVVISO[a.tipo] || a.tipo) + '<br>' + esc(a.testo) + '</div>').join('')
+        : '<div class="empty">Nessuna segnalazione.</div>';
+    }
+  }
+
+  $('lista').addEventListener('click', async ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.g){ giro[b.dataset.id] = giro[b.dataset.id] === b.dataset.g ? undefined : b.dataset.g; disegna(); return; }
+    if (b.dataset.esce){
+      const id = b.dataset.esce, v = (dati.veicoli || []).find(x => x.id === id);
+      b.disabled = true;
+      const r = await chiama('ing_esce', { p_id: id, p_motivo: 'riconsegnato' });
+      if (r && r.ok) toast((v ? v.targa : 'Veicolo') + ' segnato come uscito.', () => chiama('ing_rientra', { p_id: id }).then(x => { if (x && !x.ok) toast(x.errore || 'Non annullato.'); carica(true); }));
+      else if (r) toast(r.errore || 'Non registrato.');
+      await carica(true); return;
+    }
+    if (b.dataset.annulla){
+      if (!window.confirm('Tolgo questo veicolo dalla lista? Se la scheda è nata con l\'ingresso ed è vuota viene tolta anche quella.')) return;
+      const r = await chiama('ing_annulla', { p_id: b.dataset.annulla });
+      if (r && !r.ok) toast(r.errore || 'Non annullato.');
+      await carica(true); return;
+    }
+    if (b.dataset.foto && _sb){
+      const r = await _sb.storage.from('ingressi').createSignedUrl(b.dataset.foto, 300);
+      if (r.data && r.data.signedUrl) window.open(r.data.signedUrl, '_blank'); else toast('Foto non disponibile.');
+    }
+  });
+
+  // ---------- giro piazzale ----------
+  $('giro-btn').addEventListener('click', () => { giro = {}; mostraEsito(''); disegna(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('giro-no').addEventListener('click', () => { giro = null; disegna(); });
+  $('giro-ok').addEventListener('click', async () => {
+    const vs = dati.veicoli || [];
+    const pres = vs.filter(v => giro[v.id] === 'c').map(v => v.id), usc = vs.filter(v => giro[v.id] === 'u').map(v => v.id);
+    const n = vs.length - pres.length - usc.length;
+    if (n && !window.confirm(n === 1 ? 'Un veicolo non è stato spuntato: verrà segnalato come non trovato. Concludo?' : n + ' veicoli non sono stati spuntati: verranno segnalati come non trovati. Concludo?')) return;
+    $('giro-ok').disabled = true;
+    const r = await chiama('ing_giro', { p_presenti: pres, p_usciti: usc });
+    $('giro-ok').disabled = false;
+    if (!r || !r.ok) return;
+    giro = null;
+    mostraEsito('Giro concluso: ' + r.presenti + ' presenti' + (r.usciti ? ', ' + r.usciti + ' usciti' : '') + (r.aggiunti ? ', ' + r.aggiunti + ' aggiunti' : '') + (r.non_trovati ? ', ' + r.non_trovati + ' non trovati' : '') + '.', 'ok');
+    await carica(true);
+  });
+
+  // ---------- avviso in basso con "Annulla" ----------
+  function toast(t, annulla){
+    $('toast-txt').textContent = t; undo = annulla || null; $('toast-undo').hidden = !undo; $('toast').hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; undo = null; }, 8000);
+  }
+  $('toast-undo').addEventListener('click', () => { $('toast').hidden = true; const f = undo; undo = null; if (f) f(); });
+
+  // ---------- dati di prova per l'anteprima ----------
+  const FINTI = [
+    { id:'1', targa:'GJ816RZ', modello:'PEUGEOT 208', cliente:'', numero:'27/0012', scheda_id:'x', problema:'tagliando', entrato:'04/01 08:12', giorni:0, da:'Marco', origine:'telefono', mio:true, visto_oggi:false, ore:1.5, ultimo:'04/01', fermo:0 },
+    { id:'2', targa:'FV741SS', modello:'PEUGEOT 5008 2ª serie', cliente:'', numero:'27/0009', scheda_id:'x', problema:'', entrato:'04/01 10:40', giorni:0, da:'Davide', origine:'ore', mio:false, visto_oggi:false, ore:2, ultimo:'04/01', fermo:0 },
+    { id:'3', targa:'EC977YW', modello:'FIAT Ducato', cliente:'', numero:'27/0004', scheda_id:'x', problema:'frizione, attesa ricambi', entrato:'29/12 15:02', giorni:6, da:'Ufficio', origine:'ufficio', foto:'x', mio:false, visto_oggi:true, ore:0, ultimo:null, fermo:3 }
+  ];
+  function finto(fn, a){
+    if (fn === 'ing_dati') return { chi:'Marco', ufficio, veicoli: FINTI.filter(v => !v._via), giro: finto.giro || null, avvisi_dal:'2027-01-01',
+      avvisi: ufficio ? [{ giorno:'04/01', tipo:'ore_senza_ingresso', testo:'FV741SS PEUGEOT 5008 — Davide ha segnato ore alle 10:40 ma nessuno aveva registrato l\'ingresso (scheda 27/0009)' },
+                         { giorno:'04/01', tipo:'fermo', testo:'EC977YW FIAT Ducato — in officina dal 29/12, nessuna ora segnata (scheda 27/0004)' }] : [] };
+    if (fn === 'ing_entra'){ const g = FINTI.find(v => v.targa === a.p_targa && !v._via); if (g) return { ok:true, gia:true, targa:g.targa, dal:g.entrato, da:g.da, numero:g.numero, telaio:'', motore:'', immatricolazione:'' };
+      const n = { id:String(Date.now()), targa:a.p_targa || a.p_telaio, modello:'', cliente:a.p_cliente || '', numero:'27/0013', problema:a.p_note, entrato:'adesso', giorni:0, da:'Marco', origine:a.p_giro ? 'giro' : 'telefono', mio:true, visto_oggi:false, ore:0, ultimo:null, fermo:0 };
+      FINTI.unshift(n); return { ok:true, gia:false, id:n.id, targa:n.targa, numero:n.numero, nuova:true, modello:'', cliente:n.cliente, telaio:a.p_telaio || '', motore:a.p_motore || '', kw:a.p_kw, immatricolazione:(a.p_immatricolazione || '').split('-').reverse().join('/') }; }
+    if (fn === 'ing_cerca') return { ok:true, clienti: [
+      { id:'c1', nome:'Rossi Mario', comune:'Castiglione delle Stiviere', altri:0, veicoli:[{ targa:'GJ816RZ', modello:'PEUGEOT 208', dentro:true }, { targa:'FB402KL', modello:'FIAT Panda', dentro:false }] },
+      { id:'c2', nome:'EDIL ROSSI SRL', comune:'Medole', altri:3, veicoli:[{ targa:'GD844BA', modello:'CITROËN Jumpy', dentro:false }] } ].filter(c => c.nome.toLowerCase().includes(a.p_testo.toLowerCase().split(' ')[0])) };
+    const v = FINTI.find(x => x.id === (a && a.p_id));
+    if (fn === 'ing_esce' || fn === 'ing_annulla'){ if (v) v._via = true; return { ok:true }; }
+    if (fn === 'ing_rientra'){ if (v) v._via = false; return { ok:true }; }
+    if (fn === 'ing_giro'){ (a.p_usciti || []).forEach(id => { const x = FINTI.find(y => y.id === id); if (x) x._via = true; });
+      const tot = FINTI.filter(x => !x._via).length; finto.giro = { da:'Marco', ora:'17:32', presenti:a.p_presenti.length, usciti:a.p_usciti.length, non_trovati: tot - a.p_presenti.length, aggiunti:0 };
+      return Object.assign({ ok:true }, finto.giro); }
+    return { ok:true };
+  }
+
+  // ---------- avvio ----------
+  (async function(){
+    $('demo').hidden = !DEMO;
+    await accedi(); await carica();
+    if (location.hash === '#giro' && loaded && !(dati && dati.giro)){ giro = {}; disegna(); }
+    setInterval(() => { if (!document.hidden && !giro && $('passo2').hidden && $('passo-cerca').hidden) carica(true); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !giro && $('passo2').hidden) carica(true); });
+  })();
+})();
+</script>
+<script src="richieste.js?v=20261227"></script>
+</body>
+</html>
