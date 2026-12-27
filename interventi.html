@@ -143,6 +143,14 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     <div class="card">
       <h2 id="note-tit">Lavoro fatto</h2>
       <textarea id="note" maxlength="1000" placeholder="Es. tagliando, pastiglie anteriori, controllo rumore sospensione"></textarea>
+      <div id="esito-box" style="display:flex;flex-direction:column;gap:10px">
+        <div class="lab">Il lavoro su questo veicolo è finito?</div>
+        <div id="esito-chips" class="chips" role="group" aria-label="Lavoro concluso o da concludere">
+          <button type="button" data-es="si" aria-pressed="false">Sì, concluso</button>
+          <button type="button" data-es="no" aria-pressed="false">No, da concludere</button>
+        </div>
+        <div id="da-fare-box" hidden><label for="da-fare">Cosa resta da fare</label><input id="da-fare" type="text" maxlength="300" placeholder="Es. manca il filtro abitacolo, da montare domani"></div>
+      </div>
       <div id="mag-box" style="display:flex;flex-direction:column;gap:10px">
         <a class="link" href="magazzino.html">Hai preso ricambi? Segnali nel Magazzino</a>
         <div class="aiuto">I ricambi presi dal magazzino con la targa finiscono da soli sulla stessa scheda.</div>
@@ -253,11 +261,18 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('div-box').hidden = !!s || t.length < 4;   // la commessa si sceglie solo per una scheda nuova
     $('divisioni').innerHTML = DIVISIONI.map(d => '<button type="button" data-d="'+d[0]+'" aria-pressed="'+(d[0]===divisione)+'">'+d[1]+'</button>').join('');
   }
+  // lavoro concluso o da concludere (solo per "Lavoro su veicolo")
+  let esito = '';
+  function disegnaEsito(){
+    document.querySelectorAll('#esito-chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.es === esito)));
+    $('da-fare-box').hidden = esito !== 'no';
+  }
+  $('esito-chips').addEventListener('click', ev => { const b = ev.target.closest('button[data-es]'); if (!b) return; esito = b.dataset.es; disegnaEsito(); if (esito === 'no') $('da-fare').focus(); });
   function disegnaTipo(){
     const t = TIPI[tipo];
     $('tipi').innerHTML = Object.keys(TIPI).map(k => '<button type="button" data-tp="'+k+'" aria-pressed="'+(k===tipo)+'">'+TIPI[k].nome+'</button>').join('');
     $('tipo-aiuto').textContent = t.aiuto || ''; $('tipo-aiuto').hidden = !t.aiuto;
-    $('card-veicolo').hidden = !t.veicolo; $('card-olio').hidden = tipo !== 'lavoro'; $('mag-box').hidden = tipo !== 'lavoro';
+    $('card-veicolo').hidden = !t.veicolo; $('card-olio').hidden = tipo !== 'lavoro'; $('mag-box').hidden = tipo !== 'lavoro'; $('esito-box').hidden = tipo !== 'lavoro';
     $('ore-tit').textContent = t.ore; $('note-tit').textContent = t.note; $('note').placeholder = t.segna;
     riepiloga();
   }
@@ -300,6 +315,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   }
   function azzera(){
     $('targa').value = ''; $('km').value = ''; $('litri').value = ''; $('olio-altro').value = ''; $('note').value = '';
+    esito = ''; $('da-fare').value = ''; disegnaEsito();
     olio = ''; divisione = 'OFFICINA'; tipo = 'lavoro'; righe = [{id:rigaId++, nome: op && nomi.includes(op.nome) ? op.nome : '', ore: 0}];
     disegnaVeicolo(); disegnaOre(); disegnaOlio(); disegnaTipo();
   }
@@ -351,7 +367,13 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       litri = Number($('litri').value.trim().replace(',', '.'));
       if (!(litri > 0) || litri > 60){ toast('Scrivi i litri di olio, es. 4,5.'); $('litri').focus(); return; }
     }
-    const note = $('note').value.trim();
+    let note = $('note').value.trim();
+    const daFare = $('da-fare').value.trim();
+    if (tipo === 'lavoro' && (ore.length || tipoOlio || note)){
+      if (!esito){ toast('Indica se il lavoro è concluso o da concludere.'); $('esito-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      if (esito === 'no' && daFare.length < 3){ toast('Scrivi cosa resta da fare.'); $('da-fare').focus(); return; }
+      note = (note + (esito === 'si' ? ' — LAVORO CONCLUSO' : ' — DA CONCLUDERE: ' + daFare)).replace(/^ — /, '').slice(0, 1000);
+    }
     if (tipo === 'presa_riconsegna' && !ore.length){ toast('Segna le ore di presa e riconsegna.'); return; }
     if (!ore.length && !tipoOlio && !note && !window.confirm('Non hai segnato ore né lavori. Registro solo l\'ingresso di ' + targa + '?')) return;
     sending = true; $('ok').disabled = true;
@@ -360,6 +382,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       if (!d) return;
       if (!d.ok){ toast(d.errore || 'Non registrato.'); return; }
       ultimo = d.id; cercata = null;
+      if (tipo === 'lavoro' && esito) chiama('int_esito', { p_id: d.id, p_concluso: esito === 'si', p_da_fare: daFare }, true);
       accoda({ id: d.id, codice: d.codice, quando: Date.now(), divisione: d.divisione || divisione, targa, km, ore, olio: tipoOlio, litri, note: d.note != null ? d.note : note });
       const tot = ore.reduce((a,o) => a + o.ore, 0);
       toast((tot ? fmtH(tot) + ' h registrate' : 'Registrato') + ' su ' + targa + ', scheda ' + d.numero + (d.nuova ? ' (nuova)' : '') + '.', true);
