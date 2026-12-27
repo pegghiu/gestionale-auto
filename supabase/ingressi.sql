@@ -695,3 +695,98 @@ begin
     'kw', v_kw, 'immatricolazione', coalesce(to_char(coalesce(v_imm, av.data_immatricolazione), 'DD/MM/YYYY'), ''));
 end $$;
 grant execute on function public.ing_entra(uuid, text, int, text, text, text, boolean, uuid, text, boolean, text, text, numeric, text) to anon, authenticated;
+
+-- ============================================================
+-- AGGIUNTA 3 (27/12/2026): ordine ricambi anche senza ingresso (lavori da fare piu' avanti) e registro delle richieste
+--  - ingressi_ordini: ogni richiesta ricambi mandata al ricambista dalla pagina (targa, ricambi, chi, se il veicolo era in officina)
+--  - ing_veicolo: dati di anagrafica per comporre il messaggio senza registrare l'ingresso
+--  - un ordine fatto negli ultimi 45 giorni spegne la segnalazione "ricambi arrivati per veicolo non in officina"
+-- ============================================================
+create table if not exists public.ingressi_ordini (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  chi text not null,
+  targa text not null,
+  telaio text, modello text,
+  ricambi text not null default '',
+  in_officina boolean not null default false,
+  foto text
+);
+create index if not exists ingressi_ordini_targa_idx on public.ingressi_ordini (targa, created_at desc);
+alter table public.ingressi_ordini enable row level security;
+drop policy if exists ingressi_ordini_auth on public.ingressi_ordini;
+create policy ingressi_ordini_auth on public.ingressi_ordini for select to authenticated using (true);
+
+create or replace function public.ing_veicolo(p_token uuid, p_targa text, p_telaio text default '') returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_chi text; av record;
+  v_targa text := upper(regexp_replace(coalesce(p_targa, ''), '[^A-Za-z0-9]', '', 'g'));
+  v_tel text := upper(regexp_replace(coalesce(p_telaio, ''), '[^A-Za-z0-9]', '', 'g'));
+begin
+  v_chi := _ing_chi(p_token);
+  if length(v_tel) <> 17 then v_tel := ''; end if;
+  if length(v_targa) < 4 and v_tel <> '' then
+    v_targa := coalesce((select v.targa from veicoli_anagrafica v where upper(v.telaio) = v_tel limit 1), v_tel);
+  end if;
+  if length(v_targa) < 4 or length(v_targa) > 17 then
+    return jsonb_build_object('ok', false, 'errore', 'Controlla la targa: non sembra completa.');
+  end if;
+  select trim(coalesce(v.marca, '') || ' ' || coalesce(v.modello, '')) as modello, v.telaio, v.motore, v.data_immatricolazione
+    into av from veicoli_anagrafica v where v.targa = v_targa;
+  return jsonb_build_object('ok', true, 'targa', v_targa, 'modello', coalesce(av.modello, ''),
+    'telaio', coalesce(nullif(av.telaio, ''), case when v_tel <> v_targa then v_tel else '' end, ''), 'motore', coalesce(av.motore, ''),
+    'immatricolazione', coalesce(to_char(av.data_immatricolazione, 'DD/MM/YYYY'), ''),
+    'dentro', exists (select 1 from ingressi i where i.targa = v_targa and i.uscito_at is null),
+    'gia_ordinato', (select coalesce(jsonb_agg(jsonb_build_object('quando', to_char(o.created_at at time zone 'Europe/Rome', 'DD/MM'), 'chi', o.chi, 'ricambi', o.ricambi)
+                                              order by o.created_at desc), '[]'::jsonb)
+                       from (select * from ingressi_ordini where targa = v_targa and created_at > now() - interval '60 days' order by created_at desc limit 5) o));
+end $$;
+
+create or replace function public.ing_ordine(p_token uuid, p_targa text, p_ricambi text, p_foto text default '', p_telaio text default '', p_modello text default '') returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_chi text; v_targa text := upper(regexp_replace(coalesce(p_targa, ''), '[^A-Za-z0-9]', '', 'g'));
+  v_foto text := nullif(trim(coalesce(p_foto, '')), '');
+begin
+  v_chi := _ing_chi(p_token);
+  if length(v_targa) < 4 or length(v_targa) > 17 then return jsonb_build_object('ok', false, 'errore', 'Targa non valida.'); end if;
+  if v_foto is not null and v_foto !~ '^[0-9]{4}/[0-9]{2}/[0-9a-f-]{36}\.jpg$' then v_foto := null; end if;
+  if exists (select 1 from ingressi_ordini where targa = v_targa and chi = v_chi and ricambi = left(trim(coalesce(p_ricambi, '')), 500)
+              and created_at > now() - interval '10 minutes') then
+    return jsonb_build_object('ok', true, 'doppio', true);
+  end if;
+  insert into ingressi_ordini (chi, targa, telaio, modello, ricambi, in_officina, foto)
+  values (v_chi, v_targa, nullif(upper(regexp_replace(coalesce(p_telaio, ''), '[^A-Za-z0-9]', '', 'g')), ''), nullif(left(trim(coalesce(p_modello, '')), 80), ''),
+          left(trim(coalesce(p_ricambi, '')), 500), exists (select 1 from ingressi i where i.targa = v_targa and i.uscito_at is null), v_foto);
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- elenco delle richieste ricambi: ricerca per targa o per parola ("ho gia' ordinato questo pezzo?")
+create or replace function public.ing_ordini(p_token uuid, p_testo text default '') returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_chi text; v_t text := lower(trim(regexp_replace(coalesce(p_testo, ''), '[%_\\]', ' ', 'g')));
+begin
+  v_chi := _ing_chi(p_token);
+  return jsonb_build_object('ok', true, 'ordini', (
+    select coalesce(jsonb_agg(jsonb_build_object('quando', to_char(o.created_at at time zone 'Europe/Rome', 'DD/MM/YY HH24:MI'), 'chi', o.chi, 'targa', o.targa,
+             'modello', coalesce(o.modello, ''), 'ricambi', o.ricambi, 'in_officina', o.in_officina) order by o.created_at desc), '[]'::jsonb)
+      from (select * from ingressi_ordini x
+             where v_t = '' or lower(x.targa) like '%' || replace(v_t, ' ', '') || '%' or lower(x.ricambi) like '%' || v_t || '%' or lower(coalesce(x.modello, '')) like '%' || v_t || '%'
+             order by x.created_at desc limit 40) o));
+end $$;
+
+-- ricambi ordinati in anticipo: niente segnalazione "ricambi arrivati per veicolo non in officina"
+create or replace function public._ing_avviso_filtro() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.tipo = 'ddt_senza_ingresso' and exists (select 1 from ingressi_ordini o where o.targa = new.targa and o.created_at > now() - interval '45 days') then
+    return null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_ing_avviso_filtro on public.ingressi_avvisi;
+create trigger trg_ing_avviso_filtro before insert on public.ingressi_avvisi for each row execute function public._ing_avviso_filtro();
+
+revoke all on function public._ing_avviso_filtro() from public, anon, authenticated;
+grant execute on function public.ing_veicolo(uuid, text, text) to anon, authenticated;
+grant execute on function public.ing_ordine(uuid, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.ing_ordini(uuid, text) to anon, authenticated;

@@ -122,6 +122,8 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
         <span id="foto-txt">Fotografa la targa</span>
       </button>
       <input id="foto-file" type="file" accept="image/*" capture="environment" hidden>
+      <input id="foto-galleria" type="file" accept="image/*" hidden>
+      <button id="galleria-btn" class="link" type="button">Scegli una foto dalla galleria</button>
       <div id="cli-scelto" class="scelto" hidden><span id="cli-scelto-txt"></span><button id="cli-togli" type="button">Togli</button></div>
       <button id="per-cliente" class="link" type="button">Cerca per nome del cliente</button>
       <button id="a-mano" class="link grigio" type="button">Scrivi la targa a mano</button>
@@ -159,11 +161,13 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
       </div>
       <div class="aiuto">Cliente, km e lavoro si possono lasciare vuoti: basta la targa. Se il veicolo è già in anagrafica il cliente lo trova il sistema.</div>
       <button id="registra" class="pieno" type="submit">Registra ingresso</button>
+      <button id="solo-ordine" class="link" type="button">Il veicolo non è qui: solo ordine ricambi</button>
       <button id="lascia" class="link grigio" type="button">Lascia perdere</button>
     </form>
     <div id="esito" class="esito" hidden></div>
     <div id="manda" hidden style="display:flex;flex-direction:column;gap:10px">
       <div><label for="ricambi">Devi ordinare ricambi? Scrivi cosa serve</label><textarea id="ricambi" maxlength="500" placeholder="Es. pastiglie anteriori, filtro olio"></textarea></div>
+      <div id="gia-ordinato" class="esito new" hidden></div>
       <pre id="manda-testo" class="anteprima-msg"></pre>
       <button id="manda-btn" class="pieno scuro" type="button">Manda su WhatsApp con la foto</button>
       <button id="manda-testo-btn" class="link" type="button">Manda solo il testo</button>
@@ -181,6 +185,12 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     <h2>In officina adesso <small id="conta"></small></h2>
     <div id="giro-aiuto" class="notice" hidden>Guarda i veicoli uno per uno: tocca <b>C'è</b> se lo vedi, <b>Uscito</b> se è stato riconsegnato. Se vedi un veicolo che qui non c'è, fotografa la targa qui sopra.</div>
     <ul id="lista"></ul>
+  </section>
+
+  <section class="card" id="card-ordini">
+    <h2>Ricambi richiesti <small>per sapere se un pezzo è già stato ordinato</small></h2>
+    <input id="ordini-cerca" type="search" autocomplete="off" maxlength="40" placeholder="Cerca per targa o per ricambio">
+    <div id="ordini" style="display:flex;flex-direction:column;gap:8px"></div>
   </section>
 
   <section class="card" id="card-avvisi" hidden>
@@ -269,10 +279,13 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   // ---------- foto della targa ----------
   $('foto-btn').addEventListener('click', () => $('foto-file').click());
   $('a-mano').addEventListener('click', () => apriPasso2('', '', null));
-  $('foto-file').addEventListener('change', async ev => {
+  $('galleria-btn').addEventListener('click', () => $('foto-galleria').click());
+  $('foto-galleria').addEventListener('change', fotoScelta);
+  $('foto-file').addEventListener('change', fotoScelta);
+  async function fotoScelta(ev){
     const f = ev.target.files && ev.target.files[0]; ev.target.value = '';
     if (!f) return;
-    $('foto-btn').disabled = true; $('foto-txt').textContent = 'Leggo la foto…'; mostraEsito(''); $('manda').hidden = true;
+    $('foto-btn').disabled = true; $('galleria-btn').disabled = true; $('foto-txt').textContent = 'Leggo la foto…'; mostraEsito(''); $('manda').hidden = true;
     try {
       const url = await rimpicciolisci(f);
       const r = await leggi(url);
@@ -281,8 +294,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     } catch(e){
       apriPasso2('', '', null);
       $('letta').className = 'esito bad'; $('letta').textContent = 'La foto non si è caricata: scrivi la targa a mano.'; $('letta').hidden = false;
-    } finally { $('foto-btn').disabled = false; $('foto-txt').textContent = 'Fotografa la targa'; }
-  });
+    } finally { $('foto-btn').disabled = false; $('galleria-btn').disabled = false; $('foto-txt').textContent = 'Fotografa la targa'; }
+  }
   // porta la foto a 2000 px sul lato lungo, JPEG: pesa poco e si leggono ancora targa, telaio e libretto
   function rimpicciolisci(file){
     return new Promise((ok, no) => {
@@ -393,9 +406,10 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('registra').disabled = false;
     if (!r) return;
     if (!r.ok){ mostraEsito(r.errore || 'Non registrato.', 'bad'); return; }
-    ultimo = { targa: r.targa, modello: r.modello || lettoMod, telaio: r.telaio || '', motore: r.motore || $('motore').value.trim(), kw: r.kw || (kw > 0 ? kw : ''),
+    ultimo = { percorso: foto, targa: r.targa, modello: r.modello || lettoMod, telaio: r.telaio || '', motore: r.motore || $('motore').value.trim(), kw: r.kw || (kw > 0 ? kw : ''),
                imm: r.immatricolazione || '', foto: fotoDati };
     chiudiPasso2(); apriManda();
+    chiama('ing_veicolo', { p_targa: r.targa }, true).then(v => mostraGia(v));
     if (r.gia) mostraEsito(r.targa + ' è già in lista dal ' + r.dal + ' (registrato da ' + r.da + '), scheda ' + r.numero + '.', 'new');
     else {
       mostraEsito(r.targa + (r.modello ? ' ' + r.modello : '') + (r.cliente ? ' di ' + r.cliente : '') + ' registrato. ' + (r.nuova ? 'Scheda ' + r.numero + ' creata.' : 'Agganciato alla scheda ' + r.numero + ' già aperta.'), 'ok');
@@ -404,6 +418,28 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     }
     await carica(true);
   });
+  // ---------- solo ordine ricambi: il veicolo non è in officina, nessun ingresso ----------
+  $('solo-ordine').addEventListener('click', async () => {
+    const targa = $('targa').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), telaio = $('telaio').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (targa.length < 4 && telaio.length !== 17){ mostraEsito('Scrivi la targa o il telaio.', 'bad'); $('targa').focus(); return; }
+    const kw = parseFloat($('kw').value.replace(',', '.'));
+    $('solo-ordine').disabled = true;
+    const r = await chiama('ing_veicolo', { p_targa: targa, p_telaio: telaio });
+    $('solo-ordine').disabled = false;
+    if (!r) return;
+    if (!r.ok){ mostraEsito(r.errore || 'Non riuscito.', 'bad'); return; }
+    ultimo = { percorso: foto, targa: r.targa, modello: r.modello || lettoMod, telaio: r.telaio || (telaio !== r.targa ? telaio : ''), motore: r.motore || $('motore').value.trim(),
+               kw: kw > 0 ? kw : '', imm: r.immatricolazione || ($('imm').value ? $('imm').value.split('-').reverse().join('/') : ''), foto: fotoDati };
+    chiudiPasso2();
+    mostraEsito(r.dentro ? r.targa + ' risulta già in officina.' : 'Nessun ingresso registrato: ' + r.targa + ' non è in officina. Quando arriva va registrato.', 'new');
+    apriManda(); mostraGia(r);
+  });
+  function mostraGia(v){
+    const g = v && v.gia_ordinato || [];
+    $('gia-ordinato').hidden = !g.length;
+    if (g.length) $('gia-ordinato').textContent = 'Per questo veicolo sono già stati chiesti: ' + g.map(x => (x.ricambi || 'ricambi non scritti') + ' (' + x.quando + ', ' + x.chi + ')').join('; ') + '.';
+  }
+
   // ---------- messaggio al ricambista (WhatsApp) ----------
   function testoMsg(){
     const u = ultimo, r = $('ricambi').value.trim();
@@ -414,13 +450,15 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       u.imm ? 'Immatricolazione ' + u.imm : '',
       r ? 'Ricambi: ' + r : ''].filter(Boolean).join('\n');
   }
-  function apriManda(){ $('ricambi').value = ''; $('manda-testo').textContent = testoMsg(); $('manda-btn').textContent = ultimo.foto ? 'Manda su WhatsApp con la foto' : 'Manda su WhatsApp'; $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; }
+  function apriManda(){ $('ricambi').value = ''; $('gia-ordinato').hidden = true; $('manda-testo').textContent = testoMsg(); $('manda-btn').textContent = ultimo.foto ? 'Manda su WhatsApp con la foto' : 'Manda su WhatsApp'; $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; }
   $('ricambi').addEventListener('input', () => { $('manda-testo').textContent = testoMsg(); });
   $('manda-no').addEventListener('click', () => { $('manda').hidden = true; });
   $('manda-testo-btn').addEventListener('click', () => invia(false));
   $('manda-btn').addEventListener('click', () => invia(true));
   async function invia(conFoto){
     const testo = testoMsg();
+    // la richiesta resta nel gestionale (elenco "Ricambi richiesti")
+    chiama('ing_ordine', { p_targa: ultimo.targa, p_ricambi: $('ricambi').value.trim(), p_foto: ultimo.percorso || '', p_telaio: ultimo.telaio || '', p_modello: ultimo.modello || '' }, true).then(() => caricaOrdini());
     try { await navigator.clipboard.writeText(testo); } catch(e){}
     let file = null;
     if (conFoto && ultimo.foto){ try { const b = await (await fetch(ultimo.foto)).blob(); file = new File([b], ultimo.targa + '.jpg', { type: 'image/jpeg' }); } catch(e){} }
@@ -533,6 +571,17 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     await carica(true);
   });
 
+  // ---------- ricambi richiesti ----------
+  let ordiniTimer = null;
+  async function caricaOrdini(){
+    const r = await chiama('ing_ordini', { p_testo: $('ordini-cerca').value.trim() }, true);
+    if (!r || !r.ordini) return;
+    $('ordini').innerHTML = r.ordini.length ? r.ordini.map(o => '<div class="avv"><b>' + esc(o.targa) + '</b>' + (o.modello ? ' ' + esc(o.modello) : '') + ' · ' + esc(o.quando) + ' · ' + esc(o.chi)
+        + (o.in_officina ? '' : ' · <span class="seg w">non in officina</span>') + '<br>' + esc(o.ricambi || '(ricambi non scritti)') + '</div>').join('')
+      : '<div class="empty">' + ($('ordini-cerca').value.trim() ? 'Nessuna richiesta trovata.' : 'Ancora nessuna richiesta di ricambi.') + '</div>';
+  }
+  $('ordini-cerca').addEventListener('input', () => { clearTimeout(ordiniTimer); ordiniTimer = setTimeout(caricaOrdini, 350); });
+
   // ---------- avviso in basso con "Annulla" ----------
   function toast(t, annulla){
     $('toast-txt').textContent = t; undo = annulla || null; $('toast-undo').hidden = !undo; $('toast').hidden = false;
@@ -546,6 +595,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     { id:'2', targa:'FV741SS', modello:'PEUGEOT 5008 2ª serie', cliente:'', numero:'27/0009', scheda_id:'x', problema:'', entrato:'04/01 10:40', giorni:0, da:'Davide', origine:'ore', mio:false, visto_oggi:false, ore:2, ultimo:'04/01', fermo:0 },
     { id:'3', targa:'EC977YW', modello:'FIAT Ducato', cliente:'', numero:'27/0004', scheda_id:'x', problema:'frizione, attesa ricambi', entrato:'29/12 15:02', giorni:6, da:'Ufficio', origine:'ufficio', foto:'x', mio:false, visto_oggi:true, ore:0, ultimo:null, fermo:3 }
   ];
+  finto.ordini = [{ quando:'02/01/27 09:10', chi:'Marco', targa:'EC977YW', modello:'FIAT Ducato', ricambi:'kit frizione, volano', in_officina:true }];
   function finto(fn, a){
     if (fn === 'ing_dati') return { chi:'Marco', ufficio, veicoli: FINTI.filter(v => !v._via), giro: finto.giro || null, avvisi_dal:'2027-01-01',
       avvisi: ufficio ? [{ giorno:'04/01', tipo:'ore_senza_ingresso', testo:'FV741SS PEUGEOT 5008 — Davide ha segnato ore alle 10:40 ma nessuno aveva registrato l\'ingresso (scheda 27/0009)' },
@@ -556,6 +606,10 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (fn === 'ing_cerca') return { ok:true, clienti: [
       { id:'c1', nome:'Rossi Mario', comune:'Castiglione delle Stiviere', altri:0, veicoli:[{ targa:'GJ816RZ', modello:'PEUGEOT 208', dentro:true }, { targa:'FB402KL', modello:'FIAT Panda', dentro:false }] },
       { id:'c2', nome:'EDIL ROSSI SRL', comune:'Medole', altri:3, veicoli:[{ targa:'GD844BA', modello:'CITROËN Jumpy', dentro:false }] } ].filter(c => c.nome.toLowerCase().includes(a.p_testo.toLowerCase().split(' ')[0])) };
+    if (fn === 'ing_veicolo') return { ok:true, targa:a.p_targa || a.p_telaio, modello:'FIAT Panda', telaio:'ZFA16900001234567', motore:'169A4000', immatricolazione:'20/05/2009', dentro:false,
+      gia_ordinato: finto.ordini.filter(o => o.targa === a.p_targa).map(o => ({ quando:'04/01', chi:o.chi, ricambi:o.ricambi })) };
+    if (fn === 'ing_ordine'){ finto.ordini.unshift({ quando:'04/01/27 11:20', chi:'Marco', targa:a.p_targa, modello:a.p_modello, ricambi:a.p_ricambi, in_officina: FINTI.some(v => v.targa === a.p_targa && !v._via) }); return { ok:true }; }
+    if (fn === 'ing_ordini'){ const t = (a.p_testo || '').toLowerCase(); return { ok:true, ordini: finto.ordini.filter(o => !t || (o.targa + ' ' + o.ricambi).toLowerCase().includes(t)) }; }
     const v = FINTI.find(x => x.id === (a && a.p_id));
     if (fn === 'ing_esce' || fn === 'ing_annulla'){ if (v) v._via = true; return { ok:true }; }
     if (fn === 'ing_rientra'){ if (v) v._via = false; return { ok:true }; }
@@ -568,7 +622,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   // ---------- avvio ----------
   (async function(){
     $('demo').hidden = !DEMO;
-    await accedi(); await carica();
+    await accedi(); await carica(); caricaOrdini();
     if (location.hash === '#giro' && loaded && !(dati && dati.giro)){ giro = {}; disegna(); }
     setInterval(() => { if (!document.hidden && !giro && $('passo2').hidden && $('passo-cerca').hidden) carica(true); }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !giro && $('passo2').hidden) carica(true); });
