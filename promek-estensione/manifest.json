@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Paghera Auto - Scrivi su ProMEK",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Collega il gestionale Paghera Auto a ProMEK: apre la fattura o il documento non fiscale già compilato dalla scheda. Non salva e non invia nulla.",
   "permissions": ["storage"],
   "background": { "service_worker": "background.js" },

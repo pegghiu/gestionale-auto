@@ -9,6 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="promek.js?v=20261227c"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -1081,6 +1082,7 @@ button.btn-blocked:hover{background:var(--ok)}
     <span id="fbarWarn" class="fbar-warn"><span>⚠️</span><span id="fbarWarnText">prezzi da confermare</span></span>
     <button class="btn btn-s" onclick="salvaBozza()">Salva</button>
     <button class="btn btn-s" id="btnCreaDocFooter" onclick="creaDocumento()">📄 Crea documento</button>
+    <button class="btn btn-s" id="btnPromekFooter" onclick="scriviSuPromek()" title="Apre ProMEK con la fattura o il documento non fiscale di questa scheda già compilato">📤 Scrivi su ProMEK</button>
     <button class="btn btn-s" onclick="stampa()">🖨 Stampa PDF</button>
     <button id="btnChiudiFattura" class="btn btn-ok btn-lg" onclick="chiudiScheda()">✓ Chiudi &amp; Fattura →</button>
   </div>
@@ -4877,6 +4879,16 @@ function creaDocumento(){
   if(SL._dirty){ toast('Ci sono modifiche non salvate — salva prima di creare il documento','err'); return; }
   window.location.href = `documento.html?scheda_id=${SL.id}&_v=${Date.now()}`;
 }
+// ── Scrivi su ProMEK: scelta immediata Fattura / Documento non fiscale ──
+function scriviSuPromek(){
+  if(!window.PromekUI){ toast('Ricarica la pagina e riprova','err'); return; }
+  if(!SL.id){ toast('Salva prima la scheda, poi scrivila su ProMEK','err'); return; }
+  if(SL._dirty){ toast('Ci sono modifiche non salvate — salva prima di scrivere su ProMEK','err'); return; }
+  const div = divCorrente();
+  const avviso = div.fatturazione !== 'promek'
+    ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : '';
+  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', totale:SL._tot||0, avviso });
+}
 function _dcPretty(x){ return x ? String(x).replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()) : ''; }
 function _dcStato(d){
   const s=String(d.stato||'').toLowerCase();
@@ -4928,5 +4940,7 @@ function _dcRiga(d){
 }
 </script>
 
+<!-- Tasto "Conferma ore" (ore segnate / ore fatturate → rapporto di rendimento). Non togliere questa riga. -->
+<script src="conferma-ore.js"></script>
 </body>
 </html>

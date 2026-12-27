@@ -46,7 +46,7 @@
 
   async function compila(job){
     var avvisi = [];
-    var nome = job.tipo === 'fattura' ? 'Fattura' : 'Documento non fiscale';
+    var nome = job.tipo === 'fattura' ? 'Fattura' : (job.dnf_tipo === 'sf' ? 'Documento non fiscale (segue fattura)' : 'Documento non fiscale (scontrino)');
     barra('<b>Gestionale Paghera Auto</b> — compilo ' + nome + ' dalla scheda ' + esc(job.numero) + '… non toccare la pagina.');
     try {
       // 1. Veicolo e cliente dalla targa (anagrafica ProMEK, non consuma crediti)
@@ -78,6 +78,13 @@
 
       // 2. Km
       if(job.km) metti(fuori('head[km]'), String(job.km));
+
+      // 2b. Documento non fiscale: ProMEK vuole la tipologia (scontrino / segue fattura) prima delle righe
+      if(job.tipo === 'dnf'){
+        var $tip = $('select[name="head[tipo_ricevuta]"]');
+        if(job.dnf_tipo && $tip.find('option[value="' + job.dnf_tipo + '"]').length){ $tip.val(job.dnf_tipo).trigger('change'); await pausa(200); }
+        else avvisi.push('Tipologia del documento non fiscale non impostata: sceglila e reinserisci le righe mancanti.');
+      }
 
       // 3. Manodopera
       for(var m = 0; m < (job.manodopera || []).length; m++){
@@ -126,7 +133,7 @@
       var uguale = Math.abs(tot - atteso) <= 0.02;
       if(!uguale) avvisi.push('Totale diverso: scheda ' + euro(atteso) + ', ProMEK ' + euro(tot) + '.');
       window.scrollTo(0, 0);
-      barra('<b>' + nome + ' compilata dalla scheda ' + esc(job.numero) + '</b> — totale ' + euro(tot) +
+      barra('<b>' + nome + ': compilato dalla scheda ' + esc(job.numero) + '</b> — totale ' + euro(tot) +
         (uguale ? ' (uguale alla scheda)' : '') + '. Non è salvata: controlla e premi «Salva e continua».' +
         (avvisi.length ? '<br>⚠️ ' + avvisi.map(esc).join('<br>⚠️ ') : '') +
         ' <a href="#" id="pmk-chiudi" style="color:#FFF;margin-left:10px;text-decoration:underline">nascondi</a>',

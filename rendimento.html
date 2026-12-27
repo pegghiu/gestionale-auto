@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Rapporto di rendimento — Paghera Auto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Rapporto mensile per l'ufficio, da valutare con i dipendenti:
+   ore per persona, ore segnate in più rispetto al fatturato (tasto "Conferma ore" della scheda), voci varie, ferie.
+   Dati dalla funzione Supabase rendimento_mese(anno, mese). */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --accent:#E85A00;--accent-d:#C04800;--dark:#1A1A1A;--surface:#FFF;--bg:#EDEBE6;
+  --border:#DEDAD4;--text:#1A1A1A;--text-m:#706C65;--err:#B82020;--ok:#1F7A35;--warn:#7A5000;--warn-bg:#FFF8E6;--info:#1A4FAA
+}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.4;min-height:100vh}
+[hidden]{display:none!important}
+.hdr{background:var(--dark);color:#FFF;height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:100}
+.hdr-l{display:flex;align-items:center;gap:20px}
+.brand{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.4)}
+.hdr-title{font-size:15px;font-weight:600}
+.btn-back{background:transparent;border:1px solid rgba(255,255,255,.2);color:rgba(255,255,255,.7);padding:5px 12px;border-radius:5px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn-back:hover{background:rgba(255,255,255,.08);color:#FFF}
+.page{padding:16px 24px 48px;display:flex;flex-direction:column;gap:16px;max-width:1280px;margin:0 auto}
+.filtri{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.filtri label{display:flex;flex-direction:column;gap:4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-m);font-weight:600}
+input,select,button,textarea{font:inherit}
+.filtri input,.filtri select{border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--surface);color:var(--text);min-height:38px;outline:none}
+.btn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:38px;padding:0 14px;font-weight:600;cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.notice{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 14px}
+h1{font-size:20px} h2{font-size:15px;margin-bottom:8px}
+.sotto{color:var(--text-m);font-size:13px;margin-bottom:8px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+th{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-m);font-weight:700;white-space:nowrap}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+tfoot td{font-weight:800;border-top:2px solid var(--border)}
+.rosso{color:var(--err);font-weight:700} .verde{color:var(--ok)} .grigio{color:var(--text-m)}
+.targa{font-weight:800;letter-spacing:.03em;white-space:nowrap}
+a{color:var(--info);text-decoration:none;font-weight:600} a:hover{text-decoration:underline}
+.nota{width:100%;min-width:180px;border:1px solid var(--border);border-radius:6px;padding:6px 8px;min-height:34px;resize:vertical;outline:none}
+.nota:focus{border-color:var(--accent)}
+.chk{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.empty{color:var(--text-m);padding:10px 0}
+@media print{
+  .hdr,.filtri,.no-print{display:none!important}
+  body{background:#FFF;font-size:12px} .page{padding:0;max-width:none} .card{border:0;padding:0 0 8px;overflow:visible}
+  .nota{border:0;padding:0;resize:none}
+}
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="hdr-l"><span class="brand">Gestione Veicoli</span><span class="hdr-title">Rapporto di rendimento</span></div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <button class="btn-back" onclick="location.href='interventi-lista.html'">Interventi inseriti</button>
+    <button class="btn-back" onclick="location.href='index.html'">← Menu</button>
+  </div>
+</header>
+<div class="page">
+  <div class="filtri">
+    <label>Mese<input id="f-mese" type="month"></label>
+    <label>Persona<select id="f-chi"><option value="">Tutti</option></select></label>
+    <button id="stampa" class="btn" type="button">Stampa</button>
+  </div>
+  <div id="stato" class="notice" hidden></div>
+  <h1 id="titolo"></h1>
+
+  <section class="card">
+    <h2>Ore del mese per persona</h2>
+    <div class="sotto">Le ore sui veicoli sono quelle segnate (per lo stagista già al 30%). Le ore in più sono la parte di differenza tra segnato e fatturato attribuita a ciascuno. Il rendimento è la quota di ore sui veicoli che è stata fatturata.</div>
+    <table><thead><tr><th>Persona</th><th class="n">Sui veicoli</th><th class="n">Ore in più</th><th class="n">Rendimento</th><th class="n">Varie</th><th class="n">Ferie e permessi</th><th class="n">Totale segnato</th></tr></thead>
+      <tbody id="t-persone"></tbody><tfoot id="p-persone"></tfoot></table>
+  </section>
+
+  <section class="card">
+    <h2>Ore segnate in più rispetto alle fatturate</h2>
+    <div class="sotto" id="s-diff"></div>
+    <table><thead><tr><th>Confermata il</th><th>Scheda</th><th>Veicolo</th><th class="n">Segnate</th><th class="n">Fatturate</th><th class="n">In più</th><th>Di chi (in proporzione)</th><th>Motivo</th><th>Valutazione con il dipendente</th></tr></thead>
+      <tbody id="t-diff"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Voci varie da giustificare</h2>
+    <table><thead><tr><th>Giorno</th><th>Persona</th><th class="n">Ore</th><th>Motivo</th></tr></thead><tbody id="t-varie"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Ferie e permessi</h2>
+    <table><thead><tr><th>Giorno</th><th>Persona</th><th class="n">Ore</th><th>Nota</th></tr></thead><tbody id="t-ferie"></tbody></table>
+  </section>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+// Anteprima: fuori dal sito pubblicato (o con ?demo) usa dati di prova.
+const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
+const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+/* === AUTH GUARD — login condiviso (sicurezza, NON rimuovere) === */
+(function(){
+  if (!_sb) return;
+  _sb.auth.getSession().then(function(r){
+    if(!r.data || !r.data.session){
+      var next = encodeURIComponent(location.pathname.split('/').pop() + location.search);
+      location.replace('login.html?next=' + next);
+    }
+  });
+  _sb.auth.onAuthStateChange(function(ev){ if(ev === 'SIGNED_OUT') location.replace('login.html'); });
+})();
+
+(function(){
+  const $ = id => document.getElementById(id);
+  let dati = null, timer = {};
+  const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const h = n => { const v = Math.round((Number(n)||0)*100)/100; return v ? String(v).replace('.', ',') : '·'; };
+  const giorno = s => { const m = String(s||'').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? m[3]+'/'+m[2] : ''; };
+  const orePer = (lista, chi) => (lista || []).filter(o => !chi || o.operatore === chi);
+
+  function disegna(){
+    if (!dati) return;
+    const chi = $('f-chi').value;
+    const [a, m] = $('f-mese').value.split('-').map(Number);
+    $('titolo').textContent = 'Rendimento di ' + new Date(a, m - 1, 1).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }) + (chi ? ' — ' + chi : '');
+
+    // ---- persone ----
+    const pers = (dati.persone || []).filter(p => !chi || p.operatore === chi);
+    const riga = p => {
+      const v = Number(p.veicoli)||0, e = Number(p.eccesso)||0, rend = v > 0 ? Math.round((v - e) / v * 100) : null;
+      return '<td class="n">'+h(v)+'</td><td class="n'+(e>0?' rosso':'')+'">'+h(e)+'</td><td class="n">'+(rend == null ? '·' : rend+'%')+'</td><td class="n">'+h(p.varie)+'</td><td class="n">'+h(p.ferie)+'</td><td class="n"><b>'+h(v + (Number(p.varie)||0) + (Number(p.ferie)||0))+'</b></td>';
+    };
+    $('t-persone').innerHTML = pers.map(p => '<tr><td><b>'+esc(p.operatore)+'</b></td>'+riga(p)+'</tr>').join('') || '<tr><td class="empty" colspan="7">Nessuna ora segnata nel mese.</td></tr>';
+    const tot = pers.reduce((t,p) => ({veicoli:t.veicoli+(+p.veicoli||0), eccesso:t.eccesso+(+p.eccesso||0), varie:t.varie+(+p.varie||0), ferie:t.ferie+(+p.ferie||0)}), {veicoli:0,eccesso:0,varie:0,ferie:0});
+    $('p-persone').innerHTML = pers.length > 1 ? '<tr><td>Totale</td>'+riga(tot)+'</tr>' : '';
+
+    // ---- differenze ----
+    const diff = (dati.differenze || []).filter(d => !chi || (d.persone || []).some(p => p.operatore === chi && p.quota > 0));
+    $('s-diff').textContent = dati.conferme
+      ? dati.conferme + ' schede confermate nel mese con il tasto «Conferma ore»; ' + (dati.differenze || []).length + ' hanno più ore segnate che fatturate.'
+      : 'Nessuna scheda confermata nel mese. Le righe compaiono qui quando in una scheda si usa il tasto «Conferma ore».';
+    $('t-diff').innerHTML = diff.map(d =>
+      '<tr><td>'+giorno(d.data)+'</td><td>'+(DEMO ? esc(d.numero) : '<a href="scheda.html?id='+encodeURIComponent(d.scheda_id)+'&t='+Date.now()+'">'+esc(d.numero)+'</a>')+'</td>'+
+      '<td><span class="targa">'+esc(d.targa)+'</span><div class="grigio">'+esc([d.modello, d.cliente].filter(Boolean).join(' · '))+'</div></td>'+
+      '<td class="n">'+h(d.segnate)+'</td><td class="n">'+h(d.fatturate)+'</td><td class="n rosso">'+h(d.differenza)+'</td>'+
+      '<td>'+(d.persone || []).filter(p => p.quota > 0).map(p => (chi && p.operatore === chi ? '<b>' : '')+esc(p.operatore)+' '+h(p.quota)+' h'+(chi && p.operatore === chi ? '</b>' : '')+' <span class="grigio">su '+h(p.ore)+'</span>').join('<br>')+'</td>'+
+      '<td>'+esc(d.motivo)+'</td>'+
+      '<td><label class="chk"><input type="checkbox" data-val="'+esc(d.scheda_id)+'"'+(d.valutata?' checked':'')+'> Valutata</label>'+
+      '<textarea class="nota" rows="1" data-nota="'+esc(d.scheda_id)+'" placeholder="Esito del confronto" maxlength="500">'+esc(d.nota)+'</textarea></td></tr>'
+    ).join('') || '<tr><td class="empty" colspan="9">'+(chi ? 'Nessuna differenza attribuita a '+esc(chi)+' nel mese.' : 'Nessuna scheda con ore segnate in più nel mese.')+'</td></tr>';
+
+    // ---- varie e ferie ----
+    const elenco = (lista, vuoto) => {
+      const righe = [];
+      (lista || []).forEach(x => orePer(x.ore, chi).forEach(o => righe.push('<tr><td>'+giorno(x.data)+'</td><td>'+esc(o.operatore)+(x.da && x.da !== o.operatore ? ' <span class="grigio">(inserito da '+esc(x.da)+')</span>' : '')+'</td><td class="n">'+h(o.ore)+'</td><td>'+esc(x.motivo)+'</td></tr>')));
+      return righe.join('') || '<tr><td class="empty" colspan="4">'+vuoto+'</td></tr>';
+    };
+    $('t-varie').innerHTML = elenco(dati.varie, 'Nessuna voce varia nel mese.');
+    $('t-ferie').innerHTML = elenco(dati.ferie, 'Nessuna ora di ferie o permesso nel mese.');
+
+    const sel = $('f-chi').value, nomi = (dati.persone || []).map(p => p.operatore);
+    $('f-chi').innerHTML = '<option value="">Tutti</option>' + nomi.map(n => '<option'+(n===sel?' selected':'')+'>'+esc(n)+'</option>').join('');
+  }
+
+  async function carica(){
+    const [a, m] = ($('f-mese').value || '').split('-').map(Number);
+    if (!a || !m) return;
+    if (DEMO){ dati = prova(); $('stato').textContent = 'Anteprima con dati di prova.'; $('stato').hidden = false; disegna(); return; }
+    const r = await _sb.rpc('rendimento_mese', { p_anno: a, p_mese: m });
+    if (r.error){ $('stato').textContent = 'Rapporto non disponibile. Controlla la connessione e ricarica la pagina.'; $('stato').hidden = false; return; }
+    $('stato').hidden = true; dati = r.data || {}; disegna();
+  }
+  // valutazione con il dipendente: si salva da sola
+  async function salvaValutazione(id){
+    const d = (dati.differenze || []).find(x => x.scheda_id === id); if (!d || DEMO) return;
+    const r = await _sb.from('ore_conferme').update({ valutata: d.valutata, nota_valutazione: d.nota, valutata_at: d.valutata ? new Date().toISOString() : null }).eq('scheda_id', id);
+    if (r.error){ $('stato').textContent = 'Valutazione non salvata. Controlla la connessione.'; $('stato').hidden = false; } else $('stato').hidden = true;
+  }
+  $('t-diff').addEventListener('change', ev => {
+    const c = ev.target.closest('input[data-val]'); if (!c) return;
+    const d = (dati.differenze || []).find(x => x.scheda_id === c.dataset.val); if (d){ d.valutata = c.checked; salvaValutazione(d.scheda_id); }
+  });
+  $('t-diff').addEventListener('input', ev => {
+    const t = ev.target.closest('textarea[data-nota]'); if (!t) return;
+    const d = (dati.differenze || []).find(x => x.scheda_id === t.dataset.nota); if (!d) return;
+    d.nota = t.value; clearTimeout(timer[d.scheda_id]); timer[d.scheda_id] = setTimeout(() => salvaValutazione(d.scheda_id), 800);
+  });
+  $('f-mese').addEventListener('change', carica);
+  $('f-chi').addEventListener('change', disegna);
+  $('stampa').addEventListener('click', () => window.print());
+
+  function prova(){
+    return { conferme: 9,
+      persone: [
+        {operatore:'Cristian', veicoli:142.5, eccesso:4.2, varie:3, ferie:8},
+        {operatore:'Davide', veicoli:151, eccesso:1.5, varie:0, ferie:0},
+        {operatore:'Ivan', veicoli:118, eccesso:6.3, varie:5.5, ferie:16},
+        {operatore:'Marco', veicoli:160, eccesso:0, varie:1, ferie:0} ],
+      differenze: [
+        {scheda_id:'a', numero:'26/1099', targa:'FM147JL', modello:'Fiat Ducato', cliente:'Rossi Trasporti', data:'2026-12-12', segnate:9, fatturate:6, differenza:3, persone:[{operatore:'Ivan',ore:6,quota:2},{operatore:'Cristian',ore:3,quota:1}], motivo:'Diagnosi più lunga del previsto', valutata:false, nota:''},
+        {scheda_id:'b', numero:'26/1112', targa:'ER468CV', modello:'VW Polo', cliente:'', data:'2026-12-18', segnate:7.5, fatturate:4, differenza:3.5, persone:[{operatore:'Ivan',ore:5,quota:2.33},{operatore:'Cristian',ore:2.5,quota:1.17}], motivo:'Lavoro rifatto: perdita olio dopo il primo montaggio', valutata:true, nota:'Visto insieme il 20/12: da affiancare sul prossimo lavoro simile'},
+        {scheda_id:'c', numero:'26/1120', targa:'CL718HK', modello:'Renault Clio', cliente:'Bianchi', data:'2026-12-23', segnate:6.5, fatturate:5, differenza:1.5, persone:[{operatore:'Davide',ore:6.5,quota:1.5}], motivo:'Tempo a listino inferiore', valutata:false, nota:''} ],
+      varie: [ {data:'2026-12-04', da:'Ivan', ore:[{operatore:'Ivan',ore:2}], motivo:'Pulizia officina'}, {data:'2026-12-11', da:'Cristian', ore:[{operatore:'Cristian',ore:3},{operatore:'Ivan',ore:3.5}], motivo:'Sistemazione magazzino gomme'}, {data:'2026-12-19', da:'Marco', ore:[{operatore:'Marco',ore:1}], motivo:'Corso preposti'} ],
+      ferie: [ {data:'2026-12-09', da:'Cristian', ore:[{operatore:'Cristian',ore:8}], motivo:''}, {data:'2026-12-22', da:'Ivan', ore:[{operatore:'Ivan',ore:8}], motivo:''}, {data:'2026-12-23', da:'Ivan', ore:[{operatore:'Ivan',ore:8}], motivo:''} ] };
+  }
+
+  const oggi = new Date();
+  $('f-mese').value = oggi.getFullYear() + '-' + String(oggi.getMonth() + 1).padStart(2, '0');
+  carica();
+})();
+</script>
+</body>
+</html>

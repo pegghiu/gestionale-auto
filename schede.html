@@ -9,6 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Schede di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="promek.js?v=20261227c"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -617,6 +618,18 @@ function filtraNoleggio(){
   filtra();
 }
 
+// ── Scrivi su ProMEK dalla lista ──
+function promekScheda(id, e){
+  if(e){ e.preventDefault(); e.stopPropagation(); }
+  if(!window.PromekUI){ toast('Ricarica la pagina e riprova','err'); return; }
+  const s = TUTTE.find(x => String(x.id) === String(id));
+  if(!s) return;
+  const div = divDi(s);
+  const avviso = div.fatturazione !== 'promek'
+    ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : '';
+  PromekUI.apri(_sb, { id:s.id, numero:s.numero, targa:s.targa, cliente:s.cliente, totale:s.tot, avviso });
+}
+
 function rigaScheda(s){
   const tipo = TIPI[s.tipo]||TIPI[''];
   const div  = divDi(s);
@@ -705,6 +718,8 @@ function rigaScheda(s){
     <div class="sc-cell" style="display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center" onclick="event.preventDefault()">
       <button onclick="stampaScheda('${s.id}',event)"
         style="background:none;border:1px solid var(--border);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:13px;width:100%" title="Stampa">🖨</button>
+      <button onclick="promekScheda('${s.id}',event)"
+        style="background:none;border:1px solid var(--border);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:13px;width:100%" title="Scrivi su ProMEK (fattura o documento non fiscale)">📤</button>
       <button onclick="eliminaScheda('${s.id}',event)"
         style="background:none;border:1px solid #FFBBBB;border-radius:4px;padding:4px 8px;cursor:pointer;font-size:13px;color:var(--err);width:100%" title="Elimina">🗑</button>
     </div>

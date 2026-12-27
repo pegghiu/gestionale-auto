@@ -155,6 +155,13 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     <ul id="oggi"></ul>
   </section>
 
+  <section id="card-sett" class="card" hidden>
+    <h2>La mia settimana</h2>
+    <div class="tot" id="sett-tot"></div>
+    <ul id="sett"></ul>
+    <div id="sett-diff" class="aiuto" hidden></div>
+  </section>
+
   <section id="card-push" class="card" hidden>
     <h2>Promemoria sul telefono</h2>
     <div id="push-txt" class="aiuto"></div>
@@ -440,7 +447,25 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     }
     schede = d.schede || []; nomi = (d.operatori || []).filter(n => !FOGLIO.attivo || FOGLIO.ore[n]); oggi = d.oggi || []; invioFoglio = !!d.invio_foglio; pushChiave = d.push_chiave || null; promemoriaOra = d.promemoria_ora || '17:45'; setState('');
     if (!loaded){ loaded = true; azzera(); } else { disegnaVeicolo(); disegnaOre(); }
-    disegnaOggi(); disegnaPush();
+    disegnaOggi(); disegnaPush(); caricaSettimana();
+  }
+  // ---------- la mia settimana (dal lunedì a oggi): la stessa cosa che arriva il sabato mattina sul telefono ----------
+  async function caricaSettimana(){
+    if (DEMO || !op){ $('card-sett').hidden = true; return; }
+    const d = await chiama('int_settimana', {}, true);
+    if (!d || !d.giorni){ return; }
+    const nomi7 = ['dom','lun','mar','mer','gio','ven','sab'], tot = (Number(d.veicoli)||0) + (Number(d.varie)||0) + (Number(d.ferie)||0);
+    $('card-sett').hidden = false;
+    $('sett-tot').innerHTML = 'Da lunedì hai segnato <b>' + fmtH(Math.round(tot*100)/100) + ' h</b>';
+    $('sett').innerHTML = d.giorni.map(g => {
+      const t = (Number(g.veicoli)||0) + (Number(g.varie)||0) + (Number(g.ferie)||0), gg = new Date(g.data + 'T12:00:00');
+      const det = [g.veicoli > 0 ? fmtH(g.veicoli) + ' h sui veicoli' : '', g.varie > 0 ? fmtH(g.varie) + ' h varie' : '', g.ferie > 0 ? fmtH(g.ferie) + ' h ferie o permessi' : ''].filter(Boolean).join(' · ');
+      return '<li class="mv"><div class="d">' + fmtH(Math.round(t*100)/100) + ' h</div><div class="t"><b>' + nomi7[gg.getDay()] + ' ' + giorno(g.data).slice(0,5) + '</b><div class="m">' + esc(det) + '</div></div></li>';
+    }).join('') || '<li class="empty">Questa settimana non hai ancora segnato ore.</li>';
+    const diff = d.differenze || [];
+    $('sett-diff').hidden = !diff.length;
+    $('sett-diff').innerHTML = diff.length ? 'Ore in più rispetto al fatturato, da vedere insieme all\'ufficio: ' + diff.map(x => '<b>' + fmtH(x.quota) + ' h</b> su ' + esc(x.targa || x.numero) + (x.motivo ? ' (' + esc(x.motivo) + ')' : '')).join('; ') + '.' : '';
+    if (location.hash === '#settimana'){ location.hash = ''; $('card-sett').scrollIntoView({ behavior: 'smooth' }); }
   }
   $('utente').addEventListener('click', async () => {
     if (DEMO){ toast('Nell\'anteprima l\'operatore è sempre Marco.'); return; }

@@ -1,5 +1,5 @@
 // ========================================================================
-// promemoria-ore — v1
+// promemoria-ore — v2
 // Supabase Edge Function: notifiche sul telefono ("web push") ai ragazzi dell'officina
 // per ricordare di segnare le ore prima di andare a casa (maschera interventi.html).
 //
@@ -8,6 +8,7 @@
 //       avvisa chi ha l'ora del promemoria (operatori.promemoria_ora: 17:45, Davide 18:15)
 //       scattata da meno di 30 minuti, una sola volta al giorno, e solo se oggi ha segnato meno di 8 ore.
 //       La scelta è fatta in SQL da _push_da_avvisare().
+//       Il sabato alle 7:00 manda a ciascuno il riepilogo personale della settimana (_push_settimanale()).
 //   • la pagina interventi.html → body { action:'prova', token } : notifica di prova ai telefoni dell'operatore.
 //   • body { action:'avvia' } : crea le chiavi del servizio se mancano (da fare una volta).
 //
@@ -73,7 +74,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}))
     const action = String(body.action || 'promemoria').toLowerCase()
     const k = await chiavi(supabase)
-    if (action === 'avvia') return json({ ok: true, versione: 'v1' })
+    if (action === 'avvia') return json({ ok: true, versione: 'v2' })
 
     // ── notifica di prova chiesta dalla pagina ──────────────────────
     if (action === 'prova') {
@@ -100,8 +101,26 @@ Deno.serve(async (req) => {
       await supabase.from('push_inviati').upsert({ operatore: p.operatore, giorno, dispositivi: n })
       avvisati.push(`${p.operatore} (${n})`)
     }
-    console.log(`🔔 promemoria: ${avvisati.length ? avvisati.join(', ') : 'nessuno da avvisare'}`)
-    return json({ ok: true, avvisati })
+    // ── riepilogo personale della settimana (sabato alle 7:00) ──────
+    const { data: sett } = await supabase.rpc('_push_settimanale')
+    const riepiloghi: string[] = []
+    for (const p of (sett || [])) {
+      const r = p.riepilogo || {}
+      const v = parseFloat(r.veicoli) || 0, va = parseFloat(r.varie) || 0, fe = parseFloat(r.ferie) || 0
+      const inPiu = (r.differenze || []).reduce((a: number, d: any) => a + (parseFloat(d.quota) || 0), 0)
+      const parti = [`${fmtH(v)} h sui veicoli`]
+      if (va > 0) parti.push(`${fmtH(va)} h varie`)
+      if (fe > 0) parti.push(`${fmtH(fe)} h ferie o permessi`)
+      const n = await mandaATutti(supabase, p.iscrizioni, k, {
+        title: 'La tua settimana',
+        body: `${parti.join(', ')}: totale ${fmtH(v + va + fe)} h.` + (inPiu > 0 ? ` ${fmtH(inPiu)} h in più rispetto al fatturato, da vedere insieme.` : '') + ' Tocca per il dettaglio.',
+        url: PAGINA + '#settimana', tag: 'riepilogo-settimana'
+      })
+      await supabase.from('push_inviati').upsert({ operatore: `settimana:${p.operatore}`, giorno, dispositivi: n })
+      riepiloghi.push(`${p.operatore} (${n})`)
+    }
+    console.log(`🔔 promemoria: ${avvisati.length ? avvisati.join(', ') : 'nessuno'} · riepiloghi settimanali: ${riepiloghi.length ? riepiloghi.join(', ') : 'nessuno'}`)
+    return json({ ok: true, avvisati, riepiloghi })
   } catch (e) {
     console.error('❌ Errore:', e)
     return json({ ok: false, errore: String(e) }, 500)
