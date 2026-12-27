@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Interventi inseriti — Paghera Auto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Pagina per l'ufficio: tutti gli interventi (ore, olio, note) in tabella, come il foglio Google "ORE COMMESSE".
+   Legge rapportini_giornalieri: comprende sia le righe del modulo Google sia quelle della maschera interventi.html. */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --accent:#E85A00;--accent-d:#C04800;--dark:#1A1A1A;--surface:#FFF;--bg:#EDEBE6;
+  --border:#DEDAD4;--text:#1A1A1A;--text-m:#706C65;--err:#B82020;--warn:#7A5000;--warn-bg:#FFF8E6;--info:#1A4FAA
+}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.4;min-height:100vh}
+[hidden]{display:none!important}
+.hdr{background:var(--dark);color:#FFF;height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:100}
+.hdr-l{display:flex;align-items:center;gap:20px}
+.brand{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.4)}
+.hdr-title{font-size:15px;font-weight:600}
+.btn-back{background:transparent;border:1px solid rgba(255,255,255,.2);color:rgba(255,255,255,.7);padding:5px 12px;border-radius:5px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn-back:hover{background:rgba(255,255,255,.08);color:#FFF}
+.page{padding:16px 24px 40px;display:flex;flex-direction:column;gap:12px}
+.filtri{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.filtri label{display:flex;flex-direction:column;gap:4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-m);font-weight:600}
+input,select,button{font:inherit}
+.filtri input,.filtri select{border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--surface);color:var(--text);min-height:38px;outline:none}
+.filtri input:focus,.filtri select:focus{border-color:var(--accent)}
+#f-cerca{min-width:220px}
+.btn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:38px;padding:0 14px;font-weight:600;cursor:pointer}
+.btn:focus-visible,.btn-back:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.chk{flex-direction:row!important;align-items:center;gap:6px!important;text-transform:none!important;letter-spacing:0!important;font-size:13px!important;min-height:38px}
+.sum{color:var(--text-m);font-variant-numeric:tabular-nums}
+.sum b{color:var(--text)}
+.notice{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 14px}
+.tab{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:calc(100vh - 210px)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap;vertical-align:top}
+th{position:sticky;top:0;background:#F6F4F0;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-m);font-weight:700;z-index:2}
+td.n,th.n{text-align:right}
+td.h{text-align:center;font-weight:700} th.h{text-align:center}
+td.h.zero{color:#C9C5BD;font-weight:400}
+td.note{white-space:normal;min-width:260px;max-width:520px;overflow-wrap:anywhere}
+td.targa{font-weight:800;letter-spacing:.03em}
+tr.ann td{color:var(--text-m);text-decoration:line-through}
+tr.giorno td{background:#FAF8F4;font-weight:700;color:var(--text-m);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+tfoot td{position:sticky;bottom:0;background:#F6F4F0;font-weight:800;border-top:2px solid var(--border);border-bottom:0}
+a{color:var(--info);text-decoration:none;font-weight:600} a:hover{text-decoration:underline}
+.pill{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:10px;padding:1px 7px;background:#EEE;color:var(--text-m)}
+.pill.m{background:#FFF3EC;color:var(--accent-d)}
+.empty{padding:28px;text-align:center;color:var(--text-m)}
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="hdr-l"><span class="brand">Gestione Veicoli</span><span class="hdr-title">Interventi inseriti</span></div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <button class="btn-back" onclick="location.href='interventi.html'">Maschera inserimento</button>
+    <button class="btn-back" onclick="location.href='index.html'">← Menu</button>
+  </div>
+</header>
+<div class="page">
+  <div class="filtri">
+    <label>Dal<input id="f-dal" type="date"></label>
+    <label>Al<input id="f-al" type="date"></label>
+    <label>Persona<select id="f-chi"><option value="">Tutti</option></select></label>
+    <label>Commessa<select id="f-div"><option value="">Tutte</option><option>OFFICINA</option><option>VENDITE</option><option>ARVAL</option><option>AYVENS</option><option>ALPHABET</option></select></label>
+    <label>Cerca<input id="f-cerca" type="search" placeholder="Targa, scheda o testo delle note" autocomplete="off"></label>
+    <label class="chk"><input id="f-ann" type="checkbox"> Mostra annullati</label>
+    <button id="csv" class="btn" type="button">Scarica CSV</button>
+  </div>
+  <div class="sum" id="sum">Carico gli interventi</div>
+  <div id="stato" class="notice" hidden></div>
+  <div class="tab"><table>
+    <thead id="testa"></thead>
+    <tbody id="corpo"></tbody>
+    <tfoot id="piede"></tfoot>
+  </table></div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+// Anteprima: fuori dal sito pubblicato (o con ?demo) usa dati di prova.
+const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
+const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+/* === AUTH GUARD — login condiviso (sicurezza, NON rimuovere) === */
+(function(){
+  if (!_sb) return;
+  _sb.auth.getSession().then(function(r){
+    if(!r.data || !r.data.session){
+      var next = encodeURIComponent(location.pathname.split('/').pop() + location.search);
+      location.replace('login.html?next=' + next);
+    }
+  });
+  _sb.auth.onAuthStateChange(function(ev){ if(ev === 'SIGNED_OUT') location.replace('login.html'); });
+})();
+
+(function(){
+  const $ = id => document.getElementById(id);
+  const NOMI = ['Marco','Cristian','Davide','Ivan','Stagista','Luca','Andrea','Bepi'];
+  let righe = [], maschera = new Set(), timer = null;
+  const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const fmtH = h => h ? String(Math.round(h*100)/100).replace('.', ',') : '';
+  const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  const giorno = s => { const m = String(s||'').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? m[3]+'/'+m[2]+'/'+m[1] : ''; };
+  const settimana = s => new Date(s + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long' });
+  const ora = s => s ? new Date(s).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : '';
+
+  // Una riga come sul foglio: ore per persona, olio e litri dalle righe LIQ_OLIO_*, note.
+  function prepara(r){
+    const ore = {}; (r.ore || []).forEach(o => { ore[o.operatore] = (ore[o.operatore] || 0) + (parseFloat(o.ore) || 0); });
+    const oli = (r.elementi || []).filter(e => String(e.codice || '').toUpperCase().startsWith('LIQ_OLIO'));
+    const s = r.rapportini || {};
+    return {
+      numero: r.numero, data: r.data, quando: r.submitted_at, km: r.km, note: r.note || '', annullato: r.stato_sync === 'annullato',
+      divisione: String(r.divisione || s.divisione || 'OFFICINA').toUpperCase(), targa: s.targa || '', scheda: s.numero || '', schedaId: s.id || '',
+      ore, tot: Object.values(ore).reduce((a,b) => a + b, 0),
+      olio: oli.map(e => String(e.descrizione || '').replace(/^Olio motore\s*/i, '') || e.codice).join(', '),
+      litri: oli.reduce((a,e) => a + (parseFloat(e.qty) || 0), 0),
+      daMaschera: maschera.has(r.numero),
+      // sul foglio ci sono solo le righe con ore, olio o nate dal modulo/maschera: i rapportini fatti dai DDT o a mano restano fuori
+      intervento: (r.ore || []).length > 0 || oli.length > 0 || !!r.sync_hash || maschera.has(r.numero)
+    };
+  }
+  function filtrate(){
+    const chi = $('f-chi').value, div = $('f-div').value, q = $('f-cerca').value.trim().toLowerCase(), qt = q.toUpperCase().replace(/[^A-Z0-9]/g,''), ann = $('f-ann').checked;
+    return righe.filter(r => r.intervento && (ann || !r.annullato) && (!chi || r.ore[chi] > 0) && (!div || r.divisione === div) &&
+      (!q || (qt && r.targa.includes(qt)) || r.scheda.toLowerCase().includes(q) || r.note.toLowerCase().includes(q)));
+  }
+  function disegna(){
+    const rs = filtrate(), usati = NOMI.filter(n => righe.some(r => r.ore[n] > 0));
+    const cols = usati.length ? usati : NOMI.slice(0, 6);
+    $('testa').innerHTML = '<tr><th>Ora</th><th>Commessa</th><th>Veicolo</th><th class="n">Km</th>' + cols.map(n => '<th class="h">' + esc(n) + '</th>').join('') +
+      '<th class="n">Tot. h</th><th>Olio</th><th class="n">Litri</th><th>Note</th><th>Scheda</th><th>Origine</th></tr>';
+    let html = '', ultimo = '';
+    rs.forEach(r => {
+      if (r.data !== ultimo){
+        ultimo = r.data;
+        const delGiorno = rs.filter(x => x.data === r.data && !x.annullato);
+        html += '<tr class="giorno"><td colspan="' + (10 + cols.length) + '">' + esc(settimana(r.data)) + ' ' + giorno(r.data) + ' · ' + delGiorno.length + ' interventi · ' + (fmtH(delGiorno.reduce((a,x) => a + x.tot, 0)) || '0') + ' h</td></tr>';
+      }
+      html += '<tr' + (r.annullato ? ' class="ann"' : '') + '><td>' + esc(ora(r.quando)) + '</td><td>' + esc(r.divisione.charAt(0) + r.divisione.slice(1).toLowerCase()) + '</td><td class="targa">' + esc(r.targa) + '</td><td class="n">' + (r.km ? Number(r.km).toLocaleString('it-IT') : '') + '</td>' +
+        cols.map(n => '<td class="h' + (r.ore[n] ? '' : ' zero') + '">' + (fmtH(r.ore[n]) || '·') + '</td>').join('') +
+        '<td class="n"><b>' + fmtH(r.tot) + '</b></td><td>' + esc(r.olio) + '</td><td class="n">' + fmtH(r.litri) + '</td><td class="note">' + esc(r.note) + '</td>' +
+        '<td>' + (r.schedaId ? '<a href="scheda.html?id=' + encodeURIComponent(r.schedaId) + '&t=' + Date.now() + '">' + esc(r.scheda) + '</a>' : esc(r.scheda)) + '</td>' +
+        '<td><span class="pill' + (r.daMaschera ? ' m' : '') + '">' + (r.daMaschera ? 'Maschera' : 'Modulo') + '</span></td></tr>';
+    });
+    $('corpo').innerHTML = html || '<tr><td class="empty" colspan="' + (10 + cols.length) + '">Nessun intervento nel periodo scelto.</td></tr>';
+    const vive = rs.filter(r => !r.annullato), tot = vive.reduce((a,r) => a + r.tot, 0);
+    $('piede').innerHTML = vive.length ? '<tr><td colspan="4">Totale periodo</td>' + cols.map(n => '<td class="h">' + (fmtH(vive.reduce((a,r) => a + (r.ore[n] || 0), 0)) || '·') + '</td>').join('') +
+      '<td class="n">' + fmtH(tot) + '</td><td></td><td class="n">' + fmtH(vive.reduce((a,r) => a + r.litri, 0)) + '</td><td colspan="3"></td></tr>' : '';
+    $('sum').innerHTML = '<b>' + vive.length + '</b> interventi su <b>' + new Set(vive.map(r => r.targa)).size + '</b> veicoli · <b>' + (fmtH(tot) || '0') + ' h</b> · le ore dello stagista sono già al 30%';
+    const sel = $('f-chi').value;
+    $('f-chi').innerHTML = '<option value="">Tutti</option>' + cols.map(n => '<option' + (n === sel ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+  }
+
+  async function carica(){
+    const dal = $('f-dal').value, al = $('f-al').value;
+    if (!dal || !al) return;
+    if (DEMO){ righe = prova().map(prepara); $('stato').textContent = 'Anteprima con dati di prova.'; $('stato').hidden = false; disegna(); return; }
+    $('sum').textContent = 'Carico gli interventi';
+    const [a, b] = await Promise.all([
+      _sb.from('rapportini_giornalieri')
+        .select('numero, data, submitted_at, created_at, km, divisione, note, ore, elementi, stato_sync, sync_hash, rapportini!inner(id, numero, targa, divisione)')
+        .gte('data', dal).lte('data', al).order('data', { ascending: false }).order('submitted_at', { ascending: false }).limit(3000),
+      _sb.from('int_inserimenti').select('rapportino_numero').gte('created_at', dal + 'T00:00:00').limit(3000)
+    ]);
+    if (a.error){ $('stato').textContent = 'Interventi non disponibili. Controlla la connessione e ricarica la pagina.'; $('stato').hidden = false; $('sum').textContent = ''; return; }
+    $('stato').hidden = true;
+    maschera = new Set((b.data || []).map(x => x.rapportino_numero));
+    righe = (a.data || []).map(prepara);
+    if ((a.data || []).length >= 3000){ $('stato').textContent = 'Periodo troppo lungo: mostro solo i 3.000 interventi più recenti. Restringi le date.'; $('stato').hidden = false; }
+    disegna();
+  }
+
+  $('csv').addEventListener('click', () => {
+    const rs = filtrate(), q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"', v = n => n ? String(Math.round(n*100)/100).replace('.', ',') : '';
+    const lines = [['Data','Ora','Commessa','Veicolo','Km'].concat(NOMI, ['Totale ore','Olio','Litri','Note','Scheda','Rapportino','Origine','Annullato']).join(';')].concat(rs.map(r =>
+      [giorno(r.data), ora(r.quando), r.divisione, r.targa, r.km || ''].concat(NOMI.map(n => v(r.ore[n])), [v(r.tot), q(r.olio), v(r.litri), q(r.note), r.scheda, r.numero, r.daMaschera ? 'Maschera' : 'Modulo', r.annullato ? 'si' : '']).join(';')));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'interventi-' + $('f-dal').value + '_' + $('f-al').value + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  ['f-dal','f-al'].forEach(id => $(id).addEventListener('change', carica));
+  ['f-chi','f-div','f-ann'].forEach(id => $(id).addEventListener('change', disegna));
+  $('f-cerca').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(disegna, 150); });
+
+  function prova(){
+    const s = (n,t,d) => ({ id:'x'+n, numero:n, targa:t, divisione:d||'OFFICINA' });
+    maschera = new Set(['26/R/3031']);
+    return [
+      { numero:'26/R/3031', data:'2026-12-27', submitted_at:'2026-12-27T10:17:00+01:00', km:84650, divisione:'OFFICINA', note:'Tagliando e pastiglie anteriori', ore:[{operatore:'Marco',ore:2},{operatore:'Luca',ore:0.5}], elementi:[{codice:'LIQ_OLIO_0W_20',descrizione:'Olio motore 0W-20',qty:4.5}], stato_sync:'attivo', rapportini:s('26/0412','GJ816RZ') },
+      { numero:'26/R/3030', data:'2026-12-27', submitted_at:'2026-12-27T08:40:00+01:00', km:132400, divisione:'OFFICINA', note:'Sostituzione frizione', ore:[{operatore:'Cristian',ore:6},{operatore:'Stagista',ore:1.2}], elementi:[], stato_sync:'attivo', sync_hash:'x', rapportini:s('26/0417','FZ559TC') },
+      { numero:'26/R/3029', data:'2026-12-23', submitted_at:'2026-12-23T17:01:00+01:00', km:61802, divisione:'ARVAL', note:'Antipolline, candele, pastiglie anteriori', ore:[{operatore:'Cristian',ore:4},{operatore:'Ivan',ore:2.5}], elementi:[{codice:'LIQ_OLIO_5W_30',descrizione:'Olio motore 5W-30',qty:4}], stato_sync:'attivo', sync_hash:'x', rapportini:s('26/0415-A','GR204LM','ARVAL') },
+      { numero:'26/R/3028', data:'2026-12-23', submitted_at:'2026-12-23T16:40:00+01:00', km:80886, divisione:'OFFICINA', note:'Riga inserita per errore', ore:[{operatore:'Davide',ore:1.5}], elementi:[], stato_sync:'annullato', sync_hash:'x', rapportini:s('26/1119','GN093EY') }
+    ];
+  }
+
+  const oggi = new Date(), prima = new Date(); prima.setDate(prima.getDate() - 6);
+  $('f-al').value = iso(oggi); $('f-dal').value = iso(prima);
+  carica();
+})();
+</script>
+</body>
+</html>
