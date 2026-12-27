@@ -1073,6 +1073,36 @@ button.btn-blocked:hover{background:var(--ok)}
   </div>
 </div>
 
+<!-- ═══ MODAL AVVISO CLIENTE (veicolo pronto) ═══════════════════ -->
+<div class="mo" id="moAvviso">
+  <div class="modal">
+    <div class="mh"><span class="mt">Avvisa il cliente: veicolo pronto</span><button class="btn btn-g btn-sm" onclick="chiudiMo('moAvviso')">✕</button></div>
+    <div class="mb">
+      <div style="font-size:14px">Cliente: <strong id="avChi"></strong></div>
+      <div id="avUltimo" style="display:none;font-size:13px;padding:8px 12px;border-radius:var(--rs);background:#E6F5EB;color:#1F7A35"></div>
+      <div class="field">
+        <label>Cellulare del cliente (WhatsApp e SMS)</label>
+        <input type="text" inputmode="tel" id="avCell" placeholder="es. 335 1234567 (estero: con +prefisso)" oninput="_avAggiorna()">
+      </div>
+      <div class="field">
+        <label>Mail del cliente</label>
+        <input type="text" inputmode="email" id="avMail" placeholder="es. nome@esempio.it" oninput="_avAggiorna()">
+      </div>
+      <div class="field">
+        <label>Messaggio (si può modificare)</label>
+        <textarea id="avTesto" rows="6" style="width:100%;font-family:inherit;font-size:15px;padding:10px;border:1px solid var(--border);border-radius:var(--rs);resize:vertical"></textarea>
+      </div>
+      <div id="avNota" style="font-size:12px;color:var(--text-m)"></div>
+    </div>
+    <div class="mf" style="flex-wrap:wrap">
+      <button class="btn btn-s" onclick="chiudiMo('moAvviso')">Chiudi</button>
+      <button class="btn btn-s" id="avBtnMail" onclick="avvisaInvia('mail')">✉️ Mail</button>
+      <button class="btn btn-s" id="avBtnSms" onclick="avvisaInvia('sms')">💬 SMS</button>
+      <button class="btn btn-ok" id="avBtnWa" onclick="avvisaInvia('whatsapp')">WhatsApp</button>
+    </div>
+  </div>
+</div>
+
 <div class="toasts" id="toasts"></div>
 
 <!-- ═══ FOOTER BAR ════════════════════════════════════════════ -->
@@ -1083,6 +1113,7 @@ button.btn-blocked:hover{background:var(--ok)}
     <button class="btn btn-s" onclick="salvaBozza()">Salva</button>
     <button class="btn btn-s" id="btnCreaDocFooter" onclick="creaDocumento()">📄 Crea documento</button>
     <button class="btn btn-s" id="btnPromekFooter" onclick="scriviSuPromek()" title="Apre ProMEK con la fattura o il documento non fiscale di questa scheda già compilato">📤 Scrivi su ProMEK</button>
+    <button class="btn btn-s" id="btnAvvisaFooter" onclick="avvisaCliente()" title="Avvisa il cliente che il veicolo è pronto: WhatsApp, SMS o mail">📣 Avvisa cliente</button>
     <button class="btn btn-s" onclick="stampa()">🖨 Stampa PDF</button>
     <button id="btnChiudiFattura" class="btn btn-ok btn-lg" onclick="chiudiScheda()">✓ Chiudi &amp; Fattura →</button>
   </div>
@@ -3745,6 +3776,9 @@ async function caricaScheda(id){
     SL.note_interne= s.note_interne || '';
     SL.note_cliente= s.note_cliente || '';
     SL.cliente     = { id: s.cliente_id, nome: s.cliente_nome||'', tel: s.cliente_tel||'' };
+    SL.avviso_pronto_at     = s.avviso_pronto_at || null;
+    SL.avviso_pronto_canale = s.avviso_pronto_canale || '';
+    _avBottone();
     SL.veicolo_id  = s.veicolo_id || null;
     SL.ore_riconosciute    = s.ore_riconosciute || 0;
     SL.motivazione_rettifica = s.motivazione_rettifica || '';
@@ -4313,6 +4347,135 @@ function escapeHtml(s){
 // ══════════════════════════════════════════════════════════
 // MODAL CLIENTE
 // ══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════
+// AVVISO AL CLIENTE: VEICOLO PRONTO (WhatsApp · SMS · mail)
+// Apre l'app con numero e testo già scritti: l'invio lo conferma chi è
+// alla scheda. Sulla scheda resta data e canale dell'ultimo avviso
+// (rapportini.avviso_pronto_at / avviso_pronto_canale).
+// ══════════════════════════════════════════════════════════
+const AV_CANALI = { whatsapp:'WhatsApp', sms:'SMS', mail:'mail' };
+
+// Cellulare italiano -> solo cifre con prefisso 39. '' se non è un cellulare.
+// In anagrafica i numeri importati da ProMEK hanno ".0" in coda.
+function _avCell(raw, soloDieci){
+  let n = String(raw == null ? '' : raw).trim().replace(/[.,]0+$/, '');
+  n = n.replace(/[^\d+]/g, '');
+  // con prefisso internazionale scritto (+ o 00) il numero vale così com'è
+  if (n.startsWith('+') || n.startsWith('00')) {
+    n = n.replace(/^(\+|00)/, '');
+    return /^\d{9,15}$/.test(n) ? n : '';
+  }
+  if (/^393\d{9}$/.test(n)) return n;
+  // nel campo "telefono" un 9 cifre che inizia per 3 è un fisso senza lo zero (0376…)
+  return (soloDieci ? /^3\d{9}$/ : /^3\d{8,9}$/).test(n) ? '39' + n : '';
+}
+function _avMailOk(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v||'').trim()); }
+function _avDaTelefono(){ return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent); }
+
+function _avTestoBase(){
+  const ora = new Date().getHours();
+  const saluto = ora < 13 ? 'Buongiorno' : (ora < 18 ? 'Buon pomeriggio' : 'Buonasera');
+  const veicolo = [SL.modello, SL.targa ? 'targa ' + SL.targa : ''].filter(Boolean).join(' ');
+  return saluto + ', la informiamo che il suo veicolo' + (veicolo ? ' ' + veicolo : '') +
+    ' è pronto per il ritiro.\n\nPaghera Auto - Via Medole 81, Castiglione delle Stiviere\nTel. 0376 639525';
+}
+
+function _avBottone(){
+  const b = document.getElementById('btnAvvisaFooter');
+  if (!b) return;
+  if (SL.avviso_pronto_at) {
+    b.textContent = '✓ Cliente avvisato';
+    b.title = 'Ultimo avviso: ' + (AV_CANALI[SL.avviso_pronto_canale] || '') + ' · ' + fmtDataOra(SL.avviso_pronto_at);
+  } else {
+    b.textContent = '📣 Avvisa cliente';
+  }
+}
+
+function _avAggiorna(){
+  const cellOk = !!_avCell(document.getElementById('avCell').value);
+  const mailOk = _avMailOk(document.getElementById('avMail').value);
+  document.getElementById('avBtnWa').disabled   = !cellOk;
+  document.getElementById('avBtnSms').disabled  = !cellOk;
+  document.getElementById('avBtnMail').disabled = !mailOk;
+  ['avBtnWa','avBtnSms','avBtnMail'].forEach(id=>{
+    const b = document.getElementById(id); b.style.opacity = b.disabled ? '.4' : '';
+  });
+  const note = [];
+  if (!cellOk) note.push('Manca un cellulare valido: WhatsApp e SMS non sono disponibili.');
+  if (!mailOk) note.push('Manca la mail del cliente.');
+  if (cellOk && !_avDaTelefono()) note.push('L\'SMS parte dal telefono: dal PC funziona solo se è collegato un telefono.');
+  document.getElementById('avNota').textContent = note.join(' ');
+}
+
+async function avvisaCliente(){
+  if (!SL.id) { toast('Salva prima la scheda, poi avvisa il cliente','err'); return; }
+  // Contatti del cliente della scheda; se la scheda non ha un cliente collegato,
+  // quelli dell'intestatario del veicolo in anagrafica.
+  let c = null;
+  if (SL.cliente && SL.cliente.id) {
+    if (SL._anagCliente && SL._anagCliente.id === SL.cliente.id) c = SL._anagCliente;
+    else {
+      try {
+        const { data } = await _sb.from('clienti')
+          .select('id, cellulare, telefono, email').eq('id', SL.cliente.id).maybeSingle();
+        c = data || null;
+      } catch(e){ console.warn('avviso cliente, contatti:', e); }
+    }
+  } else c = SL._anagCliente;
+  c = c || {};
+  const cell = _avCell(c.cellulare) || _avCell(c.telefono, true) || _avCell(SL.cliente && SL.cliente.tel, true);
+  document.getElementById('avChi').textContent = (SL.cliente && SL.cliente.nome) || 'cliente non indicato';
+  document.getElementById('avCell').value  = cell ? '+' + cell.slice(0,2) + ' ' + cell.slice(2) : '';
+  document.getElementById('avMail').value  = _avMailOk(c.email) ? String(c.email).trim() : '';
+  document.getElementById('avTesto').value = _avTestoBase();
+  const u = document.getElementById('avUltimo');
+  if (SL.avviso_pronto_at) {
+    u.textContent = 'Cliente già avvisato: ' + (AV_CANALI[SL.avviso_pronto_canale] || '') + ' · ' + fmtDataOra(SL.avviso_pronto_at);
+    u.style.display = '';
+  } else { u.style.display = 'none'; }
+  _avAggiorna();
+  apriMo('moAvviso');
+}
+
+async function avvisaInvia(canale){
+  const testo = document.getElementById('avTesto').value.trim();
+  if (!testo) { toast('Scrivi il messaggio','err'); return; }
+  const cell = _avCell(document.getElementById('avCell').value);
+  const mail = document.getElementById('avMail').value.trim();
+  const t = encodeURIComponent(testo);
+  let url = '';
+  if (canale === 'whatsapp') {
+    if (!cell) { toast('Cellulare non valido','err'); return; }
+    url = 'https://wa.me/' + cell + '?text=' + t;
+  } else if (canale === 'sms') {
+    if (!cell) { toast('Cellulare non valido','err'); return; }
+    url = 'sms:+' + cell + '?&body=' + t;
+  } else {
+    if (!_avMailOk(mail)) { toast('Mail non valida','err'); return; }
+    const ogg = encodeURIComponent('Il suo veicolo' + (SL.targa ? ' ' + SL.targa : '') + ' è pronto - Paghera Auto');
+    url = _avDaTelefono()
+      ? 'mailto:' + encodeURIComponent(mail) + '?subject=' + ogg + '&body=' + t
+      : 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(mail) + '&su=' + ogg + '&body=' + t;
+  }
+  if (canale === 'sms' || url.startsWith('mailto:')) window.location.href = url;
+  else window.open(url, '_blank');
+
+  // Segna sulla scheda data e canale dell'avviso
+  const quando = new Date().toISOString();
+  try {
+    const { error } = await _sb.from('rapportini')
+      .update({ avviso_pronto_at: quando, avviso_pronto_canale: canale }).eq('id', SL.id);
+    if (error) throw error;
+    SL.avviso_pronto_at = quando; SL.avviso_pronto_canale = canale;
+    _avBottone();
+    toast('Avviso ' + AV_CANALI[canale] + ' aperto: conferma l\'invio','ok');
+  } catch(e) {
+    console.error('avviso cliente:', e);
+    toast('Avviso aperto, ma non registrato sulla scheda: ' + (e.message||e),'err');
+  }
+  chiudiMo('moAvviso');
+}
+
 function apriMo(id){ document.getElementById(id).classList.add('open'); }
 function chiudiMo(id){ document.getElementById(id).classList.remove('open'); }
 
