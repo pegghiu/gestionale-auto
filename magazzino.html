@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Magazzino — Paghera Auto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Pagina per i ragazzi in officina: una colonna da telefono/tablet, tasti grandi.
+   Accesso con operatore.js (password solo la prima volta), dati via funzioni Supabase. */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --accent:#E85A00;--accent-d:#C04800;--dark:#1A1A1A;--surface:#FFF;--bg:#EDEBE6;
+  --border:#DEDAD4;--text:#1A1A1A;--text-m:#706C65;
+  --take:#B82020;--take-bg:#FDECEC;--put:#1F7A35;--put-bg:#E6F5EB;--warn:#7A5000;--warn-bg:#FFF8E6
+}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.4;min-height:100vh}
+[hidden]{display:none!important}
+.hdr{background:var(--dark);color:#FFF;min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;position:sticky;top:0;z-index:100}
+.brand{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.4);margin-right:12px}
+.hdr-title{font-size:15px;font-weight:600}
+.btn-back{background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.85);min-height:36px;padding:0 12px;border-radius:5px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
+.wrap{max-width:640px;margin:0 auto;padding:12px 16px 96px;display:flex;flex-direction:column;gap:12px}
+.sum{color:var(--text-m);font-size:14px;font-variant-numeric:tabular-nums}
+label{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-m);font-weight:600}
+input,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;width:100%;min-height:48px;outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.who{display:flex;flex-direction:column;gap:4px}
+.bar{position:sticky;top:54px;z-index:5;background:var(--bg);padding:8px 0;display:flex;flex-direction:column;gap:8px}
+.tabs{display:flex;gap:8px}
+.tabs button{flex:1;min-height:44px;border:1px solid var(--border);background:var(--surface);color:var(--text-m);border-radius:10px;font-size:15px;font-weight:600}
+.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#FFF}
+.chips{display:flex;gap:6px;overflow-x:auto}
+.chips button{flex:none;min-height:36px;padding:0 12px;border:1px solid var(--border);background:var(--surface);color:var(--text-m);border-radius:18px;font-size:13px;font-weight:600}
+.chips button[aria-pressed="true"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+.notice{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:12px 14px;font-size:15px}
+ul{list-style:none;display:flex;flex-direction:column;gap:8px}
+.row{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px}
+.row.zero .code,.row.zero .qty{color:var(--text-m)}
+.info{flex:1;min-width:0}
+.marca{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-m);font-weight:600}
+.code{font-weight:800;font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.01em}
+.app{color:var(--text-m);font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.qty{font-weight:800;font-size:26px;font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
+.act{display:flex;gap:8px}
+.act button{width:60px;min-height:56px;border-radius:12px;border:0;font-size:24px;font-weight:700;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.act button small{font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.take{background:var(--take-bg);color:var(--take)} .put{background:var(--put-bg);color:var(--put)}
+.newcode{background:var(--surface);border:1px dashed var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.newcode button{min-height:48px;border:0;border-radius:10px;background:var(--put-bg);color:var(--put);font-size:16px;font-weight:600}
+.mv{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;gap:12px;align-items:baseline}
+.mv .d{font-weight:800;font-size:19px;min-width:2.2ch;font-variant-numeric:tabular-nums}
+.mv .d.neg{color:var(--take)} .mv .d.pos{color:var(--put)}
+.mv .t{flex:1;min-width:0} .mv .t b{font-variant-numeric:tabular-nums}
+.mv .m{color:var(--text-m);font-size:13px}
+#vista-m{display:flex;flex-direction:column;gap:10px}
+.filtri{display:flex;gap:8px;flex-wrap:wrap}
+.filtri select{flex:1;min-width:140px}
+.vedi{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:44px;padding:0 14px;font-size:15px;font-weight:600;align-self:center}
+.empty{color:var(--text-m);text-align:center;padding:24px 8px}
+#presa{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:70px 16px 16px}
+#presa .box{width:100%;max-width:608px;background:var(--surface);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+#p-tit{font-weight:600}
+.parti{display:flex;flex-wrap:wrap;gap:8px}
+.parti button{min-height:44px;padding:0 14px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:22px;font-size:15px;font-weight:600}
+.p-btn{display:flex;gap:8px;flex-wrap:wrap}
+.p-ok{flex:1;min-width:140px;min-height:52px;border:0;border-radius:10px;background:var(--accent);color:#FFF;font-size:16px;font-weight:600}
+.p-btn .vedi{min-height:52px}
+#toast{position:fixed;left:0;right:0;bottom:0;z-index:200;padding:12px 16px}
+#toast .box{max-width:640px;margin:0 auto;background:var(--dark);color:#FFF;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;font-size:15px}
+#toast .box span{flex:1;min-width:0}
+#toast button{border:0;border-radius:8px;min-height:40px;padding:0 14px;background:#FFF;color:var(--dark);font-size:14px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div><span class="brand">Paghera Auto</span><span class="hdr-title">Magazzino</span></div>
+  <button id="utente" class="btn-back" type="button" hidden></button>
+</div>
+<div class="wrap">
+  <div class="sum" id="sum">Giacenze in caricamento</div>
+  <div class="bar">
+    <input id="cerca" type="search" inputmode="search" placeholder="Cerca codice, marca o auto, es. 85126" autocomplete="off">
+    <div id="chips" class="chips" hidden></div>
+    <div class="tabs" role="tablist">
+      <button id="tab-g" role="tab" aria-selected="true" type="button">Giacenze</button>
+      <button id="tab-m" role="tab" aria-selected="false" type="button">Registro</button>
+    </div>
+  </div>
+  <div id="stato" class="notice" hidden></div>
+  <section id="vista-g">
+    <ul id="lista"></ul>
+    <div id="nuovo" class="newcode" hidden>
+      <div id="nuovo-txt"></div>
+      <div class="who">
+        <label for="n-marca">Marca</label>
+        <input id="n-marca" type="text" list="marche" autocomplete="off" placeholder="Es. Brembo" maxlength="30">
+        <datalist id="marche"></datalist>
+      </div>
+      <button id="nuovo-btn" type="button">Aggiungi e carica 1 pezzo</button>
+    </div>
+  </section>
+  <section id="vista-m" hidden>
+    <div class="filtri">
+      <select id="f-chi" aria-label="Filtra per persona"><option value="">Tutte le persone</option></select>
+      <select id="f-tipo" aria-label="Filtra per tipo"><option value="">Prelievi e carichi</option><option value="-">Solo prelievi</option><option value="+">Solo carichi</option></select>
+    </div>
+    <div class="sum" id="mov-sum"></div>
+    <ul id="mov"></ul>
+    <button id="mov-altri" class="vedi" type="button" hidden>Mostra altri</button>
+    <button id="mov-csv" class="vedi" type="button" hidden>Scarica il registro (CSV)</button>
+  </section>
+</div>
+
+<div id="presa" hidden><form class="box" id="p-form" autocomplete="off">
+  <div id="p-tit"></div>
+  <div class="who">
+    <label for="p-targa">Targa del veicolo</label>
+    <input id="p-targa" type="text" autocapitalize="characters" autocomplete="off" placeholder="Es. GJ816RZ" maxlength="10">
+  </div>
+  <div id="p-rec" class="parti" role="group" aria-label="Targhe recenti"></div>
+  <div class="p-btn">
+    <button type="submit" class="p-ok">Prendo</button>
+    <button type="button" class="vedi" id="p-no">Senza targa</button>
+    <button type="button" class="vedi" id="p-x">Annulla</button>
+  </div>
+</form></div>
+<div id="toast" hidden><div class="box"><span id="toast-txt"></span><button id="toast-undo" type="button">Annulla</button></div></div>
+
+<script src="operatore.js"></script>
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+// Niente login dell'ufficio qui: i ragazzi entrano con operatore.js e passano solo dalle funzioni mag_* / op_*
+const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+
+(function(){
+  const $ = id => document.getElementById(id);
+  let op = null, stock = [], moves = [], busy = new Set(), lastMove = null, toastTimer = null, loaded = false, view = 'g', shown = 50, brandFilter = '', presaId = null;
+
+  const norm = s => String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const bare = s => norm(s).replace(/^P(?=\d)/,'');
+  const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  try { $('n-marca').value = localStorage.getItem('marca') || 'Brembo'; } catch(e){ $('n-marca').value = 'Brembo'; }
+  function fmtCode(raw, brand){
+    const brembo = norm(brand) === 'BREMBO', n = norm(raw).replace(/^P/,'');
+    if (brembo && /^\d{5}$/.test(n)) return {id:'P'+n, code:'P '+n.slice(0,2)+' '+n.slice(2)};
+    return {id:(brembo ? '' : norm(brand)+'-') + norm(raw), code:String(raw).trim().toUpperCase()};
+  }
+  function setState(msg){ const el=$('stato'); if(msg){ el.textContent=msg; el.hidden=false; } else el.hidden=true; }
+  function toast(msg, canUndo){
+    $('toast-txt').textContent = msg; $('toast-undo').hidden = !canUndo; $('toast').hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; lastMove = null; }, canUndo ? 8000 : 5000);
+  }
+
+  function render(){
+    const q = $('cerca').value.trim(), nq = bare(q), lq = q.toLowerCase();
+    const brands = [...new Set(stock.map(s => s.marca))].sort();
+    if (brandFilter && !brands.includes(brandFilter)) brandFilter = '';
+    $('chips').hidden = brands.length < 2 || view !== 'g';
+    $('chips').innerHTML = ['', ...brands].map(b => '<button type="button" data-b="'+esc(b)+'" aria-pressed="'+(b===brandFilter)+'">'+esc(b||'Tutte le marche')+'</button>').join('');
+    $('marche').innerHTML = brands.map(b => '<option value="'+esc(b)+'"></option>').join('');
+    const rows = stock.filter(s => (!brandFilter || s.marca === brandFilter) &&
+      (!q || nq && bare(s.codice).includes(nq) || s.marca.toLowerCase().includes(lq) || (s.applicazioni||'').toLowerCase().includes(lq)));
+    $('lista').innerHTML = rows.map(s => {
+      const b = busy.has(s.id);
+      return '<li class="row'+(s.qta>0?'':' zero')+'"><div class="info"><div class="marca">'+esc(s.marca)+'</div><div class="code">'+esc(s.codice)+'</div><div class="app">'+esc(s.applicazioni||'')+'</div></div>'+
+        '<div class="qty" aria-label="pezzi in magazzino">'+s.qta+'</div><div class="act">'+
+        '<button class="take" type="button" data-id="'+esc(s.id)+'" data-d="-1"'+(b||s.qta<=0?' disabled':'')+' aria-label="Prendo '+esc(s.codice)+'">−<small>Prendo</small></button>'+
+        '<button class="put" type="button" data-id="'+esc(s.id)+'" data-d="1"'+(b?' disabled':'')+' aria-label="Metto '+esc(s.codice)+'">+<small>Metto</small></button></div></li>';
+    }).join('') || (loaded && !q ? '<li class="empty">Nessun codice in magazzino. Cerca un codice per aggiungerlo.</li>' : '');
+    const exact = stock.some(s => bare(s.codice) === nq);
+    const show = loaded && nq.length >= 3 && !exact;
+    $('nuovo').hidden = !show;
+    if (show) $('nuovo-txt').textContent = 'Il codice ' + q.toUpperCase() + ' non è in elenco. Indica la marca per aggiungerlo al magazzino.';
+    if (loaded) $('sum').textContent = stock.reduce((a,s)=>a+(s.qta||0),0) + ' pezzi in magazzino su ' + stock.filter(s=>s.qta>0).length + ' codici';
+  }
+
+  const filtered = () => moves.filter(m => (!$('f-chi').value || (m.operatore||'') === $('f-chi').value) && (!$('f-tipo').value || ($('f-tipo').value === '+') === (m.delta > 0)));
+  const quando = m => new Date(m.created_at);
+  function renderMoves(){
+    const sel = $('f-chi').value, chi = [...new Set(moves.map(m => m.operatore).filter(Boolean))].sort();
+    $('f-chi').innerHTML = '<option value="">Tutte le persone</option>' + chi.map(n => '<option value="'+esc(n)+'">'+esc(n)+'</option>').join('');
+    $('f-chi').value = chi.includes(sel) ? sel : '';
+    const rows = filtered(), out = rows.filter(m => m.delta < 0).length;
+    $('mov-sum').textContent = moves.length ? rows.length + ' movimenti: ' + out + ' prelievi, ' + (rows.length - out) + ' carichi' : '';
+    $('mov').innerHTML = rows.slice(0, shown).map(m => {
+      const d = m.delta>0 ? '+'+m.delta : '−'+Math.abs(m.delta);
+      const t = quando(m).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
+      return '<li class="mv"><div class="d '+(m.delta>0?'pos':'neg')+'">'+d+'</div><div class="t"><b>'+esc(m.codice)+'</b> '+esc(m.marca||'')+(m.annullo?' (annullo)':'')+
+        '<div class="m">'+esc(m.operatore||'')+' · '+t+' · restano '+esc(m.giacenza_dopo)+(m.targa ? ' · targa '+esc(m.targa) : '')+'</div></div></li>';
+    }).join('') || '<li class="empty">'+(moves.length ? 'Nessun movimento con questi filtri.' : 'Ancora nessun movimento registrato.')+'</li>';
+    $('mov-altri').hidden = rows.length <= shown;
+    $('mov-csv').hidden = !rows.length;
+  }
+  $('f-chi').addEventListener('change', () => { shown = 50; renderMoves(); });
+  $('f-tipo').addEventListener('change', () => { shown = 50; renderMoves(); });
+  $('mov-altri').addEventListener('click', () => { shown += 100; renderMoves(); });
+  $('mov-csv').addEventListener('click', () => {
+    const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+    const lines = ['Data;Ora;Persona;Movimento;Quantita;Marca;Codice;Giacenza dopo;Annullo;Targa'].concat(filtered().map(m => {
+      const d = quando(m);
+      return [d.toLocaleDateString('it-IT'), d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), q(m.operatore), m.delta>0?'Carico':'Prelievo', Math.abs(m.delta), q(m.marca), q(m.codice), m.giacenza_dopo, m.annullo?'si':'', q(m.targa||'')].join(';');
+    }));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'}));
+    a.download = 'registro-magazzino.csv'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+
+  // ---- dati: tutto passa dalle funzioni Supabase con il token dell'operatore ----
+  async function accedi(){
+    op = await Operatore.richiedi(_sb);
+    $('utente').textContent = op.nome + ' · cambia'; $('utente').hidden = false;
+  }
+  async function sessionePersa(){ Operatore.dimentica(); op = null; $('utente').hidden = true; await accedi(); await carica(); }
+  async function carica(silenzioso){
+    if (!op) return;
+    const r = await _sb.rpc('mag_dati', { p_token: op.token });
+    if (r.error){
+      if (/SESSIONE_NON_VALIDA/.test(r.error.message || '')) return sessionePersa();
+      if (!silenzioso || !loaded) setState('Giacenze non disponibili. Controlla la connessione: riprovo da solo tra poco.');
+      return;
+    }
+    stock = r.data.articoli || []; moves = r.data.movimenti || []; loaded = true; setState('');
+    render(); renderMoves();
+  }
+  async function move(id, delta, opts){
+    opts = opts || {};
+    if (!op || busy.has(id)) return;
+    busy.add(id); render();
+    try {
+      const r = await _sb.rpc('mag_movimento', { p_token: op.token, p_articolo_id: id, p_delta: delta, p_targa: opts.plate || '', p_annullo: !!opts.undo, p_codice: opts.code || null, p_marca: opts.brand || null });
+      if (r.error){
+        if (/SESSIONE_NON_VALIDA/.test(r.error.message || '')){ busy.delete(id); return sessionePersa(); }
+        toast('Movimento non registrato. Controlla la connessione e riprova.'); return;
+      }
+      const d = r.data || {};
+      if (!d.ok){ toast(d.errore || 'Movimento non registrato.'); return; }
+      if (opts.undo) toast(d.avviso ? 'Annullato. ' + d.avviso : 'Annullato. ' + d.codice + ': ' + d.giacenza + ' in magazzino.');
+      else { lastMove = {id, delta, plate: opts.plate || ''}; toast((delta<0?'Preso':'Messo') + ' 1 pezzo ' + d.codice + (opts.plate ? ' per ' + opts.plate : '') + '. Restano ' + d.giacenza + '.', true); }
+      await carica(true);
+    } catch(e){ toast('Movimento non registrato. Controlla la connessione e riprova.'); }
+    finally { busy.delete(id); render(); }
+  }
+
+  $('lista').addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (!b) return; const d = Number(b.dataset.d); if (d < 0) apriPresa(b.dataset.id); else move(b.dataset.id, d); });
+  $('toast-undo').addEventListener('click', () => { const m = lastMove; lastMove = null; $('toast').hidden = true; if (m) move(m.id, -m.delta, {undo:true, plate:m.plate}); });
+
+  // ---- prelievo: chiede la targa; con la targa il ricambio entra nel gestionale come DDT in ingresso ----
+  function apriPresa(id){
+    const s = stock.find(x => x.id === id); if (!s) return;
+    presaId = id;
+    $('p-tit').textContent = 'Prendo 1 pezzo ' + s.codice + ' ' + s.marca + '. Per quale veicolo?';
+    $('p-targa').value = '';
+    const rec = [...new Set(moves.filter(m => m.targa && m.delta < 0 && !m.annullo).map(m => m.targa))].slice(0, 6);
+    $('p-rec').innerHTML = rec.map(p => '<button type="button" data-pl="'+esc(p)+'">'+esc(p)+'</button>').join('');
+    $('p-rec').hidden = !rec.length;
+    $('presa').hidden = false; $('p-targa').focus();
+  }
+  function chiudiPresa(plate){ const id = presaId; presaId = null; $('presa').hidden = true; if (id && plate !== undefined) move(id, -1, {plate}); }
+  $('p-form').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const p = norm($('p-targa').value);
+    if (!p){ toast('Scrivi la targa oppure tocca Senza targa.'); return; }
+    if (p.length < 5 || p.length > 9){ toast('Controlla la targa: non sembra completa.'); return; }
+    chiudiPresa(p);
+  });
+  $('p-no').addEventListener('click', () => chiudiPresa(''));
+  $('p-x').addEventListener('click', () => chiudiPresa());
+  $('p-rec').addEventListener('click', ev => { const b = ev.target.closest('button[data-pl]'); if (b) chiudiPresa(b.dataset.pl); });
+
+  $('nuovo-btn').addEventListener('click', () => {
+    const brand = $('n-marca').value.trim();
+    if (!brand){ toast('Scrivi la marca del nuovo articolo.'); $('n-marca').focus(); return; }
+    const known = stock.find(s => norm(s.marca) === norm(brand)), bname = known ? known.marca : brand;
+    try { localStorage.setItem('marca', bname); } catch(e){}
+    const f = fmtCode($('cerca').value, bname); $('cerca').value = ''; move(f.id, 1, {code:f.code, brand:bname});
+  });
+  $('chips').addEventListener('click', ev => { const b = ev.target.closest('button[data-b]'); if (b){ brandFilter = b.dataset.b; render(); } });
+  $('cerca').addEventListener('input', render);
+  function tab(v){
+    view = v;
+    ['g','m'].forEach(k => { $('vista-'+k).hidden = k !== v; $('tab-'+k).setAttribute('aria-selected', k === v); });
+    $('cerca').hidden = v !== 'g'; render();
+  }
+  ['g','m'].forEach(k => $('tab-'+k).addEventListener('click', () => tab(k)));
+  $('utente').addEventListener('click', async () => {
+    if (!window.confirm('Vuoi uscire e far entrare un altro operatore? Servirà di nuovo la password.')) return;
+    await Operatore.esci(_sb); op = null; stock = []; moves = []; loaded = false; $('utente').hidden = true; render(); renderMoves();
+    await accedi(); await carica();
+  });
+
+  (async function start(){
+    await accedi(); await carica();
+    setInterval(() => { if (!document.hidden && op && !busy.size && presaId === null) carica(true); }, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && op) carica(true); });
+  })();
+})();
+</script>
+</body>
+</html>
