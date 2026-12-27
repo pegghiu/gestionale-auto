@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Ore e interventi — Paghera Auto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Pagina per i ragazzi in officina: sostituisce il modulo Google "ORE COMMESSE".
+   Stessa grafica e stesso accesso di magazzino.html (operatore.js, password solo la prima volta).
+   Dati via funzioni Supabase int_* : le ore finiscono direttamente sulla scheda del veicolo. */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --accent:#E85A00;--accent-d:#C04800;--dark:#1A1A1A;--surface:#FFF;--bg:#EDEBE6;
+  --border:#DEDAD4;--text:#1A1A1A;--text-m:#706C65;
+  --bad:#B82020;--bad-bg:#FDECEC;--ok:#1F7A35;--ok-bg:#E6F5EB;--warn:#7A5000;--warn-bg:#FFF8E6
+}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.4;min-height:100vh}
+[hidden]{display:none!important}
+.hdr{background:var(--dark);color:#FFF;min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;position:sticky;top:0;z-index:100}
+.brand{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.4);margin-right:12px}
+.hdr-title{font-size:15px;font-weight:600}
+.btn-back{background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.85);min-height:36px;padding:0 12px;border-radius:5px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
+.wrap{max-width:640px;margin:0 auto;padding:12px 16px 110px;display:flex;flex-direction:column;gap:12px}
+.demo{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:14px}
+.pagine,.tabs{display:flex;gap:8px}
+.pagine a{flex:1;min-height:40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--surface);color:var(--text-m);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none}
+.pagine a[aria-current="page"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+.tabs button{flex:1;min-height:44px;border:1px solid var(--border);background:var(--surface);color:var(--text-m);border-radius:10px;font-size:15px;font-weight:600}
+.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#FFF}
+label,.lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-m);font-weight:600;display:block}
+input,select,textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;width:100%;min-height:48px;outline:none}
+textarea{min-height:84px;resize:vertical}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card h2{font-size:16px;font-weight:700;display:flex;align-items:baseline;gap:8px}
+.card h2 small{font-size:13px;font-weight:400;color:var(--text-m)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:0 14px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:22px;font-size:15px;font-weight:600;text-align:left;line-height:1.15}
+.chips button small{display:block;font-size:11px;font-weight:400;color:var(--text-m)}
+.chips button[aria-pressed="true"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+.chips button[aria-pressed="true"] small{color:rgba(255,255,255,.65)}
+#targa{font-size:24px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-variant-numeric:tabular-nums}
+.esito{border-radius:10px;padding:10px 12px;font-size:14px}
+.esito.ok{background:var(--ok-bg);color:var(--ok)} .esito.new{background:var(--warn-bg);color:var(--warn)} .esito.bad{background:var(--bad-bg);color:var(--bad)}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.riga{border:1px solid var(--border);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.riga-top{display:flex;gap:8px;align-items:center}
+.riga-top select{flex:1;min-width:0}
+.step{display:flex;align-items:center;gap:6px;flex:none}
+.step button{width:48px;min-height:48px;border:1px solid var(--border);background:var(--surface);border-radius:10px;font-size:24px;font-weight:700;line-height:1;color:var(--text)}
+.step output{min-width:3.4ch;text-align:center;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.step output.zero{color:var(--text-m)}
+.rapide{display:flex;gap:6px;overflow-x:auto}
+.rapide button{flex:none;min-width:44px;min-height:40px;padding:0 10px;border:1px solid var(--border);background:var(--surface);color:var(--text-m);border-radius:20px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.rapide button[aria-pressed="true"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+.rapide .via{color:var(--bad);margin-left:auto}
+.link{min-height:48px;border:1px dashed var(--accent);background:var(--surface);color:var(--accent-d);border-radius:12px;font-size:15px;font-weight:600;padding:0 14px;display:flex;align-items:center;justify-content:center;text-decoration:none;width:100%}
+.aiuto{color:var(--text-m);font-size:13px}
+.invio{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--bg);border-top:1px solid var(--border);padding:10px 16px}
+.invio div{max-width:608px;margin:0 auto;display:flex;gap:12px;align-items:center}
+.invio span{flex:1;min-width:0;font-size:14px;color:var(--text-m)}
+.invio span b{color:var(--text);font-size:17px;font-variant-numeric:tabular-nums}
+.invio button{min-height:52px;padding:0 22px;border:0;border-radius:10px;background:var(--accent);color:#FFF;font-size:16px;font-weight:600}
+.notice{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:12px 14px;font-size:15px}
+ul{list-style:none;display:flex;flex-direction:column;gap:8px}
+.mv{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;gap:12px;align-items:center}
+.mv .d{font-weight:800;font-size:19px;min-width:3.6ch;font-variant-numeric:tabular-nums}
+.mv .t{flex:1;min-width:0} .mv .m{color:var(--text-m);font-size:13px;overflow-wrap:anywhere}
+.mv button{border:1px solid var(--border);background:var(--surface);color:var(--bad);border-radius:8px;min-height:40px;padding:0 12px;font-size:13px;font-weight:600}
+.tot{font-size:15px;color:var(--text-m)} .tot b{color:var(--text);font-size:22px;font-variant-numeric:tabular-nums}
+.empty{color:var(--text-m);text-align:center;padding:24px 8px}
+#toast{position:fixed;left:0;right:0;bottom:78px;z-index:200;padding:0 16px}
+#toast .box{max-width:608px;margin:0 auto;background:var(--dark);color:#FFF;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;font-size:15px}
+#toast .box span{flex:1;min-width:0}
+#toast button{border:0;border-radius:8px;min-height:40px;padding:0 14px;background:#FFF;color:var(--dark);font-size:14px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div><span class="brand">Paghera Auto</span><span class="hdr-title">Ore e interventi</span></div>
+  <button id="utente" class="btn-back" type="button" hidden></button>
+</div>
+<div class="wrap">
+  <div id="demo" class="demo" hidden>Anteprima con dati di prova: non salva nulla nel gestionale.</div>
+  <nav class="pagine" aria-label="Pagine officina">
+    <a href="interventi.html" aria-current="page">Ore e interventi</a>
+    <a href="magazzino.html">Magazzino</a>
+  </nav>
+  <div class="tabs" role="tablist">
+    <button id="tab-n" role="tab" aria-selected="true" type="button">Inserisci</button>
+    <button id="tab-o" role="tab" aria-selected="false" type="button">Le mie ore di oggi</button>
+  </div>
+  <div id="stato" class="notice" hidden></div>
+
+  <form id="vista-n" autocomplete="off" novalidate>
+    <div class="card">
+      <h2>Veicolo</h2>
+      <div>
+        <label for="targa">Targa</label>
+        <input id="targa" type="text" autocapitalize="characters" placeholder="GJ816RZ" maxlength="17">
+      </div>
+      <div id="aperte-box" hidden>
+        <div class="lab" style="margin-bottom:6px">In officina adesso</div>
+        <div id="aperte" class="chips" role="group" aria-label="Veicoli in officina"></div>
+      </div>
+      <div id="esito" class="esito" hidden></div>
+      <div id="div-box" hidden>
+        <div class="lab" style="margin-bottom:6px">Commessa</div>
+        <div id="divisioni" class="chips" role="group" aria-label="Commessa"></div>
+      </div>
+      <div>
+        <label for="km">Km</label>
+        <input id="km" type="text" inputmode="numeric" placeholder="Es. 84200" maxlength="7">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Ore lavorate</h2>
+      <div id="ore"></div>
+      <button id="ore-piu" class="link" type="button">+ Aggiungi un collega</button>
+    </div>
+
+    <div class="card">
+      <h2>Olio motore <small>se l'hai cambiato o rabboccato</small></h2>
+      <div id="olio" class="chips" role="group" aria-label="Olio motore"></div>
+      <div id="olio-box" class="due" hidden>
+        <div id="olio-altro-box" hidden><label for="olio-altro">Quale olio</label><input id="olio-altro" type="text" maxlength="30" placeholder="Es. 10W-40"></div>
+        <div><label for="litri">Litri</label><input id="litri" type="text" inputmode="decimal" placeholder="Es. 4,5" maxlength="5"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Lavoro fatto</h2>
+      <textarea id="note" maxlength="1000" placeholder="Es. tagliando, pastiglie anteriori, controllo rumore sospensione"></textarea>
+      <a class="link" href="magazzino.html">Hai preso ricambi? Segnali nel Magazzino</a>
+      <div class="aiuto">I ricambi presi dal magazzino con la targa finiscono da soli sulla stessa scheda.</div>
+    </div>
+  </form>
+
+  <section id="vista-o" hidden>
+    <div class="tot" id="oggi-tot"></div>
+    <ul id="oggi"></ul>
+  </section>
+</div>
+
+<div class="invio" id="invio"><div><span id="riepilogo"></span><button id="ok" type="submit" form="vista-n">Registra</button></div></div>
+<div id="toast" hidden><div class="box"><span id="toast-txt"></span><button id="toast-undo" type="button">Annulla</button></div></div>
+
+<script src="operatore.js"></script>
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+// Anteprima: fuori dal sito pubblicato (o con ?demo) usa dati di prova e non scrive nulla.
+const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
+const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
+
+(function(){
+  const $ = id => document.getElementById(id);
+  const DIVISIONI = [['OFFICINA','Officina'],['VENDITE','Vendite'],['ARVAL','Arval'],['AYVENS','Ayvens'],['ALPHABET','Alphabet']];
+  const OLI = ['5W-30','5W-30 STELLANTIS','0W-20','0W-30','Altro'];
+  const RAPIDE = [0.5,1,1.5,2,3,4,6,8];
+  // ---- PERIODO DI PROVA: la stessa riga va anche al modulo Google "ORE COMMESSE 2026" (quindi al foglio). ----
+  // Nelle note viaggia il marcatore #M-XXXXXXXX: process-ore-commesse lo riconosce e non crea doppioni.
+  // L'invio parte solo se su Supabase int_impostazioni.invio_foglio = 'si' (da accendere dopo process-ore-commesse v8).
+  // A fine prova: FOGLIO.attivo = false (spariscono anche i limiti su nomi e ore).
+  const FOGLIO = {
+    attivo: true,
+    url: 'https://docs.google.com/forms/d/e/1FAIpQLSfuAo7KvdR_cK6o0eASKHN3exmBIlYu0sdukxAdC_N1CnFPIQ/formResponse',
+    divisione: 'entry.675773815', veicolo: 'entry.1019749018', km: 'entry.542478291',
+    ore: { Marco:'entry.1765575622', Cristian:'entry.1908507972', Davide:'entry.2128186744', Ivan:'entry.116967145', Stagista:'entry.903030344', Luca:'entry.333465886' },
+    olio: 'entry.1637338159', litri: 'entry.2084257768', note: 'entry.1893449026',
+    oli: ['5W-30','5W-30 STELLANTIS','0W-20','0W-30'],
+    valori: [0.5,1,1.5,2,2.5,3,4,5,6,7,8,10,12,14,16,18,20,24,28,32,36],   // le ore ammesse dal modulo
+    attesa: 10000                                                            // tempo per "Annulla" prima dell'invio al foglio
+  };
+  const SCALA = FOGLIO.attivo ? [0].concat(FOGLIO.valori) : null;
+  const CODA = 'pa_foglio_coda';
+  let op = null, schede = [], nomi = [], oggi = [], loaded = false, sending = false, invioFoglio = false;
+  let divisione = 'OFFICINA', olio = '', righe = [], rigaId = 1, ultimo = null, toastTimer = null, cercata = null, cercaTimer = null;
+
+  const norm = s => String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const fmtH = h => String(h).replace('.', ',');
+  const fmtKm = n => Number(n).toLocaleString('it-IT');
+  function setState(msg){ const el=$('stato'); if(msg){ el.textContent=msg; el.hidden=false; } else el.hidden=true; }
+  function toast(msg, canUndo){
+    $('toast-txt').textContent = msg; $('toast-undo').hidden = !canUndo; $('toast').hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, canUndo ? 10000 : 5000);
+  }
+  const trovata = () => { const t = norm($('targa').value); return !t ? null : schede.find(s => s.targa === t) || (cercata && cercata.targa === t ? cercata.scheda : null); };
+  const giorno = d => { const m = String(d||'').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? m[3]+'/'+m[2]+'/'+m[1].slice(2) : ''; };
+  // passo delle ore: di mezz'ora in mezz'ora, oppure lungo i valori del modulo durante la prova
+  function passo(v, su){
+    if (!SCALA) return Math.min(36, Math.max(0, v + (su ? 0.5 : -0.5)));
+    const i = SCALA.indexOf(v);
+    if (i < 0) return su ? (SCALA.find(x => x > v) || 36) : ([...SCALA].reverse().find(x => x < v) || 0);
+    return SCALA[Math.min(SCALA.length - 1, Math.max(0, i + (su ? 1 : -1)))];
+  }
+
+  // ---------- disegno ----------
+  function disegnaVeicolo(){
+    const t = norm($('targa').value), s = trovata();
+    const vicine = schede.filter(x => !t || x.targa.includes(t)).slice(0, 12);
+    $('aperte-box').hidden = !vicine.length || !!s;
+    $('aperte').innerHTML = vicine.map(x => '<button type="button" data-t="'+esc(x.targa)+'">'+esc(x.targa)+'<small>'+esc(x.modello || 'scheda '+x.numero)+'</small></button>').join('');
+    const e = $('esito');
+    if (s){
+      e.className = 'esito ok'; e.hidden = false;
+      e.textContent = 'Scheda ' + s.numero + (s.data ? ' del ' + giorno(s.data) : '') + (s.modello ? ' · ' + s.modello : '') + ' · ' + (DIVISIONI.find(d => d[0] === s.divisione) || DIVISIONI[0])[1] + (s.km ? ' · ultimi km ' + fmtKm(s.km) : '');
+    } else if (t.length >= 4 && loaded && !(cercata && cercata.targa === t)){
+      e.hidden = true;                           // sto ancora chiedendo al gestionale se c'è una scheda
+    } else if (t.length >= 4 && loaded){
+      e.className = 'esito new'; e.hidden = false;
+      e.textContent = 'Nessuna scheda aperta per ' + t + ': registrando ne apro una nuova.';
+    } else e.hidden = true;
+    $('div-box').hidden = !!s || t.length < 4;   // la commessa si sceglie solo per una scheda nuova
+    $('divisioni').innerHTML = DIVISIONI.map(d => '<button type="button" data-d="'+d[0]+'" aria-pressed="'+(d[0]===divisione)+'">'+d[1]+'</button>').join('');
+  }
+  function disegnaOre(){
+    $('ore').innerHTML = righe.map(r => {
+      const liberi = nomi.filter(n => n === r.nome || !righe.some(x => x.nome === n));
+      return '<div class="riga" data-r="'+r.id+'" style="margin-bottom:8px"><div class="riga-top">'+
+        '<select aria-label="Chi ha lavorato"><option value="">Chi?</option>'+liberi.map(n => '<option'+(n===r.nome?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select>'+
+        '<div class="step"><button type="button" data-s="-0.5" aria-label="Togli mezz\'ora"'+(r.ore<=0?' disabled':'')+'>−</button>'+
+        '<output class="'+(r.ore?'':'zero')+'" aria-label="ore">'+fmtH(r.ore)+' h</output>'+
+        '<button type="button" data-s="0.5" aria-label="Aggiungi mezz\'ora"'+(r.ore>=36?' disabled':'')+'>+</button></div></div>'+
+        '<div class="rapide">'+RAPIDE.map(h => '<button type="button" data-h="'+h+'" aria-pressed="'+(r.ore===h)+'">'+fmtH(h)+'</button>').join('')+
+        (righe.length > 1 ? '<button type="button" class="via" data-x="1">Togli</button>' : '')+'</div></div>';
+    }).join('');
+    $('ore-piu').hidden = righe.length >= nomi.length || righe.length >= 6;
+    riepiloga();
+  }
+  function disegnaOlio(){
+    $('olio').innerHTML = OLI.map(o => '<button type="button" data-o="'+esc(o)+'" aria-pressed="'+(o===olio)+'">'+esc(o)+'</button>').join('');
+    $('olio-box').hidden = !olio; $('olio-altro-box').hidden = olio !== 'Altro';
+    $('olio-box').style.gridTemplateColumns = olio === 'Altro' ? '1fr 1fr' : '1fr';
+  }
+  function riepiloga(){
+    const tot = righe.reduce((a,r) => a + (r.nome ? r.ore : 0), 0), t = norm($('targa').value);
+    $('riepilogo').innerHTML = t ? '<b>'+esc(t)+'</b> · ' + (tot ? fmtH(tot)+' h' : 'nessuna ora') : 'Scrivi la targa';
+  }
+  function disegnaOggi(){
+    const vive = oggi.filter(x => !x.annullato);
+    const mie = vive.reduce((a,x) => a + x.ore.filter(o => op && o.operatore === op.nome).reduce((b,o) => b + o.ore, 0), 0);
+    const nv = new Set(vive.map(x => x.targa)).size;
+    $('oggi-tot').innerHTML = vive.length ? 'Oggi hai segnato <b>'+fmtH(mie)+' h</b> su '+nv+' veicol'+(nv===1?'o':'i') : '';
+    $('oggi').innerHTML = oggi.map(x => {
+      const tot = x.ore.reduce((a,o) => a + o.ore, 0);
+      const det = [x.annullato ? 'ANNULLATO' : '', x.da && op && x.da !== op.nome ? 'inserito da '+x.da : '', x.ore.map(o => o.operatore+' '+fmtH(o.ore)+' h').join(', '), x.olio ? 'olio '+x.olio+(x.litri?' '+fmtH(x.litri)+' l':'') : '', x.note].filter(Boolean).join(' · ');
+      return '<li class="mv"'+(x.annullato?' style="opacity:.55"':'')+'><div class="d">'+fmtH(tot)+' h</div><div class="t"><b>'+esc(x.targa)+'</b> scheda '+esc(x.numero)+
+        '<div class="m">'+esc(x.ora)+(det ? ' · '+esc(det) : '')+'</div></div>'+(x.annullabile ? '<button type="button" data-a="'+esc(x.id)+'">Annulla</button>' : '')+'</li>';
+    }).join('') || '<li class="empty">Oggi non hai ancora registrato ore.</li>';
+  }
+  function azzera(){
+    $('targa').value = ''; $('km').value = ''; $('litri').value = ''; $('olio-altro').value = ''; $('note').value = '';
+    olio = ''; divisione = 'OFFICINA'; righe = [{id:rigaId++, nome: op && nomi.includes(op.nome) ? op.nome : '', ore: 0}];
+    disegnaVeicolo(); disegnaOre(); disegnaOlio();
+  }
+
+  // ---------- eventi ----------
+  $('targa').addEventListener('input', () => { disegnaVeicolo(); riepiloga(); cerca(); });
+  function cerca(){
+    clearTimeout(cercaTimer);
+    const t = norm($('targa').value);
+    if (t.length < 4 || schede.some(s => s.targa === t) || (cercata && cercata.targa === t)) return;
+    cercaTimer = setTimeout(async () => {
+      const d = await chiama('int_cerca', { p_targa: t }, true);
+      if (d && d.targa){ cercata = d; disegnaVeicolo(); }
+    }, 400);
+  }
+  $('aperte').addEventListener('click', ev => { const b = ev.target.closest('button[data-t]'); if (!b) return; $('targa').value = b.dataset.t; disegnaVeicolo(); riepiloga(); $('km').focus(); });
+  $('divisioni').addEventListener('click', ev => { const b = ev.target.closest('button[data-d]'); if (b){ divisione = b.dataset.d; disegnaVeicolo(); } });
+  $('km').addEventListener('input', () => { $('km').value = $('km').value.replace(/\D/g, ''); });
+  $('ore').addEventListener('click', ev => {
+    const box = ev.target.closest('[data-r]'); if (!box) return;
+    const r = righe.find(x => x.id === Number(box.dataset.r)), b = ev.target.closest('button'); if (!r || !b) return;
+    if (b.dataset.s) r.ore = passo(r.ore, Number(b.dataset.s) > 0);
+    else if (b.dataset.h) r.ore = r.ore === Number(b.dataset.h) ? 0 : Number(b.dataset.h);
+    else if (b.dataset.x) righe = righe.filter(x => x !== r);
+    disegnaOre();
+  });
+  $('ore').addEventListener('change', ev => {
+    const box = ev.target.closest('[data-r]'); if (!box || ev.target.tagName !== 'SELECT') return;
+    righe.find(x => x.id === Number(box.dataset.r)).nome = ev.target.value; disegnaOre();
+  });
+  $('ore-piu').addEventListener('click', () => { righe.push({id:rigaId++, nome:'', ore:0}); disegnaOre(); });
+  $('olio').addEventListener('click', ev => { const b = ev.target.closest('button[data-o]'); if (!b) return; olio = olio === b.dataset.o ? '' : b.dataset.o; disegnaOlio(); if (olio) $(olio === 'Altro' ? 'olio-altro' : 'litri').focus(); });
+  function tab(v){
+    ['n','o'].forEach(k => { $('vista-'+k).hidden = k !== v; $('tab-'+k).setAttribute('aria-selected', k === v); });
+    $('invio').hidden = v !== 'n';
+  }
+  ['n','o'].forEach(k => $('tab-'+k).addEventListener('click', () => tab(k)));
+
+  $('vista-n').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if (sending || !op) return;
+    const targa = norm($('targa').value), km = Number($('km').value), s = trovata();
+    if (targa.length < 4){ toast('Scrivi la targa del veicolo.'); $('targa').focus(); return; }
+    if (!$('km').value || !(km > 0)){ toast('Scrivi i km del veicolo.'); $('km').focus(); return; }
+    if (s && s.km && km < s.km && !window.confirm('I km sono meno degli ultimi segnati (' + fmtKm(s.km) + '). Confermi ' + fmtKm(km) + ' km?')) { $('km').focus(); return; }
+    if (righe.some(r => r.ore > 0 && !r.nome)){ toast('Scegli chi ha fatto le ore.'); return; }
+    const ore = righe.filter(r => r.nome && r.ore > 0).map(r => ({operatore: r.nome, ore: r.ore}));
+    let litri = null, tipoOlio = '';
+    if (olio){
+      tipoOlio = olio === 'Altro' ? $('olio-altro').value.trim().toUpperCase() : olio;
+      if (!tipoOlio){ toast('Scrivi quale olio hai usato.'); $('olio-altro').focus(); return; }
+      litri = Number($('litri').value.trim().replace(',', '.'));
+      if (!(litri > 0) || litri > 60){ toast('Scrivi i litri di olio, es. 4,5.'); $('litri').focus(); return; }
+    }
+    const note = $('note').value.trim();
+    if (!ore.length && !tipoOlio && !note && !window.confirm('Non hai segnato ore né lavori. Registro solo l\'ingresso di ' + targa + '?')) return;
+    sending = true; $('ok').disabled = true;
+    try {
+      const d = await chiama('int_registra', { p_targa: targa, p_divisione: s ? s.divisione : divisione, p_km: km, p_ore: ore, p_olio: tipoOlio, p_litri: litri, p_note: note });
+      if (!d) return;
+      if (!d.ok){ toast(d.errore || 'Non registrato.'); return; }
+      ultimo = d.id; cercata = null;
+      accoda({ id: d.id, codice: d.codice, quando: Date.now(), divisione: d.divisione || divisione, targa, km, ore, olio: tipoOlio, litri, note });
+      const tot = ore.reduce((a,o) => a + o.ore, 0);
+      toast((tot ? fmtH(tot) + ' h registrate' : 'Registrato') + ' su ' + targa + ', scheda ' + d.numero + (d.nuova ? ' (nuova)' : '') + '.', true);
+      azzera(); await carica(true); window.scrollTo({top:0, behavior:'smooth'});
+    } finally { sending = false; $('ok').disabled = false; }
+  });
+  async function annulla(id){
+    const inCoda = togliDaCoda(id);              // non ancora mandato al foglio: non ci andrà
+    const d = await chiama('int_annulla', { p_id: id }); if (!d) return;
+    toast(!d.ok ? d.errore || 'Annullo non riuscito.' : 'Inserimento annullato.' + (FOGLIO.attivo && invioFoglio && !DEMO && !inCoda ? ' Sul foglio Google la riga resta: avvisa l\'ufficio.' : ''));
+    await carica(true);
+  }
+
+  // ---------- periodo di prova: invio della riga anche al modulo Google ----------
+  function coda(){ try { return JSON.parse(localStorage.getItem(CODA) || '[]'); } catch(e){ return []; } }
+  function salvaCoda(c){ try { localStorage.setItem(CODA, JSON.stringify(c)); } catch(e){} }
+  function accoda(x){ if (!FOGLIO.attivo || !invioFoglio || DEMO) return; const c = coda(); c.push(x); salvaCoda(c); setTimeout(() => svuotaCoda(false), FOGLIO.attesa + 200); }
+  function togliDaCoda(id){ const c = coda(), r = c.filter(x => x.id !== id); salvaCoda(r); return r.length !== c.length; }
+  function svuotaCoda(tutto){
+    if (!FOGLIO.attivo || !invioFoglio || DEMO) return;
+    const c = coda(), ora = Date.now(), resta = [];
+    c.forEach(x => {
+      if (!tutto && ora - x.quando < FOGLIO.attesa){ resta.push(x); return; }
+      const f = new URLSearchParams(), v = n => String(n).replace('.', ',');
+      f.append(FOGLIO.divisione, x.divisione || 'OFFICINA'); f.append(FOGLIO.veicolo, x.targa); f.append(FOGLIO.km, String(x.km));
+      const fuori = [];
+      (x.ore || []).forEach(o => { if (FOGLIO.ore[o.operatore] && FOGLIO.valori.includes(o.ore)) f.append(FOGLIO.ore[o.operatore], v(o.ore)); else fuori.push(o.operatore + ' ' + v(o.ore) + ' h'); });
+      if (x.olio){
+        if (FOGLIO.oli.includes(x.olio)) f.append(FOGLIO.olio, x.olio);
+        else { f.append(FOGLIO.olio, '__other_option__'); f.append(FOGLIO.olio + '.other_option_response', x.olio); }
+        f.append(FOGLIO.litri, v(x.litri));
+      }
+      f.append(FOGLIO.note, ((x.note || '') + (fuori.length ? ' [' + fuori.join(', ') + ']' : '') + ' #M-' + x.codice).trim());
+      try { fetch(FOGLIO.url, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: f.toString() }).catch(() => {}); } catch(e){}
+    });
+    salvaCoda(resta);
+  }
+  window.addEventListener('pagehide', () => svuotaCoda(true));
+  $('toast-undo').addEventListener('click', () => { $('toast').hidden = true; if (ultimo){ const id = ultimo; ultimo = null; annulla(id); } });
+  $('oggi').addEventListener('click', ev => { const b = ev.target.closest('button[data-a]'); if (b && window.confirm('Annullo questo inserimento?')) annulla(b.dataset.a); });
+
+  // ---------- dati: tutto passa dalle funzioni Supabase con il token dell'operatore ----------
+  async function chiama(fn, args, zitto){
+    if (DEMO) return finto(fn, args);
+    try {
+      const r = await _sb.rpc(fn, Object.assign({ p_token: op.token }, args));
+      if (r.error){
+        if (/SESSIONE_NON_VALIDA/.test(r.error.message || '')){ await sessionePersa(); return null; }
+        if (!zitto) toast('Non registrato. Controlla la connessione e riprova.'); return null;
+      }
+      return r.data || {};
+    } catch(e){ if (!zitto) toast('Non registrato. Controlla la connessione e riprova.'); return null; }
+  }
+  async function accedi(){
+    op = DEMO ? { token:'demo', nome:'Marco' } : await Operatore.richiedi(_sb);
+    $('utente').textContent = op.nome + ' · cambia'; $('utente').hidden = false;
+  }
+  async function sessionePersa(){ Operatore.dimentica(); op = null; $('utente').hidden = true; await accedi(); await carica(); }
+  async function carica(silenzioso){
+    if (!op) return;
+    let d;
+    if (DEMO) d = finto('int_dati');
+    else {
+      const r = await _sb.rpc('int_dati', { p_token: op.token });
+      if (r.error){
+        if (/SESSIONE_NON_VALIDA/.test(r.error.message || '')) return sessionePersa();
+        if (!silenzioso || !loaded) setState('Dati non disponibili. Controlla la connessione: riprovo da solo tra poco.');
+        return;
+      }
+      d = r.data || {};
+    }
+    schede = d.schede || []; nomi = (d.operatori || []).filter(n => !FOGLIO.attivo || FOGLIO.ore[n]); oggi = d.oggi || []; invioFoglio = !!d.invio_foglio; setState('');
+    if (!loaded){ loaded = true; azzera(); } else { disegnaVeicolo(); disegnaOre(); }
+    disegnaOggi();
+  }
+  $('utente').addEventListener('click', async () => {
+    if (DEMO){ toast('Nell\'anteprima l\'operatore è sempre Marco.'); return; }
+    if (!window.confirm('Vuoi uscire e far entrare un altro operatore? Servirà di nuovo la password.')) return;
+    await Operatore.esci(_sb); op = null; loaded = false; $('utente').hidden = true;
+    await accedi(); await carica();
+  });
+
+  // ---------- dati di prova per l'anteprima ----------
+  const prova = {
+    schede: [
+      {numero:'26/0412', targa:'GJ816RZ', modello:'Fiat Panda 1.2', divisione:'OFFICINA', km:84200, data:'2026-12-22'},
+      {numero:'26/0415-A', targa:'GR204LM', modello:'Peugeot 208', divisione:'ARVAL', km:41750},
+      {numero:'26/0417', targa:'FZ559TC', modello:'VW Golf 1.6 TDI', divisione:'OFFICINA', km:132400},
+      {numero:'26/0418-L', targa:'GT731PX', modello:'Toyota Yaris Hybrid', divisione:'AYVENS', km:28900},
+      {numero:'26/0420-V', targa:'EK090WS', modello:'Lancia Ypsilon', divisione:'VENDITE', km:97300}
+    ],
+    oggi: [{id:'p1', ora:'08:40', targa:'FZ559TC', numero:'26/0417', ore:[{operatore:'Marco', ore:1.5}], olio:'5W-30', litri:4.5, note:'Tagliando', annullabile:true}],
+    n: 421
+  };
+  function finto(fn, a){
+    if (fn === 'int_dati') return { schede: prova.schede, operatori: ['Marco','Cristian','Davide','Ivan','Stagista','Luca','Andrea','Bepi'], oggi: prova.oggi };
+    if (fn === 'int_registra'){
+      let s = prova.schede.find(x => x.targa === a.p_targa); const nuova = !s;
+      if (nuova){ s = {numero:'26/0'+(prova.n++), targa:a.p_targa, modello:'', divisione:a.p_divisione, km:a.p_km}; prova.schede.unshift(s); } else s.km = Math.max(s.km, a.p_km);
+      const id = 'p' + Date.now();
+      prova.oggi.unshift({id, ora:new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), targa:a.p_targa, numero:s.numero, ore:a.p_ore, olio:a.p_olio, litri:a.p_litri, note:a.p_note, annullabile:true});
+      return { ok:true, id, codice:'DEMO0000', numero:s.numero, nuova, divisione:s.divisione };
+    }
+    if (fn === 'int_cerca') return { targa: a.p_targa, scheda: a.p_targa === 'AB123CD' ? {numero:'26/0388', targa:'AB123CD', modello:'Fiat 500', divisione:'OFFICINA', km:60100, data:'2026-11-18'} : null };
+    if (fn === 'int_annulla'){ prova.oggi = prova.oggi.filter(x => x.id !== a.p_id); return { ok:true }; }
+    return {};
+  }
+
+  (async function start(){
+    $('demo').hidden = !DEMO;
+    await accedi(); await carica();
+    svuotaCoda(true);                            // righe per il foglio rimaste in sospeso da una visita precedente
+    if (!DEMO){
+      setInterval(() => { if (!document.hidden && op && !sending) carica(true); }, 60000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && op) carica(true); });
+    }
+  })();
+})();
+</script>
+</body>
+</html>
