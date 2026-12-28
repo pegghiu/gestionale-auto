@@ -81,7 +81,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   const fmtH = n => String(Math.round((n || 0) * 100) / 100).replace('.', ',');
   async function accedi(){
     op = DEMO ? { token:'demo', nome:'Marco' } : await Operatore.richiedi(_sb);
-    $('utente').textContent = op.nome + ' · cambia'; $('utente').hidden = false;
+    $('utente').textContent = Operatore.etichetta(op.nome); $('utente').hidden = false;
     $('ciao').textContent = 'Ciao ' + op.nome;
   }
   async function numeri(){

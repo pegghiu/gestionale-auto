@@ -260,7 +260,7 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
   // ---- dati: tutto passa dalle funzioni Supabase con il token dell'operatore ----
   async function accedi(){
     op = await Operatore.richiedi(_sb);
-    $('utente').textContent = op.nome + ' · cambia'; $('utente').hidden = false;
+    $('utente').textContent = Operatore.etichetta(op.nome); $('utente').hidden = false;
   }
   async function sessionePersa(){ Operatore.dimentica(); op = null; $('utente').hidden = true; await accedi(); await carica(); }
   async function carica(silenzioso){

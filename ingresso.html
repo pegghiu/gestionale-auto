@@ -237,7 +237,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       if (s && !Operatore.attuale()){ ufficio = true; jwt = s.access_token; op = null; }
       else { ufficio = false; op = await Operatore.richiedi(_sb); }
     }
-    $('utente').textContent = ufficio ? 'Ufficio' : op.nome + ' · cambia';
+    $('utente').textContent = ufficio ? 'Ufficio' : Operatore.etichetta(op.nome);
     $('utente').hidden = false; $('utente').disabled = ufficio;
     $('menu').hidden = true; $('nav').hidden = ufficio; $('torna-menu').href = ufficio ? 'index.html' : 'officina.html';
   }
