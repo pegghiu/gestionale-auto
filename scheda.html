@@ -1092,13 +1092,14 @@ button.btn-blocked:hover{background:var(--ok)}
         <label>Messaggio (si può modificare)</label>
         <textarea id="avTesto" rows="6" style="width:100%;font-family:inherit;font-size:15px;padding:10px;border:1px solid var(--border);border-radius:var(--rs);resize:vertical"></textarea>
       </div>
+      <div id="avPc" style="font-size:12px;color:var(--text-m)"></div>
       <div id="avNota" style="font-size:12px;color:var(--text-m)"></div>
     </div>
     <div class="mf" style="flex-wrap:wrap">
       <button class="btn btn-s" onclick="chiudiMo('moAvviso')">Chiudi</button>
       <button class="btn btn-s" id="avBtnMail" onclick="avvisaInvia('mail')">✉️ Mail</button>
       <button class="btn btn-s" id="avBtnSms" onclick="avvisaInvia('sms')">💬 SMS</button>
-      <button class="btn btn-ok" id="avBtnWa" onclick="avvisaInvia('whatsapp')">WhatsApp</button>
+      <button class="btn btn-ok" id="avBtnWa" onclick="avvisaInvia('whatsapp')" title="Il messaggio parte dal WhatsApp del PC dell'ufficio, con il numero dell'officina">WhatsApp dell'officina</button>
     </div>
   </div>
 </div>
@@ -3778,7 +3779,9 @@ async function caricaScheda(id){
     SL.cliente     = { id: s.cliente_id, nome: s.cliente_nome||'', tel: s.cliente_tel||'' };
     SL.avviso_pronto_at     = s.avviso_pronto_at || null;
     SL.avviso_pronto_canale = s.avviso_pronto_canale || '';
+    SL._wa = null;
     _avBottone();
+    _waCarica();
     SL.veicolo_id  = s.veicolo_id || null;
     SL.ore_riconosciute    = s.ore_riconosciute || 0;
     SL.motivazione_rettifica = s.motivazione_rettifica || '';
@@ -4349,8 +4352,11 @@ function escapeHtml(s){
 // ══════════════════════════════════════════════════════════
 // ══════════════════════════════════════════════════════════
 // AVVISO AL CLIENTE: VEICOLO PRONTO (WhatsApp · SMS · mail)
-// Apre l'app con numero e testo già scritti: l'invio lo conferma chi è
-// alla scheda. Sulla scheda resta data e canale dell'ultimo avviso
+// WhatsApp: il messaggio va in coda (tabella wa_coda) e parte da solo dal
+// WhatsApp del PC dell'ufficio, con il numero dell'officina, da qualsiasi
+// dispositivo si prema il pulsante. SMS e mail: aprono l'app con numero e
+// testo già scritti e l'invio lo conferma chi è alla scheda.
+// Sulla scheda resta data e canale dell'ultimo avviso
 // (rapportini.avviso_pronto_at / avviso_pronto_canale).
 // ══════════════════════════════════════════════════════════
 const AV_CANALI = { whatsapp:'WhatsApp', sms:'SMS', mail:'mail' };
@@ -4380,10 +4386,73 @@ function _avTestoBase(){
     ' è pronto per il ritiro.\n\nPaghera Auto - Via Medole 81, Castiglione delle Stiviere\nTel. 0376 639525';
 }
 
+// ── Coda WhatsApp del PC dell'ufficio ──
+let _waTimer = null;
+function _waInCoda(){ return !!(SL._wa && (SL._wa.stato === 'da_inviare' || SL._wa.stato === 'in_invio')); }
+// Legge l'ultimo avviso WhatsApp in coda per questa scheda e aggiorna il pulsante
+async function _waCarica(){
+  clearTimeout(_waTimer);
+  if (!SL.id) return;
+  const idScheda = SL.id;
+  try {
+    const { data, error } = await _sb.from('wa_coda')
+      .select('id, stato, created_at, inviato_at, errore')
+      .eq('scheda_id', idScheda).neq('stato', 'annullato')
+      .order('created_at', { ascending:false }).limit(1);
+    if (error) throw error;
+    if (SL.id !== idScheda) return;
+    const era = _waInCoda();
+    SL._wa = (data && data[0]) || null;
+    if (era && SL._wa && SL._wa.stato === 'inviato') {
+      SL.avviso_pronto_at = SL._wa.inviato_at; SL.avviso_pronto_canale = 'whatsapp';
+      toast('Avviso WhatsApp inviato al cliente','ok');
+    }
+    if (era && SL._wa && SL._wa.stato === 'errore') toast('Avviso WhatsApp non partito: ' + (SL._wa.errore || ''),'err');
+  } catch(e){ console.warn('coda WhatsApp:', e); }
+  _avBottone();
+  if (_waInCoda()) _waTimer = setTimeout(_waCarica, 15000);
+}
+// Dice nella finestra se il PC dell'ufficio sta inviando
+async function _waPc(){
+  const el = document.getElementById('avPc');
+  if (!el) return;
+  el.textContent = ''; el.style.color = '';
+  try {
+    const { data, error } = await _sb.rpc('wa_stato');
+    if (error) throw error;
+    const t = data && data.ultimo_contatto ? new Date(data.ultimo_contatto).getTime() : 0;
+    if (t && Date.now() - t < 3*60*1000) {
+      el.textContent = 'WhatsApp: parte da solo dal PC dell\'ufficio, con il numero dell\'officina.';
+    } else {
+      el.style.color = '#B82020';
+      el.textContent = 'Attenzione: il PC dell\'ufficio non è collegato' + (t ? ' dalle ' + fmtDataOra(new Date(t).toISOString()) : '') +
+        '. Il messaggio WhatsApp resta in coda e parte quando il PC è acceso e sbloccato.';
+    }
+  } catch(e){ console.warn('stato PC WhatsApp:', e); }
+}
+async function avvisaAnnullaCoda(){
+  if (!SL._wa) return;
+  try {
+    const { data, error } = await _sb.from('wa_coda').update({ stato:'annullato' })
+      .eq('id', SL._wa.id).eq('stato', 'da_inviare').select('id');
+    if (error) throw error;
+    if (!data || !data.length) { toast('Non si può più annullare: il messaggio sta partendo','err'); }
+    else toast('Avviso WhatsApp annullato','ok');
+  } catch(e){ toast('Annullamento non riuscito: ' + (e.message||e),'err'); }
+  await _waCarica();
+  chiudiMo('moAvviso');
+}
+
 function _avBottone(){
   const b = document.getElementById('btnAvvisaFooter');
   if (!b) return;
-  if (SL.avviso_pronto_at) {
+  if (_waInCoda()) {
+    b.textContent = '⏳ Avviso in coda';
+    b.title = 'Messaggio WhatsApp in coda dalle ' + fmtDataOra(SL._wa.created_at) + ': parte dal PC dell\'ufficio';
+  } else if (SL._wa && SL._wa.stato === 'errore' && (!SL.avviso_pronto_at || SL._wa.created_at > SL.avviso_pronto_at)) {
+    b.textContent = '⚠️ Avviso non partito';
+    b.title = SL._wa.errore || 'Il messaggio WhatsApp non è partito';
+  } else if (SL.avviso_pronto_at) {
     b.textContent = '✓ Cliente avvisato';
     b.title = 'Ultimo avviso: ' + (AV_CANALI[SL.avviso_pronto_canale] || '') + ' · ' + fmtDataOra(SL.avviso_pronto_at);
   } else {
@@ -4394,7 +4463,7 @@ function _avBottone(){
 function _avAggiorna(){
   const cellOk = !!_avCell(document.getElementById('avCell').value);
   const mailOk = _avMailOk(document.getElementById('avMail').value);
-  document.getElementById('avBtnWa').disabled   = !cellOk;
+  document.getElementById('avBtnWa').disabled   = !cellOk || _waInCoda();
   document.getElementById('avBtnSms').disabled  = !cellOk;
   document.getElementById('avBtnMail').disabled = !mailOk;
   ['avBtnWa','avBtnSms','avBtnMail'].forEach(id=>{
@@ -4429,11 +4498,25 @@ async function avvisaCliente(){
   document.getElementById('avMail').value  = _avMailOk(c.email) ? String(c.email).trim() : '';
   document.getElementById('avTesto').value = _avTestoBase();
   const u = document.getElementById('avUltimo');
-  if (SL.avviso_pronto_at) {
+  u.style.background = '#E6F5EB'; u.style.color = '#1F7A35';
+  if (_waInCoda()) {
+    u.textContent = 'Messaggio WhatsApp in coda dalle ' + fmtDataOra(SL._wa.created_at) + ': parte dal PC dell\'ufficio. ';
+    if (SL._wa.stato === 'da_inviare') {
+      const a = document.createElement('button');
+      a.className = 'btn btn-s btn-sm'; a.textContent = 'Annulla'; a.onclick = avvisaAnnullaCoda;
+      u.appendChild(a);
+    }
+    u.style.display = '';
+  } else if (SL._wa && SL._wa.stato === 'errore' && (!SL.avviso_pronto_at || SL._wa.created_at > SL.avviso_pronto_at)) {
+    u.style.background = '#FBE9E9'; u.style.color = '#B82020';
+    u.textContent = 'Ultimo messaggio WhatsApp non partito (' + fmtDataOra(SL._wa.created_at) + '): ' + (SL._wa.errore || '');
+    u.style.display = '';
+  } else if (SL.avviso_pronto_at) {
     u.textContent = 'Cliente già avvisato: ' + (AV_CANALI[SL.avviso_pronto_canale] || '') + ' · ' + fmtDataOra(SL.avviso_pronto_at);
     u.style.display = '';
   } else { u.style.display = 'none'; }
   _avAggiorna();
+  _waPc();
   apriMo('moAvviso');
 }
 
@@ -4445,8 +4528,29 @@ async function avvisaInvia(canale){
   const t = encodeURIComponent(testo);
   let url = '';
   if (canale === 'whatsapp') {
+    // Non apre WhatsApp su questo dispositivo: mette il messaggio in coda,
+    // lo invia il PC dell'ufficio con il numero dell'officina.
     if (!cell) { toast('Cellulare non valido','err'); return; }
-    url = 'https://wa.me/' + cell + '?text=' + t;
+    if (_waInCoda()) { toast('C\'è già un messaggio WhatsApp in coda per questa scheda','err'); return; }
+    const bw = document.getElementById('avBtnWa'); bw.disabled = true;
+    try {
+      let chi = '';
+      try { const r = await _sb.auth.getUser(); chi = (r.data && r.data.user && r.data.user.email) || ''; } catch(e){}
+      const { error } = await _sb.from('wa_coda').insert({
+        scheda_id: SL.id, scheda_numero: SL.numero || null, targa: SL.targa || null,
+        cliente: (SL.cliente && SL.cliente.nome) || null,
+        numero: cell, testo: testo.slice(0, 1500), richiesto_da: chi || null
+      });
+      if (error) throw error;
+      toast('Messaggio in coda: parte dal WhatsApp dell\'ufficio','ok');
+      await _waCarica();
+      chiudiMo('moAvviso');
+    } catch(e) {
+      console.error('avviso WhatsApp in coda:', e);
+      bw.disabled = false;
+      toast('Messaggio non messo in coda: ' + (e.message||e),'err');
+    }
+    return;
   } else if (canale === 'sms') {
     if (!cell) { toast('Cellulare non valido','err'); return; }
     url = 'sms:+' + cell + '?&body=' + t;
