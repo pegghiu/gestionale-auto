@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Storico veicolo — Paghera Auto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="promek.js?v=20261228t"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Helvetica Neue',Arial,sans-serif;background:#EDEBE6;color:#1A1A1A;font-size:14px;line-height:1.45}
+[hidden]{display:none!important}
+.hdr{background:#1A1A1A;color:#FFF;padding:12px 24px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.hdr b{font-size:16px;margin-right:auto}
+.hdr input[type=text]{width:130px;padding:9px 10px;border-radius:6px;border:0;font:700 15px monospace;text-transform:uppercase}
+button{font:600 14px inherit;font-family:inherit;padding:10px 16px;border-radius:6px;border:1px solid #DEDAD4;background:#FFF;color:#1A1A1A;cursor:pointer;min-height:40px}
+button.pri{background:#E85A00;border-color:#E85A00;color:#FFF}
+button:disabled{opacity:.5;cursor:default}
+.wrap{max-width:960px;margin:0 auto;padding:20px 16px 60px}
+.box{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:14px 18px;margin-bottom:14px}
+.stato{font-size:14px}.stato.err{background:#FBE9E9;border-color:#E3B4B4;color:#8C1D1D}
+.opz{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+.opz label,.doc-sel{display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;accent-color:#E85A00}
+.testa{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}
+.testa img{height:56px}
+.testa .az{text-align:right;font-size:12px;color:#706C65}
+h1{font-size:20px;margin:12px 0 6px}
+.dati{display:grid;grid-template-columns:1fr 1fr;gap:2px 24px;font-size:13px}
+.dati span{color:#706C65}
+.doc{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:14px 18px;margin-bottom:12px}
+.doc.no{opacity:.6}
+.doc-t{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.doc-t .d{font-weight:800;font-size:16px}.doc-t .n{font-weight:600}.doc-t .k{color:#706C65}.doc-t .tot{margin-left:auto;font-weight:800;font-size:16px}
+.nota{font-size:12px;color:#8A5200;margin-top:4px}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+th{text-align:left;font-size:11px;color:#706C65;border-bottom:1px solid #BBB;padding:4px 6px}
+td{padding:4px 6px;border-bottom:1px solid #EEE;vertical-align:top;overflow-wrap:anywhere}
+.r{text-align:right;white-space:nowrap}
+.cod{width:110px;font-family:monospace;font-size:12px}
+body.senza-prezzi .prz{display:none}
+@media (max-width:640px){.dati{grid-template-columns:1fr}.cod{display:none}}
+@page{size:A4;margin:12mm}
+@media print{
+  body{background:#FFF;font-size:11pt}.hdr,.no-print,.doc.no,.nota,.doc-sel input,#rq-btn{display:none!important}
+  .wrap{max-width:none;padding:0}.box,.doc{border:0;border-radius:0;padding:0;margin:0 0 6mm}
+  .doc{border-top:1px solid #999;padding-top:3mm}.doc-t{break-after:avoid}tr{break-inside:avoid}table{font-size:10pt}thead{display:table-header-group}
+}
+</style>
+</head>
+<body>
+<div class="hdr"><b>Storico veicolo</b>
+  <form id="f" style="display:flex;gap:8px"><input id="targa" type="text" maxlength="9" placeholder="Targa" aria-label="Targa"><button type="submit">Cerca</button></form>
+  <button id="stampa" class="pri" type="button" disabled>🖨 Stampa</button>
+</div>
+<div class="wrap">
+  <div id="stato" class="box stato no-print" role="status">Scrivi una targa e premi Cerca.</div>
+  <div id="opz" class="box opz no-print" hidden>
+    <label><input id="prezzi" type="checkbox" checked> Stampa i prezzi</label>
+    <button id="tutti" type="button">Scegli tutti</button><button id="nessuno" type="button">Togli tutti</button>
+    <span id="conta" style="color:#706C65"></span>
+  </div>
+  <div id="testa" class="box" hidden></div>
+  <div id="docs"></div>
+</div>
+<script>
+const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
+_sb.auth.getSession().then(r => { if (!r.data || !r.data.session) location.replace('login.html?next=' + encodeURIComponent('storico.html' + location.search)); });
+const $ = i => document.getElementById(i), pul = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const eur = n => '€ ' + (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2 });
+const nq = n => (Number(n) || 0).toLocaleString('it-IT', { maximumFractionDigits:2 });
+const parole = x => pul(String(x || '').split(/[^A-Za-z0-9À-ú]+/).filter(Boolean).map(w => w.toUpperCase()).sort().join(''));
+let giro = 0, targa = '', docs = [], chiusura = null;
+
+function stato(t, err){ $('stato').textContent = t; $('stato').className = 'box stato no-print' + (err ? ' err' : ''); }
+
+// ── schede del gestionale (quelle archiviate come "prova" sono doppioni delle schede ProMEK: escluse) ──
+async function dalGestionale(t){
+  const r = await _sb.from('rapportini').select('id, numero, tipo, data, km, cliente_nome, totale, targa').eq('targa', t).not('stato', 'in', '("prova","eliminata")').order('data', { ascending:false });
+  if (r.error) throw r.error;
+  const out = [];
+  for (const s of r.data || []){
+    const j = await PromekUI.prepara(_sb, s.id, 'dnf');
+    const riga = (x, q) => { const imp = q * x.prezzo * (1 - (x.sconto || 0) / 100); return { codice:x.codice || '', descrizione:x.descrizione || '', qty:q, prezzo:x.prezzo, sconto:x.sconto ? nq(x.sconto) + '%' : '', totale:imp * 1.22 }; };
+    out.push({ fonte:'gestionale', genere:'scheda', numero:s.numero, iso:s.data, km:s.km, nominativo:s.cliente_nome, totale:Number(s.totale) || 0, preventivo:s.tipo === 'S',
+      righe:j.ricambi.map(x => riga(x, x.qty)).concat(j.manodopera.map(x => riga(x, x.ore))) });
+  }
+  return out;
+}
+// ── documenti di ProMEK (estensione Chrome, solo lettura) ──
+function daPromek(t){
+  return new Promise((ok, ko) => {
+    const v = (document.documentElement.getAttribute('data-pmk-ext') || '').split('.').map(Number).reduce((a, n) => a * 1000 + n, 0);
+    if (!v) return ko(new Error('i documenti di ProMEK si leggono solo dal PC con il collegamento ProMEK (estensione Chrome)'));
+    if (v < 1003000) return ko(new Error('il collegamento con ProMEK va aggiornato: chrome://extensions, freccia di ricarica su Paghera Auto, poi ricarica questa pagina'));
+    let timer; const fine = (f, x) => { clearTimeout(timer); window.removeEventListener('message', ascolta); f(x); };
+    const riarma = s => { clearTimeout(timer); timer = setTimeout(() => fine(ko, new Error('ProMEK non ha risposto: controlla che sia collegato in questo Chrome')), s * 1000); };
+    function ascolta(ev){
+      const m = ev.data; if (ev.source !== window || !m || m.source !== 'pmk-ext') return;
+      if (m.type === 'STO_ESITO' && !m.ok) return fine(ko, new Error('il collegamento con ProMEK non ha risposto: ricarica la pagina'));
+      if (m.targa !== t) return;
+      if (m.type === 'STO_PASSO'){ riarma(45); stato('Leggo da ProMEK: ' + m.dati.fatti + ' di ' + m.dati.totale + ' documenti…'); }
+      if (m.type === 'STO_FINE') m.dati && m.dati.ok ? fine(ok, m.dati.documenti) : fine(ko, new Error((m.dati && m.dati.errore) || 'lettura non riuscita'));
+    }
+    if (chiusura) chiusura(); chiusura = () => fine(ko, new Error('annullato'));
+    window.addEventListener('message', ascolta); riarma(45);
+    window.postMessage({ source:'pmk-gestionale', type:'STO_APRI', job:{ targa:t } }, location.origin);
+  });
+}
+function converti(d){
+  const m = String(d.data).match(/(\d{2})\/(\d{2})\/(\d{4})/), prev = /preventivo/i.test(d.tipo);
+  return { fonte:'ProMEK', genere: prev ? 'scheda' : 'fiscale', tipo: prev ? 'Scheda' : /dnf/i.test(d.tipo) ? 'Documento non fiscale' : d.tipo, numero:String(d.numero).replace(/\s+/g, ''), iso: m ? m[3] + '-' + m[2] + '-' + m[1] : '',
+    km:d.km, nominativo:d.nominativo, righe:(d.righe || []).filter(r => !r.testo || /[a-z0-9]{3}/i.test(r.testo)), totale:(d.righe || []).reduce((a, r) => a + (r.totale || 0), 0), preventivo: prev && /-\s*S$/i.test(d.numero), non_letto:d.non_letto };
+}
+// ── quali stampare: un lavoro una volta sola ──
+function scegli(attuale){
+  const gg = (a, b) => Math.abs(new Date(a.iso) - new Date(b.iso)) / 86400000, ch = r => pul(r.descrizione) + '|' + Math.round((r.qty || 0) * 100);
+  docs.forEach(d => { d.si = true; d.nota = ''; });
+  const togli = (d, n) => { if (d.si){ d.si = false; d.nota = n; } };
+  docs.forEach(d => {
+    if (attuale && d.nominativo && parole(d.nominativo) !== parole(attuale)) togli(d, 'Altro intestatario: ' + d.nominativo);
+    if (d.preventivo) togli(d, 'Preventivo, non un lavoro eseguito');
+  });
+  const schede = docs.filter(d => d.genere === 'scheda' && !d.preventivo), fisc = docs.filter(d => d.genere === 'fiscale'), usate = new Set();
+  fisc.forEach(f => {
+    const s = schede.filter(x => !usate.has(x) && gg(x, f) <= 200 && f.totale > 0 && Math.abs(x.totale - f.totale) <= 1).sort((a, b) => gg(a, f) - gg(b, f))[0];
+    if (s){ usate.add(s); togli(f, 'Stesso lavoro della scheda ' + s.numero); }
+  });
+  schede.forEach(s => {   // scheda finita in una fattura più grande
+    if (usate.has(s) || !s.righe.length) return;
+    const f = fisc.find(x => x.si && gg(x, s) <= 200 && x.totale > s.totale && s.righe.filter(r => x.righe.some(y => ch(y) === ch(r))).length >= s.righe.length * .7);
+    if (f) togli(s, 'Già compresa in ' + f.tipo.toLowerCase() + ' ' + f.numero);
+  });
+}
+function disegna(){
+  docs.sort((a, b) => String(b.iso).localeCompare(String(a.iso)));
+  $('docs').innerHTML = docs.map((d, i) => '<section class="doc' + (d.si ? '' : ' no') + '"><div class="doc-t"><label class="doc-sel"><input type="checkbox" data-i="' + i + '"' + (d.si ? ' checked' : '') + ' aria-label="Stampa ' + esc(d.numero) + '"><span class="d">' + esc(String(d.iso || '').split('-').reverse().join('/')) + '</span></label>'
+    + '<span class="n">' + esc(d.genere === 'scheda' ? 'Scheda' : d.tipo) + ' ' + esc(d.numero) + '</span>' + (pul(d.km) && pul(d.km) !== '0' ? '<span class="k">' + nq(pul(d.km)) + ' km</span>' : '') + '<span class="k no-print">' + esc(d.fonte) + '</span><span class="tot prz">' + eur(d.totale) + '</span></div>'
+    + (d.nota ? '<div class="nota">' + esc(d.nota) + ': non selezionato</div>' : '') + (d.non_letto ? '<div class="nota">Righe non lette da ProMEK: ripeti la ricerca</div>' : '')
+    + '<table><thead><tr><th class="cod">Codice</th><th>Descrizione</th><th class="r">Q.tà</th><th class="r prz">Prezzo</th><th class="r prz">Totale IVA compresa</th></tr></thead><tbody>'
+    + d.righe.map(r => r.testo ? '<tr><td class="cod"></td><td colspan="4"><i>' + esc(r.testo) + '</i></td></tr>' : '<tr><td class="cod">' + esc(r.codice) + '</td><td>' + esc(r.descrizione) + '</td><td class="r">' + nq(r.qty) + '</td><td class="r prz">' + eur(r.prezzo) + (r.sconto ? ' −' + esc(r.sconto) : '') + '</td><td class="r prz">' + eur(r.totale) + '</td></tr>').join('') + '</tbody></table></section>').join('');
+  const n = docs.filter(d => d.si).length;
+  $('conta').textContent = n + ' da stampare su ' + docs.length; $('stampa').disabled = !n; $('opz').hidden = !docs.length;
+}
+async function cerca(t){
+  const io = ++giro; targa = t; docs = []; $('targa').value = t; $('testa').hidden = true; disegna();
+  document.title = 'Storico ' + t + ' — Paghera Auto';
+  try { history.replaceState(null, '', 'storico.html?targa=' + encodeURIComponent(t)); } catch(e){}
+  if (t.length < 5) return stato('Targa troppo corta.', true);
+  stato('Cerco le schede di ' + t + '…');
+  try {
+    const [g, a] = await Promise.all([dalGestionale(t), _sb.from('veicoli_anagrafica').select('marca, modello, versione, telaio, data_immatricolazione, clienti:cliente_id(ragione_sociale, nome, cognome)').eq('targa', t).maybeSingle()]);
+    if (io !== giro) return;
+    const v = a.data || {}, c = v.clienti || {}, chi = String(c.ragione_sociale || '').trim() || [c.cognome, c.nome].filter(Boolean).join(' ') || (g[0] && g[0].nominativo) || '';
+    $('testa').innerHTML = '<div class="testa"><img src="logo-paghera.jpg" alt="Paghera Auto"><div class="az">Paghera Auto SRL<br>Via Medole 81, Castiglione delle Stiviere<br>Tel. 0376 639525 · P.IVA 02630620207</div></div><h1>Storico lavori ' + esc(t) + '</h1><div class="dati"><div><span>Veicolo:</span> ' + esc([v.marca, v.modello, v.versione].filter(Boolean).join(' ') || '—') + '</div><div><span>Intestatario:</span> ' + esc(chi || '—') + '</div><div><span>Telaio:</span> ' + esc(v.telaio || '—') + '</div><div><span>Immatricolazione:</span> ' + esc(v.data_immatricolazione ? v.data_immatricolazione.split('-').reverse().join('/') : '—') + '</div></div>';
+    $('testa').hidden = false;
+    docs = g; scegli(chi); disegna();
+    stato('Leggo i documenti di ' + t + ' da ProMEK…'); $('stampa').disabled = true;
+    try {
+      const p = await daPromek(t); if (io !== giro) return;
+      docs = g.concat(p.map(converti)); scegli(chi); disegna();
+      stato(docs.length ? 'Trovati ' + g.length + ' lavori nel gestionale e ' + p.length + ' documenti in ProMEK. Controlla cosa stampare.' : 'Nessuno storico per ' + t + ', né nel gestionale né in ProMEK.');
+    } catch(e){ if (io !== giro) return; disegna(); $('testa').insertAdjacentHTML('beforeend', '<div style="margin-top:8px;font-size:12px">Elenco parziale: comprende solo i lavori registrati nel gestionale dal 28/12/2026.</div>'); stato('Storico NON completo, ci sono solo le schede del gestionale: ' + e.message + '.', true); }
+  } catch(e){ if (io === giro) stato('Lettura non riuscita: ' + (e.message || e), true); }
+}
+$('f').addEventListener('submit', ev => { ev.preventDefault(); cerca(pul($('targa').value)); });
+$('docs').addEventListener('change', ev => { const i = ev.target.dataset.i; if (i === undefined) return; docs[i].si = ev.target.checked; docs[i].nota = ''; disegna(); });
+$('tutti').onclick = () => { docs.forEach(d => { d.si = true; d.nota = ''; }); disegna(); };
+$('nessuno').onclick = () => { docs.forEach(d => { d.si = false; d.nota = ''; }); disegna(); };
+$('prezzi').onchange = () => document.body.classList.toggle('senza-prezzi', !$('prezzi').checked);
+$('stampa').onclick = () => window.print();
+window.addEventListener('load', () => { const t = pul(new URLSearchParams(location.search).get('targa')); if (t) setTimeout(() => cerca(t), 300); });
+</script>
+<script src="richieste.js?v=20261227"></script>
+</body>
+</html>

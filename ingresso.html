@@ -459,8 +459,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       (u.targa.length === 17 ? 'Telaio ' : 'Targa ') + u.targa + (u.modello ? ' — ' + u.modello : ''),
       u.telaio && u.telaio !== u.targa ? 'Telaio ' + u.telaio : '',
       [u.motore ? 'Motore ' + u.motore : '', u.kw ? String(u.kw).replace('.', ',') + ' kW' : ''].filter(Boolean).join(' · '),
-      u.imm ? 'Immatricolazione ' + u.imm : '',
-      r ? 'Ricambi: ' + r : ''].filter(Boolean).join('\n');
+      u.imm ? 'Immatricolazione ' + u.imm : ''
+    ].filter(Boolean).join('\n') + (r ? '\n\nRicambi: ' + r : '');   // riga vuota tra veicolo e ricambi
   }
   // i ricambi presi dal magazzino vanno da soli sulla targa del veicolo appena registrato / per cui si è chiesto il ricambio
   function collegaMag(mostra){
@@ -538,11 +538,10 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     // oggetto: veicolo e targa; tutto il resto (telaio, motore, immatricolazione, ricambi) nel corpo
     const u = ultimo, ric = $('ricambi').value.trim();
     const oggetto = [u.modello, (u.targa.length === 17 ? 'telaio ' : '') + u.targa].filter(Boolean).join(' ');
-    const testo = [ric ? 'Ricambi: ' + ric : '',
-      u.telaio && u.telaio !== u.targa ? 'Telaio ' + u.telaio : '',
+    const dati = [u.telaio && u.telaio !== u.targa ? 'Telaio ' + u.telaio : '',
       [u.motore ? 'Motore ' + u.motore : '', u.kw ? String(u.kw).replace('.', ',') + ' kW' : ''].filter(Boolean).join(' · '),
-      u.imm ? 'Immatricolazione ' + u.imm : '',
-      '', 'Paghera Auto'].filter((x, i, a) => x || i === a.length - 2).join('\n');
+      u.imm ? 'Immatricolazione ' + u.imm : ''].filter(Boolean).join('\n');
+    const testo = [ric ? 'Ricambi: ' + ric : '', dati, 'Paghera Auto'].filter(Boolean).join('\n\n');
     chiama('ing_ordine', { p_targa: ultimo.targa, p_ricambi: ric, p_foto: ultimo.percorso || '', p_telaio: ultimo.telaio || '', p_modello: ultimo.modello || '' }, true).then(() => caricaOrdini());
     try { navigator.clipboard.writeText(testo); } catch(e){}
     location.href = 'mailto:?subject=' + encodeURIComponent(oggetto) + '&body=' + encodeURIComponent(testo);

@@ -629,6 +629,15 @@ button.btn-blocked:hover{background:var(--ok)}
         </div>
       </div>
     </div>
+    <!-- Veicolo non ancora completo nell'anagrafica del gestionale: si prende da ProMEK (28/12/2026) -->
+    <div id="veicoloPromek" style="display:none;padding:10px 20px;border-top:1px solid var(--border)">
+      <button class="btn btn-s btn-sm" type="button" onclick="veicoloDaPromek()">🔎 Prendi i dati da ProMEK</button>
+      <div style="font-size:12px;color:var(--text-m);margin-top:6px">Se il veicolo è già in ProMEK i dati arrivano da soli, gratis. Se manca, si apre l'inserimento con cliente e targa già scritti.</div>
+    </div>
+    <div id="veicoloStorico" style="display:none;padding:10px 20px;border-top:1px solid var(--border)">
+      <button class="btn btn-s btn-sm" type="button" onclick="window.open('storico.html?targa='+encodeURIComponent(_targaPulita()),'_blank')">🗂 Storico veicolo</button>
+      <span style="font-size:12px;color:var(--text-m);margin-left:8px">Schede di prima, anche da ProMEK, da guardare o stampare</span>
+    </div>
     <div class="info-card-actions" id="veicoloActions" style="display:none">
       <button class="btn btn-s btn-sm" onclick="modificaVeicolo()">✏️ Modifica veicolo</button>
       <button class="btn btn-g btn-sm" onclick="scollegaVeicolo()" title="Scollega dall'anagrafica (resta solo come testo libero)">🔓 Scollega anagrafica</button>
@@ -1499,6 +1508,7 @@ function onTarga(v){
   // Mostra pulsante cerca collegati se la targa è completa
   const btnCerca = document.getElementById('btnCercaCollegati');
   if(btnCerca) btnCerca.style.display = t.length===7 ? '' : 'none';
+  aggiornaTastoPromek();
 
   dirty();
 }
@@ -4044,6 +4054,18 @@ async function caricaScheda(id){
         }
       }
     } catch(e){ console.warn('Anagrafica per scheda:', e); }
+    // Il cliente scelto nella scheda vale sempre, anche se il veicolo è nuovo (non ancora in anagrafica)
+    // o se in anagrafica risulta di un altro cliente.
+    try {
+      if (SL.cliente.id && (!SL._anagCliente || SL._anagCliente.id !== SL.cliente.id)) {
+        const rc = await _sb.from('clienti').select(CAMPI_CLIENTE).eq('id', SL.cliente.id).maybeSingle();
+        if (rc.data) SL._anagCliente = rc.data;
+      }
+      if (SL._anagCliente && SL._anagCliente.id === SL.cliente.id) {
+        if (!SL.cliente.nome) SL.cliente.nome = nomeCliente(SL._anagCliente);
+        SL.cliente.tel = SL.cliente.tel ? String(SL.cliente.tel).replace(/[.,]0+$/, '') : telCliente(SL._anagCliente);
+      }
+    } catch(e){ console.warn('Cliente della scheda:', e); }
 
     // Carica i rapportini DIRETTAMENTE dalla tabella `rapportini_giornalieri`
     // invece che dal mirror JSONB sulla scheda. Il mirror può essere stale
@@ -4178,6 +4200,8 @@ async function caricaScheda(id){
     if (fs) { fs.textContent = '✓ Salvata'; fs.className = 'fbar-stato saved'; }
     aggiornaHeaderXL();
   }
+  // dati di un veicolo arrivati da ProMEK mentre questa scheda era chiusa
+  window.postMessage({ source:'pmk-gestionale', type:'VEI_CHIEDI' }, location.origin);
 
   // Leggi rapportino in arrivo FUORI dal try-catch — deve sempre eseguire
   try {
@@ -4687,7 +4711,7 @@ function _avTestoBase(){
   const saluto = ora < 13 ? 'Buongiorno' : (ora < 18 ? 'Buon pomeriggio' : 'Buonasera');
   const veicolo = [SL.modello, SL.targa ? 'targa ' + SL.targa : ''].filter(Boolean).join(' ');
   return saluto + ', la informiamo che il suo veicolo' + (veicolo ? ' ' + veicolo : '') +
-    ' è pronto per il ritiro.\n\nPaghera Auto - Via Medole 81, Castiglione delle Stiviere\nTel. 0376 639525';
+    ' è pronto per il ritiro.\n\nPaghera Auto';
 }
 
 // ── Coda WhatsApp del PC dell'ufficio ──
@@ -4972,18 +4996,32 @@ function renderClienti(lista){
   }).join('');
 }
 
+// Nome del cliente: ragione sociale per le aziende, cognome e nome per i privati
+// (in anagrafica i privati hanno la ragione sociale vuota)
+function nomeCliente(c){
+  if (!c) return '';
+  return String(c.ragione_sociale || '').trim() || [c.cognome, c.nome].map(x => String(x || '').trim()).filter(Boolean).join(' ');
+}
+// Telefono senza il ".0" lasciato dall'importazione da ProMEK
+function telCliente(c){
+  return String((c && (c.telefono || c.cellulare)) || '').trim().replace(/[.,]0+$/, '');
+}
+const CAMPI_CLIENTE = 'id, ragione_sociale, tipo, cf, piva, indirizzo, cap, comune, provincia, telefono, cellulare, email, nome, cognome';
+
 function selCliente(c){
-  SL.cliente = { id:c.id, nome:c.ragione_sociale, tel: c.telefono || c.cellulare || '' };
+  SL.cliente = { id:c.id, nome:nomeCliente(c), tel:telCliente(c) };
   // Salvo lo snapshot anagrafica completo per la vista ProMEK
   SL._anagCliente = { ...c };
-  document.getElementById('cNome').value = c.ragione_sociale;
+  document.getElementById('cNome').value = SL.cliente.nome;
   const elTel = document.getElementById('cTel');
   if (elTel) elTel.value = SL.cliente.tel;
   chiudiMo('moCliente');
-  toast(`Cliente: ${c.ragione_sociale}`,'ok');
+  toast(`Cliente: ${SL.cliente.nome}`,'ok');
   // Se ho selezionato un cliente con dati ricchi, mostro la vista ProMEK
   renderClienteAnagrafica();
   dirty();
+  // Scheda già esistente: il collegamento si salva subito, senza dover premere Salva
+  if (SL.id) salvaDebounced('✓ Cliente collegato alla scheda');
 }
 
 // ══════════════════════════════════════════════════════════
@@ -5006,7 +5044,7 @@ async function autocompleteTarga(input){
   _acTargaTimer = setTimeout(async ()=>{
     try {
       const { data } = await _sb.from('veicoli_anagrafica')
-        .select('targa, marca, modello, versione, motore, telaio, data_immatricolazione, cliente_id, clienti:cliente_id(id, ragione_sociale, tipo, cf, piva, indirizzo, cap, comune, provincia, telefono, cellulare, email, nome, cognome)')
+        .select('targa, marca, modello, versione, motore, telaio, data_immatricolazione, fonte, cliente_id, clienti:cliente_id(id, ragione_sociale, tipo, cf, piva, indirizzo, cap, comune, provincia, telefono, cellulare, email, nome, cognome)')
         .ilike('targa', `%${q}%`)
         .limit(8);
       mostraAcTarga(data || []);
@@ -5053,7 +5091,7 @@ function selezionaVeicoloAnagrafica(v){
   SL._anagVeicolo  = { ...v };
   // Reset esplicito: il cliente è quello del veicolo (regola: cambio veicolo → reset cliente)
   if (c) {
-    SL.cliente = { id: c.id, nome: c.ragione_sociale || [c.cognome,c.nome].filter(Boolean).join(' '), tel: c.telefono || c.cellulare || '' };
+    SL.cliente = { id: c.id, nome: nomeCliente(c), tel: telCliente(c) };
     SL._anagCliente = { ...c };
   } else {
     SL.cliente = { id: null, nome: '', tel: '' };
@@ -5079,12 +5117,68 @@ async function caricaAnagraficaPerVeicolo(targa){
   if (!targa) return null;
   try {
     const { data, error } = await _sb.from('veicoli_anagrafica')
-      .select('targa, marca, modello, versione, motore, telaio, data_immatricolazione, cliente_id, clienti:cliente_id(id, ragione_sociale, tipo, cf, piva, indirizzo, cap, comune, provincia, telefono, cellulare, email, nome, cognome)')
+      .select('targa, marca, modello, versione, motore, telaio, data_immatricolazione, fonte, cliente_id, clienti:cliente_id(id, ragione_sociale, tipo, cf, piva, indirizzo, cap, comune, provincia, telefono, cellulare, email, nome, cognome)')
       .eq('targa', String(targa).toUpperCase().trim())
       .maybeSingle();
     if (error || !data) return null;
     return data;
   } catch(e){ console.warn('caricaAnagraficaPerVeicolo:', e); return null; }
+}
+
+// ── Veicolo dall'anagrafica di ProMEK (estensione Chrome) ──
+// Il tasto compare se la targa non è in anagrafica o se il veicolo è nato dal registro ingressi (dati parziali).
+function _targaPulita(){ return String(SL.targa || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function aggiornaTastoPromek(){
+  const b = document.getElementById('veicoloPromek'); if (!b) return;
+  const t = _targaPulita(), v = SL._anagVeicolo;
+  const st = document.getElementById('veicoloStorico'); if (st) st.style.display = t.length >= 5 ? '' : 'none';
+  const completo = v && _targaPulita() === String(v.targa || '').toUpperCase() && /^promek/.test(v.fonte || '');
+  b.style.display = t.length >= 5 && t.length <= 9 && !completo ? '' : 'none';
+}
+async function veicoloDaPromek(){
+  const targa = _targaPulita();
+  if (targa.length < 5) { toast('Scrivi prima la targa', 'err'); return; }
+  const ver = document.documentElement.getAttribute('data-pmk-ext') || '';
+  if (!ver) { toast('Su questo PC manca il collegamento con ProMEK (estensione Chrome)', 'err'); return; }
+  if (ver.split('.').map(Number).reduce((a,n)=>a*1000+n,0) < 1002000) { toast('Aggiorna il collegamento con ProMEK: chrome://extensions, tasto ricarica sull\'estensione Paghera Auto, poi ricarica questa pagina', 'err'); return; }
+  try { clearTimeout(_salvaTimer); if (!SL.id || SL._dirty) await salvaBozzaSilente(); } catch(e){ return; }
+  const c = SL.cliente.id && SL._anagCliente && SL._anagCliente.id === SL.cliente.id ? SL._anagCliente : null;
+  const cliente = c ? { cognome:c.cognome||'', nome:c.nome||'', ragione_sociale:c.ragione_sociale||'', cf:c.cf||'', piva:c.piva||'' } : null;
+  window.postMessage({ source:'pmk-gestionale', type:'VEI_APRI', job:{ targa, schedaId:SL.id, clienteId:SL.cliente.id || null, cliente } }, location.origin);
+}
+window.addEventListener('message', ev => {
+  if (ev.source !== window || !ev.data || ev.data.source !== 'pmk-ext') return;
+  if (ev.data.type === 'VEI_ESITO' && !ev.data.ok) toast('Il collegamento con ProMEK non ha risposto: ricarica la pagina e riprova', 'err');
+  if (ev.data.type === 'VEI_PRONTO' && ev.data.pronto) veicoloArrivato(ev.data.pronto);
+});
+let _veiInCorso = '';
+async function veicoloArrivato(p){
+  const d = p.dati || {}, targa = String(d.targa || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!targa || targa !== p.targa || p.schedaId !== SL.id || _veiInCorso === targa) return;   // è di un'altra scheda: aspetta che si apra quella
+  _veiInCorso = targa;
+  try {
+    const riga = { targa, fonte:'promek_scheda' };
+    ['marca','modello','versione','motore','telaio','data_immatricolazione'].forEach(k => { if (d[k]) riga[k] = d[k]; });   // un dato mancante non cancella quello che c'è
+    if (SL.cliente.id) riga.cliente_id = SL.cliente.id;
+    const { error } = await _sb.from('veicoli_anagrafica').upsert(riga, { onConflict:'targa' });
+    if (error) throw error;
+    const anag = await caricaAnagraficaPerVeicolo(targa);
+    if (_targaPulita() === targa && anag) {
+      SL._anagVeicolo = anag; SL.veicolo_id = anag.targa;
+      if (!SL.modello) SL.modello = [anag.marca, anag.modello].filter(Boolean).join(' ');
+      if (!SL.cliente.id && anag.clienti) { SL.cliente = { id:anag.clienti.id, nome:nomeCliente(anag.clienti), tel:telCliente(anag.clienti) }; SL._anagCliente = anag.clienti; }
+      if (!SL.cliente.nome && d.cliente) SL.cliente.nome = d.cliente;
+      [['modello',SL.modello],['cNome',SL.cliente.nome],['cTel',SL.cliente.tel]].forEach(([i,v]) => { const e = document.getElementById(i); if (e) e.value = v || ''; });
+      renderVeicoloAnagrafica(); renderClienteAnagrafica();
+      SL._dirty = true; clearTimeout(_salvaTimer); await salvaBozzaSilente();
+    }
+    window.postMessage({ source:'pmk-gestionale', type:'VEI_PRESO', targa }, location.origin);
+    toast('Dati di ' + targa + ' presi da ProMEK', 'ok');
+    const parole = x => String(x || '').toUpperCase().split(/[^A-Z0-9À-Ú]+/).filter(Boolean).sort().join(' ');
+    if (d.cliente && SL.cliente.nome && parole(d.cliente) !== parole(SL.cliente.nome))
+      setTimeout(() => toast('Attenzione: in ProMEK ' + targa + ' è di ' + d.cliente + ', qui di ' + SL.cliente.nome, 'err'), 1500);
+  } catch(e){ console.warn('veicoloArrivato:', e); toast('Dati del veicolo non salvati: ' + (e.message || e), 'err'); }
+  finally { _veiInCorso = ''; }
 }
 
 // Mostra la vista veicolo ProMEK / nasconde edit
@@ -5094,6 +5188,7 @@ function renderVeicoloAnagrafica(){
   const edit   = document.getElementById('veicoloEdit');
   const editActs = document.getElementById('veicoloEditActions');
   const v      = SL._anagVeicolo;
+  aggiornaTastoPromek();
   if (!v) {
     // No anagrafica → vista edit
     if (view) view.style.display = 'none';
@@ -5276,8 +5371,8 @@ function annullaModificaCliente(){
   const c = SL._anagCliente;
   SL.cliente = {
     id:   c.id,
-    nome: c.ragione_sociale || [c.cognome, c.nome].filter(Boolean).join(' '),
-    tel:  c.telefono || c.cellulare || ''
+    nome: nomeCliente(c),
+    tel:  telCliente(c)
   };
   const setV = (id,val)=>{ const el=document.getElementById(id); if(el) el.value = val||''; };
   setV('cNome', SL.cliente.nome);

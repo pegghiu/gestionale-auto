@@ -1,15 +1,27 @@
 {
   "manifest_version": 3,
   "name": "Paghera Auto - ProMEK e GCAT",
-  "version": "1.1.0",
-  "description": "Collega il gestionale Paghera Auto a ProMEK: apre la fattura o il documento non fiscale già compilato dalla scheda e, per le richieste ricambi, cerca le pastiglie su GCAT. Non salva e non invia nulla su ProMEK.",
-  "permissions": ["storage", "alarms", "tabs"],
-  "host_permissions": ["https://iztrrgqkzsovorcmixum.supabase.co/*"],
-  "background": { "service_worker": "background.js" },
+  "version": "1.3.0",
+  "description": "Collega il gestionale Paghera Auto a ProMEK: apre la fattura o il documento non fiscale già compilato dalla scheda, riporta in scheda i dati dei veicoli dell'anagrafica ProMEK (e prepara l'inserimento di quelli nuovi), legge lo storico documenti di un veicolo e, per le richieste ricambi, cerca le pastiglie su GCAT. Non salva e non invia nulla su ProMEK.",
+  "permissions": [
+    "storage",
+    "alarms",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://iztrrgqkzsovorcmixum.supabase.co/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://pegghiu.github.io/gestionale-auto/*"],
-      "js": ["gestionale.js"],
+      "matches": [
+        "https://pegghiu.github.io/gestionale-auto/*"
+      ],
+      "js": [
+        "gestionale.js"
+      ],
       "run_at": "document_start"
     },
     {
@@ -17,7 +29,9 @@
         "https://app.promekevolution.it/documenti-fiscali/nuovo-fattura*",
         "https://app.promekevolution.it/documenti-fiscali/nuovo-dnf*"
       ],
-      "js": ["promek-compila.js"],
+      "js": [
+        "promek-compila.js"
+      ],
       "run_at": "document_idle",
       "world": "MAIN"
     },
@@ -26,23 +40,77 @@
         "https://app.promekevolution.it/documenti-fiscali/nuovo-fattura*",
         "https://app.promekevolution.it/documenti-fiscali/nuovo-dnf*"
       ],
-      "js": ["promek-ponte.js"],
+      "js": [
+        "promek-ponte.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo*"],
-      "js": ["gcat-avvia.js"],
+      "matches": [
+        "https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo*"
+      ],
+      "js": [
+        "gcat-avvia.js"
+      ],
       "run_at": "document_idle",
       "world": "MAIN"
     },
     {
-      "matches": ["https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo*"],
-      "js": ["gcat-ponte.js"],
+      "matches": [
+        "https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo*"
+      ],
+      "js": [
+        "gcat-ponte.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://gcat.promekevolution.it/*"],
-      "js": ["gcat-leggi.js"],
+      "matches": [
+        "https://gcat.promekevolution.it/*"
+      ],
+      "js": [
+        "gcat-leggi.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo*",
+        "https://app.promekevolution.it/anagrafiche/nuovo-veicolo*"
+      ],
+      "js": [
+        "veicolo-pagina.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo*",
+        "https://app.promekevolution.it/anagrafiche/nuovo-veicolo*"
+      ],
+      "js": [
+        "veicolo-ponte.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo*"
+      ],
+      "js": [
+        "storico-pagina.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo*"
+      ],
+      "js": [
+        "storico-ponte.js"
+      ],
       "run_at": "document_idle"
     }
   ]

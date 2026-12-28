@@ -64,8 +64,75 @@ chrome.tabs.onRemoved.addListener(async function(tabId){
   job.tabId = null; await chiudi(job, { ok:false, errore:'la scheda della ricerca è stata chiusa' });
 });
 
+// 3) Veicolo della scheda: cercato nell'anagrafica ProMEK, i dati tornano alla scheda che li ha chiesti.
+//    vei_job = richiesta in corso; vei_pronti = dati pronti, tenuti finché il gestionale non conferma di averli presi.
+var VEI_TEMPO = 30 * 60000;
+function prendi(k){ return new Promise(function(ok){ chrome.storage.local.get(k, function(d){ ok(d && d[k] || null); }); }); }
+function metti(k, v){ return new Promise(function(ok){ var o = {}; o[k] = v; if(v == null) chrome.storage.local.remove(k, ok); else chrome.storage.local.set(o, ok); }); }
+async function veiJob(tab){ var j = await prendi('vei_job'); return j && tab && j.tabId === tab.id && Date.now() - j.ts < VEI_TEMPO ? j : null; }
+async function veiConsegna(j, dati){
+  await metti('vei_job', null);
+  var p = { schedaId: j.schedaId, clienteId: j.clienteId, targa: j.targa, dati: dati, ts: Date.now() };
+  await metti('vei_pronti', p);
+  chrome.tabs.sendMessage(j.gestTab, { type:'VEI_PRONTO', pronto: p }, function(){
+    if(chrome.runtime.lastError) return;                               // scheda chiusa: i dati aspettano la prossima apertura
+    chrome.tabs.update(j.gestTab, { active: true }, function(){ void chrome.runtime.lastError; });
+    if(dati.gia_presente) chrome.tabs.remove(j.tabId, function(){ void chrome.runtime.lastError; });
+  });
+}
+// salvataggio riuscito = dopo «Salva» ProMEK lascia il modulo di inserimento
+chrome.tabs.onUpdated.addListener(async function(tabId, info){
+  if(!info.url || info.url.indexOf('https://app.promekevolution.it/') !== 0) return;
+  var j = await veiJob({ id: tabId });
+  if(!j || !j.attesa || Date.now() - j.attesaTs > 60000 || /\/anagrafiche\/nuovo-veicolo\/?$/.test(info.url.split('?')[0])) return;
+  await veiConsegna(j, j.attesa);
+});
+
 chrome.runtime.onMessage.addListener(function(msg, sender, rispondi){
   if(!msg) return;
+  // --- veicolo ---
+  if(msg.type === 'VEI_APRI' && msg.job && sender.tab){
+    var nj = { targa: msg.job.targa, schedaId: msg.job.schedaId, clienteId: msg.job.clienteId || null, cliente: msg.job.cliente || null, gestTab: sender.tab.id, ts: Date.now() };
+    chrome.tabs.create({ url: 'about:blank', index: sender.tab.index + 1, windowId: sender.tab.windowId }, async function(t){
+      if(chrome.runtime.lastError || !t){ rispondi({ ok:false }); return; }
+      nj.tabId = t.id; await metti('vei_job', nj);
+      chrome.tabs.update(t.id, { url: PREVENTIVO }, function(){ rispondi({ ok:!chrome.runtime.lastError }); });
+    });
+    return true;
+  }
+  // --- storico documenti di un veicolo: letto in una scheda in secondo piano, che poi si chiude ---
+  if(msg.type === 'STO_APRI' && msg.job && sender.tab){
+    prendi('sto_job').then(function(vecchio){
+      if(vecchio && vecchio.tabId) chrome.tabs.remove(vecchio.tabId, function(){ void chrome.runtime.lastError; });
+      chrome.tabs.create({ url: 'about:blank', active: false, index: sender.tab.index + 1, windowId: sender.tab.windowId }, async function(t){
+        if(chrome.runtime.lastError || !t){ rispondi({ ok:false }); return; }
+        await metti('sto_job', { targa: msg.job.targa, gestTab: sender.tab.id, tabId: t.id, ts: Date.now() });
+        chrome.tabs.update(t.id, { url: PREVENTIVO }, function(){ rispondi({ ok:!chrome.runtime.lastError }); });
+      });
+    });
+    return true;
+  }
+  if(msg.type === 'STO_JOB' || msg.type === 'STO_PASSO' || msg.type === 'STO_FINE'){
+    prendi('sto_job').then(async function(j){
+      if(!j || !sender.tab || j.tabId !== sender.tab.id || Date.now() - j.ts > 600000){ rispondi(null); return; }
+      if(msg.type === 'STO_JOB'){ rispondi({ targa: j.targa }); return; }
+      chrome.tabs.sendMessage(j.gestTab, { type: msg.type, targa: j.targa, dati: msg.dati }, function(){ void chrome.runtime.lastError; });
+      if(msg.type === 'STO_FINE'){ await metti('sto_job', null); chrome.tabs.remove(j.tabId, function(){ void chrome.runtime.lastError; }); }
+      rispondi({ ok:true });
+    });
+    return true;
+  }
+  if(msg.type === 'VEI_JOB'){ veiJob(sender.tab).then(function(j){ rispondi(j ? { targa: j.targa, cliente: j.cliente } : null); }); return true; }
+  if(msg.type === 'VEI_ATTESA' || msg.type === 'VEI_ANNULLA'){
+    veiJob(sender.tab).then(async function(j){ if(j){ j.attesa = msg.type === 'VEI_ATTESA' ? msg.dati : null; j.attesaTs = Date.now(); await metti('vei_job', j); } rispondi({ ok:true }); });
+    return true;
+  }
+  if(msg.type === 'VEI_FINE'){
+    veiJob(sender.tab).then(async function(j){ if(j && msg.dati && msg.dati.targa === j.targa) await veiConsegna(j, msg.dati); rispondi({ ok:true }); });
+    return true;
+  }
+  if(msg.type === 'VEI_CHIEDI'){ prendi('vei_pronti').then(function(p){ rispondi(p && Date.now() - p.ts < 86400000 ? p : null); }); return true; }
+  if(msg.type === 'VEI_PRESO'){ prendi('vei_pronti').then(async function(p){ if(p && p.targa === msg.targa) await metti('vei_pronti', null); rispondi({ ok:true }); }); return true; }
   // --- GCAT ---
   if(msg.type === 'GCAT_JOB'){
     leggiJob().then(function(job){ rispondi(job && sender.tab && job.tabId === sender.tab.id ? { targa: job.targa, posizioni: job.posizioni } : null); });
