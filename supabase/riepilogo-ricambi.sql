@@ -132,6 +132,15 @@ declare imp numeric;
 begin
   if new.stato not in ('bozza', 'aperta', 'pronta') or jsonb_typeof(new.riepilogo_override->'ricambi') is distinct from 'array' then return new; end if;
   begin
+    -- ore arrivate da maschera o foglio Google (aggiornato_da_sync_at piu' recente): non toccano la manodopera
+    -- di una scheda chiusa, ne' quella corretta a mano (manodopera_mano). La pagina mostra l'avviso.
+    if tg_op = 'UPDATE' and jsonb_typeof(old.riepilogo_override->'ricambi') = 'array'
+       and new.riepilogo_override->>'aggiornato_da_sync_at' is not null
+       and (new.riepilogo_override->>'aggiornato_da_sync_at')::timestamptz > coalesce((old.riepilogo_override->>'aggiornato_da_sync_at')::timestamptz, '-infinity')
+       and (coalesce(new.tipo, '') <> '' or old.riepilogo_override->>'manodopera_mano' = 'true') then
+      new.riepilogo_override := new.riepilogo_override || jsonb_build_object(
+        'manodopera_ore', old.riepilogo_override->'manodopera_ore', 'manodopera_totale', old.riepilogo_override->'manodopera_totale');
+    end if;
     -- scheda chiusa (con suffisso -CA, -CP, -R, ...): non entra niente, si tiene solo giusto il totale
     if coalesce(new.tipo, '') = '' then
       new.riepilogo_override := riep_unisci(new.riepilogo_override, coalesce(new.rapportini_giornalieri, '[]'));

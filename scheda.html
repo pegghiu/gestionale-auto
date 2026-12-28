@@ -722,6 +722,7 @@ button.btn-blocked:hover{background:var(--ok)}
       </div>
     </div>
     <div class="cb" style="padding:0">
+      <div id="riepOre" style="display:none;background:var(--warn-bg);padding:10px 14px;font-size:14px;border-bottom:1px solid #E5C36C"></div>
       <div id="riepForse" style="display:none;background:var(--warn-bg);padding:10px 14px;font-size:14px;border-bottom:1px solid #E5C36C"></div>
       <div style="overflow-x:auto">
         <table class="tbl" id="tblRiepilogo" style="min-width:850px">
@@ -1883,7 +1884,7 @@ function riceviRapportino(rap){
       renderRapportini();
       aggiornaTotali();
       dirty();
-      aggiornaRiepilogoDaRapportini().then(c => { if (c) _ridisegnaRiepilogo(); });
+      aggiornaRiepilogoDaRapportini().then(() => { allineaManodopera(); _ridisegnaRiepilogo(); });
       toast(`Rapportino ricambi DDT ${numDdtIncoming} aggiornato (era già presente)`, 'info');
       return;
     }
@@ -1909,7 +1910,7 @@ function riceviRapportino(rap){
   renderRapportini();
   aggiornaTotali();
   dirty();
-  aggiornaRiepilogoDaRapportini().then(c => { if (c) _ridisegnaRiepilogo(); });
+  aggiornaRiepilogoDaRapportini().then(() => { allineaManodopera(); _ridisegnaRiepilogo(); });
 }
 
 function renderRapportini(){
@@ -2587,7 +2588,9 @@ function modOra(rapKey, oIdx, campo, valore){
 
   SL._dirty = true;
   // Aggiorna i totali in tempo reale (anche subtotale riga + banner warning)
+  allineaManodopera();
   renderRapportini();
+  renderRiepilogo();
   aggiornaTotali();
   salvaDebounced('✓ Salvato');
 }
@@ -2635,7 +2638,9 @@ function eliminaOra(rapKey, oIdx){
   if (idxReale >= 0) rap.ore.splice(idxReale, 1);
 
   SL._dirty = true;
+  allineaManodopera();
   renderRapportini();
+  renderRiepilogo();
   aggiornaTotali();
   salvaDebounced('✓ Riga eliminata');
 }
@@ -3026,6 +3031,38 @@ async function unisciRiepilogo(rip){
   const { data, error } = await _sb.rpc('riep_unisci', { p_rip: rip, p_raps: raps });
   if (error || !data || !Array.isArray(data.ricambi)) throw (error || new Error('riepilogo non aggiornato'));
   return data;
+}
+// ── MANODOPERA (28/12/2026): segue le ore dei rapportini, finché non viene corretta a mano ──
+// manodopera_mano = corretta a mano, non si tocca più; manodopera_vista = ore e importo dei rapportini in quel momento
+function _sommeOre(){
+  let h = 0, e = 0;
+  SL.rapportini.forEach(r => (r.ore||[]).forEach(o => { const x = parseFloat(o.ore)||0; h += x; e += x * (parseFloat(o.tariffa)||0); }));
+  return { ore: Math.round(h*100)/100, totale: Math.round(e*100)/100 };
+}
+function allineaManodopera(){
+  const rip = SL.riepilogo_override;
+  if (!rip || !Array.isArray(rip.ricambi) || SL.tipo || rip.manodopera_mano) return;
+  const s = _sommeOre();
+  rip.manodopera_ore = s.ore; rip.manodopera_totale = s.totale;
+}
+function renderOreDopo(){
+  const box = document.getElementById('riepOre');
+  if (!box) return;
+  const rip = SL.riepilogo_override || {}, s = _sommeOre(), v = rip.manodopera_vista;
+  const mostra = !!(rip.manodopera_mano && !SL.tipo && v && (Math.abs(v.ore - s.ore) > 0.001 || Math.abs(v.totale - s.totale) > 0.004));
+  box.style.display = mostra ? '' : 'none';
+  box.innerHTML = !mostra ? '' : `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <span style="flex:1;min-width:260px"><b>Le ore dei rapportini sono cambiate dopo la tua correzione.</b><br>
+        Prima ${fmtH(v.ore)}, adesso ${fmtH(s.ore)} · ${fmt(s.totale)}. In conto c'è la tua: ${fmtH(parseFloat(rip.manodopera_ore)||0)} · ${fmt(parseFloat(rip.manodopera_totale)||0)}.</span>
+      <button type="button" class="btn btn-s btn-sm" onclick="decidiOre(false)">Tieni la mia</button>
+      <button type="button" class="btn btn-s btn-sm" onclick="decidiOre(true)">Usa ${fmtH(s.ore)} · ${fmt(s.totale)}</button></div>`;
+}
+function decidiOre(daRapportini){
+  const rip = SL.riepilogo_override;
+  if (!rip) return;
+  if (daRapportini) { delete rip.manodopera_mano; delete rip.manodopera_vista; allineaManodopera(); }
+  else rip.manodopera_vista = _sommeOre();
+  _ridisegnaRiepilogo('✓ Salvato');
 }
 // Porta nel riepilogo aperto i ricambi non ancora passati. Restituisce true se è cambiato qualcosa.
 async function aggiornaRiepilogoDaRapportini(){
@@ -3523,6 +3560,7 @@ function renderRiepilogo(){
     info.textContent = `Generato ${d.toLocaleDateString('it-IT')} ${d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}`;
   }
   renderForse();
+  renderOreDopo();
   aggiornaTastiRiepilogo();
 }
 
@@ -3671,6 +3709,10 @@ function modRiepilogo(idx, campo, valore){
   if (!SL.riepilogo_override) SL.riepilogo_override = generaRiepilogoDaRapportini();
 
   if (idx === 'md') {
+    if (campo === 'ore' || campo === 'totale') {
+      SL.riepilogo_override.manodopera_mano = true;
+      SL.riepilogo_override.manodopera_vista = _sommeOre();
+    }
     if (campo === 'ore') {
       const v = parseFloat(String(valore).replace(',','.'));
       SL.riepilogo_override.manodopera_ore = isNaN(v) ? 0 : Math.max(0, v);
@@ -4487,6 +4529,7 @@ async function integraRapportiniEsterni(){
     SL._rapNoti = noti;
     // i ricambi nuovi devono entrare anche nel riepilogo
     await aggiornaRiepilogoDaRapportini();
+    allineaManodopera();
     try { renderRapportini(); } catch(e){}
     try { renderRiepilogo(); } catch(e){}
     try { aggiornaTotali(); } catch(e){}
