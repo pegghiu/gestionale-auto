@@ -34,7 +34,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .pagine a{flex:1;min-height:40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--surface);color:var(--text-m);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none;text-align:center;line-height:1.15;padding:0 6px}
 .pagine a[aria-current="page"]{background:var(--dark);border-color:var(--dark);color:#FFF}
 label,.lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-m);font-weight:600;display:block;margin-bottom:6px}
-input,textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;width:100%;min-height:48px;outline:none}
+input,textarea,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;width:100%;min-height:48px;outline:none}
 input:focus{border-color:var(--accent)}
 button{font-family:inherit;cursor:pointer}
 button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -169,10 +169,14 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
       <div><label for="ricambi">Devi ordinare ricambi? Scrivi cosa serve</label><textarea id="ricambi" maxlength="500" placeholder="Es. pastiglie anteriori, filtro olio"></textarea></div>
       <div id="gia-ordinato" class="esito new" hidden></div>
       <pre id="manda-testo" class="anteprima-msg"></pre>
+      <div id="dest-riga" hidden><label for="dest">A chi lo mando</label><select id="dest"></select></div>
+      <button id="manda-auto" class="pieno scuro" type="button" hidden>Manda dal PC dell'ufficio</button>
+      <div id="auto-nota" class="aiuto" hidden></div>
       <button id="manda-btn" class="pieno scuro" type="button">Manda su WhatsApp con la foto</button>
       <button id="manda-testo-btn" class="link" type="button">Manda solo il testo</button>
       <button id="manda-no" class="link grigio" type="button">Non serve</button>
     </div>
+    <div id="auto-esito" class="esito" hidden style="white-space:pre-wrap"></div>
   </section>
 
   <section class="card" id="card-giro">
@@ -441,8 +445,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   }
 
   // ---------- messaggio al ricambista (WhatsApp) ----------
-  function testoMsg(){
-    const u = ultimo, r = $('ricambi').value.trim();
+  function testoMsg(senzaRicambi){
+    const u = ultimo, r = senzaRicambi ? '' : $('ricambi').value.trim();
     return ['Paghera Auto',
       (u.targa.length === 17 ? 'Telaio ' : 'Targa ') + u.targa + (u.modello ? ' — ' + u.modello : ''),
       u.telaio && u.telaio !== u.targa ? 'Telaio ' + u.telaio : '',
@@ -450,7 +454,63 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       u.imm ? 'Immatricolazione ' + u.imm : '',
       r ? 'Ricambi: ' + r : ''].filter(Boolean).join('\n');
   }
-  function apriManda(){ $('ricambi').value = ''; $('gia-ordinato').hidden = true; $('manda-testo').textContent = testoMsg(); $('manda-btn').textContent = ultimo.foto ? 'Manda su WhatsApp con la foto' : 'Manda su WhatsApp'; $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; }
+  function apriManda(){ $('ricambi').value = ''; $('gia-ordinato').hidden = true; $('manda-testo').textContent = testoMsg(); $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; aggiornaAuto(); caricaDest(); }
+
+  // ---------- invio automatico dal PC dell'ufficio (WhatsApp dell'officina) ----------
+  let destinatari = [], pcOk = true, autoTimer = null;
+  async function caricaDest(){
+    const r = await chiama('ing_destinatari', {}, true);
+    if (!r || !r.destinatari) return;
+    destinatari = r.destinatari; pcOk = !!r.pc_ok;
+    $('dest').innerHTML = destinatari.map(d => '<option value="' + esc(d.id) + '"' + (d.predefinito ? ' selected' : '') + '>' + esc(d.nome) + '</option>').join('');
+    aggiornaAuto();
+  }
+  function destScelto(){ return destinatari.find(d => d.id === $('dest').value) || destinatari.find(d => d.predefinito) || destinatari[0] || null; }
+  function aggiornaAuto(){
+    const c = destinatari.length > 0, d = destScelto();
+    $('manda-auto').hidden = !c; $('auto-nota').hidden = !c; $('dest-riga').hidden = destinatari.length < 2;
+    if (c){
+      $('manda-auto').textContent = 'Manda a ' + d.nome + ' dal PC dell\'ufficio';
+      $('auto-nota').textContent = pcOk
+        ? 'Parte da solo dal WhatsApp dell\'officina, senza foto: puoi tornare subito al lavoro. Se chiedi pastiglie, prima controllo il magazzino e quelle che ci sono non vengono ordinate.'
+        : 'Il PC dell\'ufficio adesso non risponde: la richiesta parte appena torna acceso. Se è urgente mandala tu con i tasti qui sotto.';
+    }
+    $('manda-btn').className = c ? 'link' : 'pieno scuro';
+    $('manda-btn').textContent = (c ? 'Mando io: ' : 'Manda su ') + (ultimo && ultimo.foto ? 'WhatsApp con la foto' : 'WhatsApp');
+  }
+  $('dest').addEventListener('change', aggiornaAuto);
+  $('manda-auto').addEventListener('click', async () => {
+    const ric = $('ricambi').value.trim();
+    if (!ric){ toast('Scrivi quali ricambi servono.'); $('ricambi').focus(); return; }
+    const d = destScelto(); if (!d) return;
+    $('manda-auto').disabled = true;
+    const r = await chiama('ing_ordine_auto', { p_targa: ultimo.targa, p_ricambi: ric, p_foto: ultimo.percorso || '', p_telaio: ultimo.telaio || '', p_modello: ultimo.modello || '',
+                                              p_intestazione: testoMsg(true), p_dest: d.id });
+    $('manda-auto').disabled = false;
+    if (!r) return;
+    if (!r.ok){ toast(r.errore || 'Richiesta non registrata. Riprova.'); return; }
+    $('manda').hidden = true; caricaOrdini(); seguiAuto(r.id, d.nome);
+  });
+  function seguiAuto(id, nome){
+    clearInterval(autoTimer);
+    const box = $('auto-esito'), inizio = Date.now();
+    const scrivi = (t, tipo) => { box.textContent = t; box.className = 'esito ' + tipo; box.hidden = false; };
+    scrivi('Richiesta registrata: parte da sola verso ' + nome + '. Puoi tornare al lavoro.', 'ok');
+    const passo = async () => {
+      const s = await chiama('ing_ordine_stato', { p_id: id }, true);
+      if (!s || !s.ok) return;
+      const e = s.esito ? s.esito + '\n' : '', mag = /IN MAGAZZINO/.test(s.esito || '');
+      let fine = true;
+      if (s.fase === 'controllo'){ fine = false; scrivi('Richiesta registrata. Sto controllando le pastiglie in magazzino dal PC dell\'ufficio: il messaggio a ' + nome + ' parte da solo, puoi tornare al lavoro.', 'ok'); }
+      else if (s.fase === 'in_partenza'){ fine = false; scrivi(e + 'Messaggio a ' + nome + ' in partenza dal PC dell\'ufficio.' + (s.pc_ok ? '' : ' Il PC adesso non risponde: parte appena torna acceso.'), mag ? 'new' : 'ok'); }
+      else if (s.fase === 'inviato') scrivi(e + 'Messaggio inviato a ' + nome + '.', mag ? 'new' : 'ok');
+      else if (s.fase === 'non_serve') scrivi(e + 'Non c\'era altro da ordinare: a ' + nome + ' non è partito nessun messaggio.', 'new');
+      else scrivi(e + 'ATTENZIONE: il messaggio a ' + nome + ' NON è partito' + (s.errore ? ' (' + s.errore + ')' : '') + '. Mandalo tu da WhatsApp.', 'bad');
+      if (fine || Date.now() - inizio > 600000){ clearInterval(autoTimer); caricaOrdini(); }
+    };
+    passo(); autoTimer = setInterval(passo, 4000);
+  }
+  const FASI = { controllo:['w', 'controllo magazzino'], in_partenza:['w', 'in partenza'], inviato:['g', 'inviato'], non_serve:['g', 'niente da ordinare'], non_inviato:['b', 'non partito'] };
   $('ricambi').addEventListener('input', () => { $('manda-testo').textContent = testoMsg(); });
   $('manda-no').addEventListener('click', () => { $('manda').hidden = true; });
   $('manda-testo-btn').addEventListener('click', () => invia(false));
@@ -577,7 +637,10 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     const r = await chiama('ing_ordini', { p_testo: $('ordini-cerca').value.trim() }, true);
     if (!r || !r.ordini) return;
     $('ordini').innerHTML = r.ordini.length ? r.ordini.map(o => '<div class="avv"><b>' + esc(o.targa) + '</b>' + (o.modello ? ' ' + esc(o.modello) : '') + ' · ' + esc(o.quando) + ' · ' + esc(o.chi)
-        + (o.in_officina ? '' : ' · <span class="seg w">non in officina</span>') + '<br>' + esc(o.ricambi || '(ricambi non scritti)') + '</div>').join('')
+        + (o.in_officina ? '' : ' · <span class="seg w">non in officina</span>')
+        + (o.auto && FASI[o.fase] ? ' · <span class="seg ' + FASI[o.fase][0] + '">' + FASI[o.fase][1] + (o.destinatario && o.fase !== 'non_serve' ? ' · ' + esc(o.destinatario) : '') + '</span>' : '')
+        + '<br>' + esc(o.ricambi || '(ricambi non scritti)')
+        + (o.esito ? '<br><span style="font-size:13px;white-space:pre-wrap">' + esc(o.esito) + '</span>' : '') + '</div>').join('')
       : '<div class="empty">' + ($('ordini-cerca').value.trim() ? 'Nessuna richiesta trovata.' : 'Ancora nessuna richiesta di ricambi.') + '</div>';
   }
   $('ordini-cerca').addEventListener('input', () => { clearTimeout(ordiniTimer); ordiniTimer = setTimeout(caricaOrdini, 350); });
@@ -609,6 +672,13 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (fn === 'ing_veicolo') return { ok:true, targa:a.p_targa || a.p_telaio, modello:'FIAT Panda', telaio:'ZFA16900001234567', motore:'169A4000', immatricolazione:'20/05/2009', dentro:false,
       gia_ordinato: finto.ordini.filter(o => o.targa === a.p_targa).map(o => ({ quando:'04/01', chi:o.chi, ricambi:o.ricambi })) };
     if (fn === 'ing_ordine'){ finto.ordini.unshift({ quando:'04/01/27 11:20', chi:'Marco', targa:a.p_targa, modello:a.p_modello, ricambi:a.p_ricambi, in_officina: FINTI.some(v => v.targa === a.p_targa && !v._via) }); return { ok:true }; }
+    if (fn === 'ing_destinatari') return { ok:true, pc_ok:true, destinatari:[{ id:'d1', nome:'BLM', predefinito:true }, { id:'d2', nome:'Altro ricambista', predefinito:false }] };
+    if (fn === 'ing_ordine_auto'){ const past = /pastigl/i.test(a.p_ricambi);
+      finto.auto = { t: Date.now(), past, esito: past ? 'Pastiglie posteriori: IN MAGAZZINO — P 85 125 (7 pz) per disco 272X10mm.\nLe pastiglie NON sono state ordinate: prendile dal magazzino.' : '' };
+      finto.ordini.unshift({ quando:'04/01/27 11:20', chi:'Marco', targa:a.p_targa, modello:a.p_modello, ricambi:a.p_ricambi, in_officina:true, auto:true, fase:'inviato', destinatario:'BLM', esito: finto.auto.esito });
+      return { ok:true, id:'o1', stato: past ? 'controllo' : 'in_coda' }; }
+    if (fn === 'ing_ordine_stato'){ const x = finto.auto || { t:0, past:false, esito:'' }, s = (Date.now() - x.t) / 1000;
+      return { ok:true, pc_ok:true, auto:true, destinatario:'BLM', esito: x.past && s < 8 ? '' : x.esito, fase: x.past && s < 8 ? 'controllo' : s < (x.past ? 14 : 6) ? 'in_partenza' : 'inviato' }; }
     if (fn === 'ing_ordini'){ const t = (a.p_testo || '').toLowerCase(); return { ok:true, ordini: finto.ordini.filter(o => !t || (o.targa + ' ' + o.ricambi).toLowerCase().includes(t)) }; }
     const v = FINTI.find(x => x.id === (a && a.p_id));
     if (fn === 'ing_esce' || fn === 'ing_annulla'){ if (v) v._via = true; return { ok:true }; }

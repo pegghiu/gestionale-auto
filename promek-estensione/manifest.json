@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Paghera Auto - Scrivi su ProMEK",
-  "version": "1.0.1",
-  "description": "Collega il gestionale Paghera Auto a ProMEK: apre la fattura o il documento non fiscale già compilato dalla scheda. Non salva e non invia nulla.",
-  "permissions": ["storage"],
+  "name": "Paghera Auto - ProMEK e GCAT",
+  "version": "1.1.0",
+  "description": "Collega il gestionale Paghera Auto a ProMEK: apre la fattura o il documento non fiscale già compilato dalla scheda e, per le richieste ricambi, cerca le pastiglie su GCAT. Non salva e non invia nulla su ProMEK.",
+  "permissions": ["storage", "alarms", "tabs"],
+  "host_permissions": ["https://iztrrgqkzsovorcmixum.supabase.co/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
@@ -26,6 +27,22 @@
         "https://app.promekevolution.it/documenti-fiscali/nuovo-dnf*"
       ],
       "js": ["promek-ponte.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo*"],
+      "js": ["gcat-avvia.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo*"],
+      "js": ["gcat-ponte.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://gcat.promekevolution.it/*"],
+      "js": ["gcat-leggi.js"],
       "run_at": "document_idle"
     }
   ]

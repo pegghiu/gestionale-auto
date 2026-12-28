@@ -16,3 +16,6 @@ piano-delle-regole.zip
 # Copie di sicurezza e istruzioni degli agenti (restano solo sul PC)
 _backup_codice/
 .claude/
+
+# Chiave del PC per la ricerca GCAT (resta solo sul PC)
+promek-estensione/chiave.json
