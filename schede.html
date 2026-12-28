@@ -434,6 +434,23 @@ async function caricaDaSupabase(){
       }
     } catch(e){ console.warn('Backfill cliente da anagrafica fallito (non critico):', e); }
 
+    // ─── Backfill veicolo mancante dall'anagrafica ───
+    // Le schede nate dalle ore o dal registro ingressi possono non avere il
+    // modello: in scheda si vede (arriva dall'anagrafica), in lista restava vuoto.
+    try {
+      const targheV = [...new Set(TUTTE.filter(s => !String(s.modello||'').trim() && s.targa)
+                                       .map(s => String(s.targa).toUpperCase()))];
+      for (let i = 0; i < targheV.length; i += 200) {
+        const { data: vv } = await _sb.from('veicoli_anagrafica')
+          .select('targa, marca, modello').in('targa', targheV.slice(i, i + 200));
+        const mV = {};
+        (vv||[]).forEach(v => { const n = [v.marca, v.modello].filter(Boolean).join(' '); if (n) mV[String(v.targa).toUpperCase()] = n; });
+        TUTTE.forEach(s => {
+          if (!String(s.modello||'').trim() && s.targa && mV[String(s.targa).toUpperCase()]) s.modello = mV[String(s.targa).toUpperCase()];
+        });
+      }
+    } catch(e){ console.warn('Backfill veicolo da anagrafica fallito (non critico):', e); }
+
     // ─── Calcolo data ultima attività per ogni scheda ───
     // Considero SOLO rapportini "veri" inseriti dal dipendente, escludendo
     // quelli "fittizi" creati da auto-confirm-ddt per i ricambi DDT.
@@ -445,8 +462,18 @@ async function caricaDaSupabase(){
     // controllo o consegna), quindi NON uso h_totali come discriminante.
     // Uso solo la firma della note che è univoca degli auto-creati.
     try {
-      const { data: rg } = await _sb.from('rapportini_giornalieri')
-        .select('scheda_id, data, submitted_at, created_at, tecnico, h_totali, note');
+      const idsLista = TUTTE.map(s => s.id);
+      const rg = [];
+      for (let i = 0; i < idsLista.length; i += 100) {
+        for (let da = 0; ; da += 1000) {
+          const { data: pag, error: eRg } = await _sb.from('rapportini_giornalieri')
+            .select('scheda_id, data, submitted_at, created_at, tecnico, h_totali, note')
+            .in('scheda_id', idsLista.slice(i, i + 100)).order('id').range(da, da + 999);
+          if (eRg) throw eRg;
+          rg.push(...(pag||[]));
+          if (!pag || pag.length < 1000) break;
+        }
+      }
       const dtRap = {};
       const dtRapVis = {};
       (rg||[]).forEach(r=>{
@@ -470,7 +497,7 @@ async function caricaDaSupabase(){
         }
       });
       TUTTE.forEach(s=>{
-        if (dtRap[s.id]) {
+        if (dtRap[s.id] && dtRapVis[s.id] >= String(s.data||'')) {
           s.dataAttivitaTs = dtRap[s.id];
           s.dataAttivita   = dtRapVis[s.id];
           s.dataFonte      = 'rapportino';
@@ -482,6 +509,7 @@ async function caricaDaSupabase(){
       if (targheSenzaData.length) {
         const { data: ddt } = await _sb.from('ddt_in_arrivo')
           .select('targa_estratta, email_data')
+          .neq('stato', 'prova')
           .in('targa_estratta', [...new Set(targheSenzaData)]);
         const dtDdt = {};
         const dtDdtVis = {};
@@ -495,7 +523,7 @@ async function caricaDaSupabase(){
           }
         });
         TUTTE.forEach(s=>{
-          if (!s.dataFonte && s.targa && dtDdt[s.targa]) {
+          if (!s.dataFonte && s.targa && dtDdt[s.targa] && dtDdtVis[s.targa] >= String(s.data||'')) {
             s.dataAttivitaTs = dtDdt[s.targa];
             s.dataAttivita   = dtDdtVis[s.targa];
             s.dataFonte      = 'ddt';
@@ -587,9 +615,17 @@ function renderLista(){
   // Ordino per TIMESTAMP completo dell'ultima attività (data + ora).
   // Così schede dello stesso giorno sono ordinate per orario inserimento,
   // non alfabeticamente per targa o altro.
-  const keyOrdine = s => String(s.dataAttivitaTs || s.data || '');
-  const schede     = _filtrate.filter(s=>s.tipo!=='S').sort((a,b)=>keyOrdine(b).localeCompare(keyOrdine(a)));
-  const preventivi = _filtrate.filter(s=>s.tipo==='S').sort((a,b)=>keyOrdine(b).localeCompare(keyOrdine(a)));
+  // Ordine chiesto dall'ufficio: prima le schede ancora APERTE (senza suffisso),
+  // a prescindere dalla data; poi per data (più recente in alto), poi per
+  // suffisso, poi per numero.
+  const giornoOrd = s => String(s.dataAttivita || s.data || '').slice(0,10);
+  const ordina = (a,b) =>
+    ((a.tipo ? 1 : 0) - (b.tipo ? 1 : 0)) ||
+    giornoOrd(b).localeCompare(giornoOrd(a)) ||
+    String(a.tipo||'').localeCompare(String(b.tipo||'')) ||
+    String(a.numero||'').localeCompare(String(b.numero||''));
+  const schede     = _filtrate.filter(s=>s.tipo!=='S').sort(ordina);
+  const preventivi = _filtrate.filter(s=>s.tipo==='S').sort(ordina);
 
   document.getElementById('risultati').textContent =
     `${_filtrate.length} schede${_filtrate.length!==TUTTE.length?' (filtrate)':''}`;

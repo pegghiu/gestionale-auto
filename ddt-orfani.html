@@ -87,6 +87,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 
 .orf-from{font-size:12px;color:var(--text-m);margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .orf-sogg{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .orf-info{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center}
+.orf-righe{margin-top:8px;font-size:12px}
+.orf-righe summary{cursor:pointer;color:var(--accent-d,#A8341A);font-weight:600;padding:4px 0}
+.orf-righe table{width:100%;border-collapse:collapse;margin-top:6px}
+.orf-righe th,.orf-righe td{text-align:left;padding:4px 6px;border-bottom:1px solid #E5E1DA;vertical-align:top}
+.orf-righe th{font-size:10px;text-transform:uppercase;color:#706C65}
+.orf-righe .n{text-align:right;white-space:nowrap}
+.orf-righe .c{font-family:monospace;white-space:nowrap}
 .orf-pill{background:#F0EDE8;border-radius:3px;padding:2px 7px;font-size:11px;font-weight:600}
 .orf-targa{background:var(--dark);color:#FFF;font-family:monospace;letter-spacing:.08em;padding:3px 8px;font-size:12px;border-radius:3px;font-weight:700}
 .orf-data{color:var(--accent-d);background:var(--accent-l)}
@@ -293,6 +300,7 @@ function toast(msg,tipo=''){
   w.appendChild(t);
   setTimeout(()=>{t.style.opacity='0';setTimeout(()=>t.remove(),350)},3500);
 }
+function fmtEuroRiga(n){ n = parseFloat(n); return n > 0 ? n.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €' : '—'; }
 function apriMo(id){document.getElementById(id).classList.add('open')}
 function chiudiMo(id){document.getElementById(id).classList.remove('open')}
 
@@ -300,14 +308,14 @@ async function prossimoNumeroScheda(){
   const anno = String(new Date().getFullYear()).slice(-2);
   try{
     const {data} = await _sb.from('rapportini')
-      .select('numero')
-      .like('numero', `${anno}/%`)
-      .not('numero','like', `${anno}/R/%`)
-      .order('numero',{ascending:false})
+      .select('numero_base')
+      .like('numero_base', `${anno}/%`)
+      .not('numero_base','like', `${anno}/R/%`)
+      .order('numero_base',{ascending:false})
       .limit(1);
     let next = 1;
     if(data && data.length>0){
-      const m = String(data[0].numero).match(/\/(\d+)$/);
+      const m = String(data[0].numero_base).match(/\/(\d+)/);
       if(m) next = parseInt(m[1])+1;
     }
     return `${anno}/${String(next).padStart(4,'0')}`;
@@ -466,6 +474,10 @@ function renderLista(){
           <button class="btn btn-p btn-sm" onclick="confermaTarga('${d.id}')">Salva</button>
           <button class="btn btn-g btn-sm" onclick="annullaTarga('${d.id}')">Annulla</button>
         </div>
+        ${d.righe.length ? `<details class="orf-righe"><summary>Vedi i ricambi di questo DDT (${d.righe.length})</summary>
+          <table><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Q.tà</th><th class="n">Listino</th><th class="n">Netto</th></tr></thead><tbody>
+          ${d.righe.map(r => `<tr><td class="c">${escapeHtml(r.codice||'—')}</td><td>${escapeHtml(r.descrizione||'')}</td><td class="n">${escapeHtml(r.qty==null?1:r.qty)}</td><td class="n">${fmtEuroRiga(r.prezzo_listino)}</td><td class="n">${fmtEuroRiga(r.prezzo_netto)}</td></tr>`).join('')}
+          </tbody></table></details>` : ''}
       </div>
       <div class="orf-actions">
         <button class="btn btn-p btn-sm" onclick="creaSchedaAlVolo('${d.id}')">➕ Crea scheda</button>
@@ -504,7 +516,7 @@ async function creaSchedaAlVolo(ddtId){
     const record = {
       numero:       numero,
       numero_base:  numero,
-      tipo:         null,                 // lasciato vuoto, si imposta in scheda.html
+      tipo:         '',                   // lasciato vuoto, si imposta in scheda.html
       stato:        'bozza',
       data:         oggi,
       targa:        d.targa,

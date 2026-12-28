@@ -152,8 +152,8 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
         <div id="da-fare-box" hidden><label for="da-fare">Cosa resta da fare</label><input id="da-fare" type="text" maxlength="300" placeholder="Es. manca il filtro abitacolo, da montare domani"></div>
       </div>
       <div id="mag-box" style="display:flex;flex-direction:column;gap:10px">
-        <a class="link" href="magazzino.html">Hai preso ricambi? Segnali nel Magazzino</a>
-        <div class="aiuto">I ricambi presi dal magazzino con la targa finiscono da soli sulla stessa scheda.</div>
+        <a class="link" id="mag-link" href="magazzino.html">Hai preso ricambi? Segnali nel Magazzino</a>
+        <div class="aiuto" id="mag-aiuto">I ricambi presi dal magazzino con la targa finiscono da soli sulla stessa scheda.</div>
       </div>
     </div>
   </form>
@@ -232,6 +232,38 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('toast-txt').textContent = msg; $('toast-undo').hidden = !canUndo; $('toast').hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, canUndo ? 10000 : 5000);
   }
+  // ---- collegamento col magazzino: i ricambi presi vanno da soli sulla targa di questo intervento ----
+  // La targa è quella scritta nel modulo; appena registrato resta quella dell'intervento appena fatto.
+  const BOZZA = 'pa_int_bozza';
+  let targaMag = '';
+  function targaPerMag(){ const t = norm($('targa').value); return t.length >= 5 && t.length <= 9 ? t : targaMag; }
+  function collegaMag(){
+    const t = TIPI[tipo] && TIPI[tipo].veicolo ? targaPerMag() : '';
+    document.querySelectorAll('a[href^="magazzino.html"]').forEach(a => { a.href = 'magazzino.html' + (t ? '?targa=' + encodeURIComponent(t) + '&da=interventi' : ''); });
+    $('mag-link').textContent = t ? 'Hai preso ricambi per ' + t + '? Segnali nel Magazzino' : 'Hai preso ricambi? Segnali nel Magazzino';
+    $('mag-aiuto').textContent = t ? 'Nel magazzino non devi riscrivere la targa: quello che prendi va da solo sulla scheda di ' + t + '.'
+                                   : 'I ricambi presi dal magazzino con la targa finiscono da soli sulla stessa scheda.';
+  }
+  // andando al magazzino quello che hai già scritto qui non si perde: lo ritrovi al ritorno
+  function salvaBozzaForm(){
+    try {
+      const pieno = norm($('targa').value) || $('note').value.trim() || righe.some(r => r.ore > 0);
+      if (!pieno){ sessionStorage.removeItem(BOZZA); return; }
+      sessionStorage.setItem(BOZZA, JSON.stringify({ quando: Date.now(), tipo, targa: $('targa').value, km: $('km').value, note: $('note').value, litri: $('litri').value,
+        olioAltro: $('olio-altro').value, olio, divisione, esito, daFare: $('da-fare').value, righe: righe.map(r => ({ nome: r.nome, ore: r.ore })), targaMag }));
+    } catch(e){}
+  }
+  function riprendiBozzaForm(){
+    let b = null;
+    try { b = JSON.parse(sessionStorage.getItem(BOZZA) || 'null'); sessionStorage.removeItem(BOZZA); } catch(e){}
+    if (!b || Date.now() - b.quando > 3 * 3600000) return;
+    tipo = TIPI[b.tipo] ? b.tipo : 'lavoro'; olio = b.olio || ''; divisione = b.divisione || 'OFFICINA'; esito = b.esito || ''; targaMag = b.targaMag || '';
+    $('targa').value = b.targa || ''; $('km').value = b.km || ''; $('note').value = b.note || ''; $('litri').value = b.litri || ''; $('olio-altro').value = b.olioAltro || ''; $('da-fare').value = b.daFare || '';
+    if (Array.isArray(b.righe) && b.righe.length) righe = b.righe.map(r => ({ id: rigaId++, nome: r.nome || '', ore: Number(r.ore) || 0 }));
+    disegnaTipo(); disegnaVeicolo(); disegnaOre(); disegnaOlio(); disegnaEsito(); riepiloga(); cerca();
+  }
+  document.addEventListener('click', ev => { const a = ev.target.closest('a[href^="magazzino.html"]'); if (a) salvaBozzaForm(); }, true);
+
   const trovata = () => { const t = norm($('targa').value); return !t ? null : schede.find(s => s.targa === t) || (cercata && cercata.targa === t ? cercata.scheda : null); };
   const giorno = d => { const m = String(d||'').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? m[3]+'/'+m[2]+'/'+m[1].slice(2) : ''; };
   // passo delle ore: di mezz'ora in mezz'ora, oppure lungo i valori del modulo durante la prova
@@ -258,6 +290,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       e.className = 'esito new'; e.hidden = false;
       e.textContent = 'Nessuna scheda aperta per ' + t + ': registrando ne apro una nuova.';
     } else e.hidden = true;
+    collegaMag();
     $('div-box').hidden = !!s || t.length < 4;   // la commessa si sceglie solo per una scheda nuova
     $('divisioni').innerHTML = DIVISIONI.map(d => '<button type="button" data-d="'+d[0]+'" aria-pressed="'+(d[0]===divisione)+'">'+d[1]+'</button>').join('');
   }
@@ -381,7 +414,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       const d = await chiama('int_registra', { p_targa: targa, p_divisione: s ? s.divisione : divisione, p_km: km, p_ore: ore, p_olio: tipoOlio, p_litri: litri, p_note: note, p_tipo: tipo });
       if (!d) return;
       if (!d.ok){ toast(d.errore || 'Non registrato.'); return; }
-      ultimo = d.id; cercata = null;
+      ultimo = d.id; cercata = null; targaMag = targa;
       if (tipo === 'lavoro' && esito) chiama('int_esito', { p_id: d.id, p_concluso: esito === 'si', p_da_fare: daFare }, true);
       accoda({ id: d.id, codice: d.codice, quando: Date.now(), divisione: d.divisione || divisione, targa, km, ore, olio: tipoOlio, litri, note: d.note != null ? d.note : note });
       const tot = ore.reduce((a,o) => a + o.ore, 0);
@@ -591,6 +624,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   (async function start(){
     $('demo').hidden = !DEMO;
     await accedi(); await carica();
+    riprendiBozzaForm(); collegaMag();
     svuotaCoda(true);                            // righe per il foglio rimaste in sospeso da una visita precedente
     if (!DEMO){
       setInterval(() => { if (!document.hidden && op && !sending) carica(true); }, 60000);

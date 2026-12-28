@@ -48,6 +48,7 @@ button:disabled{opacity:.45;cursor:default}
 .link.grigio{border-color:var(--border);color:var(--text-m)}
 .pieno{min-height:52px;border:0;border-radius:10px;background:var(--accent);color:#FFF;font-size:16px;font-weight:600;width:100%;padding:0 18px}
 .pieno.scuro{background:var(--dark)}
+#mag-vai:not([hidden]){display:block;line-height:52px}
 .aiuto{color:var(--text-m);font-size:13px}
 #targa{font-size:26px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:tabular-nums;text-align:center}
 #anteprima{width:100%;max-height:180px;object-fit:cover;border-radius:10px;border:1px solid var(--border)}
@@ -177,6 +178,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
       <button id="manda-no" class="link grigio" type="button">Non serve</button>
     </div>
     <div id="auto-esito" class="esito" hidden style="white-space:pre-wrap"></div>
+    <a id="mag-vai" class="pieno scuro" href="magazzino.html" hidden style="text-decoration:none;text-align:center"></a>
   </section>
 
   <section class="card" id="card-giro">
@@ -434,7 +436,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (!r.ok){ mostraEsito(r.errore || 'Non riuscito.', 'bad'); return; }
     ultimo = { percorso: foto, targa: r.targa, modello: r.modello || lettoMod, telaio: r.telaio || (telaio !== r.targa ? telaio : ''), motore: r.motore || $('motore').value.trim(),
                kw: kw > 0 ? kw : '', imm: r.immatricolazione || ($('imm').value ? $('imm').value.split('-').reverse().join('/') : ''), foto: fotoDati };
-    chiudiPasso2();
+    chiudiPasso2(); collegaMag(false);
     mostraEsito(r.dentro ? r.targa + ' risulta già in officina.' : 'Nessun ingresso registrato: ' + r.targa + ' non è in officina. Quando arriva va registrato.', 'new');
     apriManda(); mostraGia(r);
   });
@@ -454,7 +456,16 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       u.imm ? 'Immatricolazione ' + u.imm : '',
       r ? 'Ricambi: ' + r : ''].filter(Boolean).join('\n');
   }
-  function apriManda(){ $('ricambi').value = ''; $('gia-ordinato').hidden = true; $('manda-testo').textContent = testoMsg(); $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; aggiornaAuto(); caricaDest(); }
+  // i ricambi presi dal magazzino vanno da soli sulla targa del veicolo appena registrato / per cui si è chiesto il ricambio
+  function collegaMag(mostra){
+    const t = ultimo && ultimo.targa && ultimo.targa.length >= 5 && ultimo.targa.length <= 9 ? ultimo.targa : '';
+    const url = 'magazzino.html' + (t ? '?targa=' + encodeURIComponent(t) + '&da=ingresso' : '');
+    document.querySelectorAll('a[href^="magazzino.html"]').forEach(a => { a.href = url; });
+    const b = $('mag-vai');
+    if (mostra !== undefined) b.hidden = !(mostra && t);
+    if (t) b.textContent = 'Prendi i ricambi dal magazzino per ' + t;
+  }
+  function apriManda(){ collegaMag(false); $('ricambi').value = ''; $('gia-ordinato').hidden = true; $('manda-testo').textContent = testoMsg(); $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; aggiornaAuto(); caricaDest(); }
 
   // ---------- invio automatico dal PC dell'ufficio (WhatsApp dell'officina) ----------
   let destinatari = [], pcOk = true, autoTimer = null;
@@ -500,6 +511,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       const s = await chiama('ing_ordine_stato', { p_id: id }, true);
       if (!s || !s.ok) return;
       const e = s.esito ? s.esito + '\n' : '', mag = /IN MAGAZZINO/.test(s.esito || '');
+      if (mag) collegaMag(true);
       let fine = true;
       if (s.fase === 'controllo'){ fine = false; scrivi('Richiesta registrata. Sto controllando le pastiglie in magazzino dal PC dell\'ufficio: il messaggio a ' + nome + ' parte da solo, puoi tornare al lavoro.', 'ok'); }
       else if (s.fase === 'in_partenza'){ fine = false; scrivi(e + 'Messaggio a ' + nome + ' in partenza dal PC dell\'ufficio.' + (s.pc_ok ? '' : ' Il PC adesso non risponde: parte appena torna acceso.'), mag ? 'new' : 'ok'); }

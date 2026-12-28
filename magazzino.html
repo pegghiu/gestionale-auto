@@ -42,6 +42,12 @@ button:disabled{opacity:.45;cursor:default}
 .chips{display:flex;gap:6px;overflow-x:auto}
 .chips button{flex:none;min-height:36px;padding:0 12px;border:1px solid var(--border);background:var(--surface);color:var(--text-m);border-radius:18px;font-size:13px;font-weight:600}
 .chips button[aria-pressed="true"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+.per-targa{background:#1A1A1A;color:#fff;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.per-targa span{display:block;font-size:20px;font-weight:800;letter-spacing:.04em}
+.per-targa small{display:block;font-size:13px;opacity:.8;margin-top:2px}
+.per-targa-btn{display:flex;gap:8px;flex-wrap:wrap}
+.per-targa-btn a,.per-targa-btn button{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font:inherit;font-size:15px;font-weight:600;text-decoration:none;padding:6px 10px;cursor:pointer}
+.per-targa-btn a{background:#E85A00;border-color:#E85A00}
 .notice{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:12px 14px;font-size:15px}
 ul{list-style:none;display:flex;flex-direction:column;gap:8px}
 .row{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px}
@@ -95,6 +101,10 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     <a href="interventi.html">Ore e interventi</a>
     <a href="magazzino.html" aria-current="page">Magazzino</a>
   </nav>
+  <div id="per-targa" class="per-targa" hidden>
+    <div><span id="per-targa-txt"></span><small>Quello che prendi va da solo sulla scheda di questo veicolo.</small></div>
+    <div class="per-targa-btn"><a id="per-targa-torna" href="interventi.html">Ho finito, torno indietro</a><button id="per-targa-via" type="button">Altro veicolo</button></div>
+  </div>
   <div class="sum" id="sum">Giacenze in caricamento</div>
   <div class="bar">
     <input id="cerca" type="search" inputmode="search" placeholder="Cerca codice, marca o auto, es. 85126" autocomplete="off">
@@ -139,8 +149,8 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
   <div id="p-rec" class="parti" role="group" aria-label="Targhe recenti"></div>
   <div class="p-btn">
     <button type="submit" class="p-ok">Prendo</button>
-    <button type="button" class="vedi" id="p-no">Senza targa</button>
-    <button type="button" class="vedi" id="p-x">Annulla</button>
+    <button type="button" class="vedi" id="p-no">Prendo senza targa</button>
+    <button type="button" class="vedi" id="p-x">Non prendo niente</button>
   </div>
 </form></div>
 <div id="voce" hidden><form class="box" id="v-form" autocomplete="off">
@@ -194,6 +204,26 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
     if (brembo && /^\d{5}$/.test(n)) return {id:'P'+n, code:'P '+n.slice(0,2)+' '+n.slice(2)};
     return {id:(brembo ? '' : norm(brand)+'-') + norm(raw), code:String(raw).trim().toUpperCase()};
   }
+  // ---- targa arrivata da "Ore e interventi" o da "In officina": i prelievi vanno da soli su quel veicolo ----
+  let targaFissa = '';
+  (function(){
+    let q; try { q = new URLSearchParams(location.search); } catch(e){ return; }
+    const t = norm(q.get('targa')); if (t.length < 5 || t.length > 9) return;
+    targaFissa = t;
+    const da = q.get('da') === 'ingresso' ? 'ingresso.html' : 'interventi.html';
+    $('per-targa-torna').href = da;
+    document.querySelectorAll('nav.pagine a[href^="' + da + '"]').forEach(a => { a.href = da; });
+    disegnaTargaFissa();
+  })();
+  function disegnaTargaFissa(){
+    $('per-targa').hidden = !targaFissa;
+    if (targaFissa) $('per-targa-txt').textContent = 'Ricambi per ' + targaFissa;
+  }
+  $('per-targa-via').addEventListener('click', () => {
+    targaFissa = ''; disegnaTargaFissa();
+    try { history.replaceState(null, '', location.pathname); } catch(e){}
+    toast('Da adesso al prelievo ti chiedo la targa.');
+  });
   function setState(msg){ const el=$('stato'); if(msg){ el.textContent=msg; el.hidden=false; } else el.hidden=true; }
   function toast(msg, canUndo){
     $('toast-txt').textContent = msg; $('toast-undo').hidden = !canUndo; $('toast').hidden = false;
@@ -299,6 +329,7 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
   // ---- prelievo: chiede la targa; con la targa il ricambio entra nel gestionale come DDT in ingresso ----
   function apriPresa(id){
     const s = stock.find(x => x.id === id); if (!s) return;
+    if (targaFissa){ move(id, -1, {plate: targaFissa}); return; }   // targa già nota: niente domanda, resta "Annulla" nell'avviso
     presaId = id;
     $('p-tit').textContent = 'Prendo 1 pezzo ' + s.codice + ' ' + s.marca + '. Per quale veicolo?';
     $('p-targa').value = '';
@@ -312,7 +343,7 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
   $('p-form').addEventListener('submit', ev => {
     ev.preventDefault();
     const p = norm($('p-targa').value);
-    if (!p){ toast('Scrivi la targa oppure tocca Senza targa.'); return; }
+    if (!p){ toast('Scrivi la targa oppure tocca Prendo senza targa.'); return; }
     if (p.length < 5 || p.length > 9){ toast('Controlla la targa: non sembra completa.'); return; }
     chiudiPresa(p);
   });
@@ -329,7 +360,7 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
   }
   $('voce-apri').addEventListener('click', () => {
     if (!op) return;
-    voceTipo = 'usato'; $('v-desc').value = ''; $('v-targa').value = ''; $('v-prezzo').value = ''; disegnaVoce();
+    voceTipo = 'usato'; $('v-desc').value = ''; $('v-targa').value = targaFissa; $('v-prezzo').value = ''; disegnaVoce();
     const rec = targheRecenti();
     $('v-rec').innerHTML = rec.map(p => '<button type="button" data-pl="'+esc(p)+'">'+esc(p)+'</button>').join('');
     $('v-rec').hidden = !rec.length;

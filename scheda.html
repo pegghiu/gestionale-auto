@@ -1221,10 +1221,16 @@ function init(){
   // Numero scheda formato: 26/0001 (sequenziale — caricato async da Supabase)
   const annoBreve = String(new Date().getFullYear()).slice(-2);
   SL.numeroBase = `${annoBreve}/0001`; // placeholder temporaneo
-  prossimoNumeroScheda().then(n => {
-    SL.numeroBase = n;
-    setTipoScheda(SL.tipo || '');
-  });
+  // SOLO per una scheda nuova: su una scheda esistente (?id=...) la risposta
+  // arrivava a volte dopo il caricamento e ne sostituiva il numero (es. 26/1127
+  // diventava 26/1147 al primo salvataggio).
+  if (!new URLSearchParams(window.location.search).get('id')) {
+    prossimoNumeroScheda().then(n => {
+      if (SL.id) return;            // nel frattempo è stata caricata/salvata una scheda
+      SL.numeroBase = n;
+      setTipoScheda(SL.tipo || '');
+    });
+  }
 
   // Parametri URL
   const p = new URLSearchParams(window.location.search);
@@ -3870,6 +3876,7 @@ async function caricaScheda(id){
     } else {
       SL.rapportini = s.rapportini_giornalieri || [];
     }
+    SL._rapNoti = new Set(SL.rapportini.map(r => r.numero).filter(Boolean));
 
     // Carica il riepilogo materiali (indipendente dai rapportini)
     // Se null/assente, verrà auto-popolato da renderRiepilogo al primo render.
@@ -4009,8 +4016,43 @@ function validaPerChiusura(){
 // ══════════════════════════════════════════════════════════
 // SALVA
 // ══════════════════════════════════════════════════════════
+// Prima di salvare: se nel frattempo sono arrivati rapportini da fuori (ore
+// segnate dai ragazzi, DDT confermati in automatico, prelievi di magazzino)
+// li aggiungo alla scheda. Senza questo il salvataggio (cancella + reinserisce)
+// li faceva sparire.
+async function integraRapportiniEsterni(){
+  if(!SL.id) return 0;
+  try {
+    const { data: rr, error } = await _sb.from('rapportini_giornalieri')
+      .select('id, numero, data, tecnico, note, ore, elementi, h_totali, tot_ore, tot_ricambi, totale, km, created_at, submitted_at')
+      .eq('scheda_id', SL.id);
+    if(error || !Array.isArray(rr)) return 0;
+    const noti   = SL._rapNoti || new Set();
+    const locali = new Set(SL.rapportini.map(r => r.numero).filter(Boolean));
+    const nuovi  = rr.filter(r => r.numero && !noti.has(r.numero) && !locali.has(r.numero));
+    if(!nuovi.length) return 0;
+    nuovi.forEach(r => {
+      SL.rapportini.push({
+        _id: r.id || _rapId++, _dbId: r.id, numero: r.numero, data: r.data,
+        tecnico: r.tecnico || '', note: r.note || '', ore: r.ore || [], elementi: r.elementi || [],
+        km: r.km || null, h_totali: r.h_totali || 0, tot_ore: r.tot_ore || 0,
+        tot_ricambi: r.tot_ricambi || 0, totale: r.totale || 0, submitted_at: r.submitted_at
+      });
+      noti.add(r.numero);
+    });
+    SL._rapNoti = noti;
+    // i ricambi nuovi devono entrare anche nel riepilogo
+    try { renderRapportini(); } catch(e){}
+    try { renderRiepilogo(); } catch(e){}
+    try { aggiornaTotali(); } catch(e){}
+    toast(nuovi.length === 1 ? 'Aggiunto 1 rapportino arrivato nel frattempo' : `Aggiunti ${nuovi.length} rapportini arrivati nel frattempo`, 'info');
+    return nuovi.length;
+  } catch(e){ console.warn('integraRapportiniEsterni:', e); return 0; }
+}
+
 async function salvaBozzaSilente(){
   try {
+    await integraRapportiniEsterni();
     if(!SL.numeroBase){
       SL.numeroBase = await prossimoNumeroScheda();
       setTipoScheda(SL.tipo||'');
@@ -4122,6 +4164,7 @@ async function salvaRapportiniSeparati(schedaId){
       ({ error } = await _sb.from('rapportini_giornalieri').insert(righeNoKm));
     }
     if(error) console.error('salvaRapportiniSeparati:', error);
+    SL._rapNoti = new Set(SL.rapportini.map(r => r.numero).filter(Boolean));
   } catch(e){ console.error('salvaRapportiniSeparati:', e); }
 }
 
@@ -4130,6 +4173,7 @@ async function salvaBozza(){
   console.log('💾 SALVA SCHEDA:', payload);
 
   try {
+    await integraRapportiniEsterni();
     // Genera numero scheda se nuovo. NON uso _sb.rpc('next_numero_scheda')
     // perché la RPC sul DB è bacata e restituisce sempre "26/0001".
     // prossimoNumeroScheda() fa MAX(numero) +1 dal frontend, che è corretto.
@@ -4239,8 +4283,13 @@ function stampa(){
   // Per la stampa NON è obbligatorio il tecnico (puoi stampare anche senza assegnarlo).
   // Restano obbligatori targa, modello e cliente.
   if(!SL.targa)        { toast('Inserisci la targa','err');             return; }
-  if(!SL.modello)      { toast('Inserisci il modello','err');           return; }
-  if(!SL.cliente.nome) { toast('Inserisci i dati del cliente','err');   return; }
+  // Modello e cliente: se in scheda sono vuoti li prendo dall'anagrafica; se
+  // mancano anche lì la stampa parte lo stesso con il trattino.
+  const _av = SL._anagVeicolo || null, _ac = SL._anagCliente || null;
+  const pModelloTxt = SL.modello || (_av ? [_av.marca, _av.modello].filter(Boolean).join(' ') : '');
+  const pClienteTxt = (SL.cliente && SL.cliente.nome) ||
+    (_ac ? (_ac.ragione_sociale || [_ac.cognome, _ac.nome].filter(Boolean).join(' ')) : '');
+  const pTelTxt = (SL.cliente && SL.cliente.tel) || (_ac ? (_ac.cellulare || _ac.telefono || '') : '');
 
   // Popola il documento stampabile
   const fmtData = d => d ? new Date(d).toLocaleDateString('it-IT',{day:'2-digit',month:'long',year:'numeric'}) : '—';
@@ -4267,11 +4316,11 @@ function stampa(){
   document.getElementById('pNum').textContent  = SL.numero;
   document.getElementById('pDate').textContent = fmtData(dataDoc);
   setVal('pTarga',   SL.targa);
-  setVal('pModello', SL.modello);
+  setVal('pModello', pModelloTxt);
   setVal('pAnno',    SL.anno);
   setVal('pKm',      SL.km ? SL.km.toLocaleString('it-IT') : null, SL.km ? ' km' : '');
-  setVal('pCliente', SL.cliente && SL.cliente.nome);
-  setVal('pTel',     SL.cliente && SL.cliente.tel);
+  setVal('pCliente', pClienteTxt);
+  setVal('pTel',     pTelTxt);
   setVal('pTecnico', SL.tecnico);
   setVal('pDataCons', SL.data_consegna ? fmtData(SL.data_consegna) : null);
   setVal('pProblema', SL.problema);
