@@ -50,7 +50,16 @@
     var haRip = rip && Array.isArray(rip.ricambi);
     var ricambi = [];
     if(haRip){
-      rip.ricambi.forEach(function(el){
+      // stesso ordine fisso della scheda (olio, filtro olio, antipolline, gasolio, aria, candele, dischi e pastiglie ant./post., resto)
+      var rango = function(el){
+        var d = ' ' + String(el.descrizione||'').toLowerCase() + ' ', ant = /\bant|anterior/.test(d), post = /\bpost|posterior/.test(d), f = /filtr/.test(d);
+        if(f && /olio/.test(d)) return 2; if((f && /(polline|abitacolo|clima)/.test(d)) || /antipolline/.test(d)) return 3;
+        if(f && /(gasolio|carburante|combustibile|nafta|benzina)/.test(d)) return 4; if(f && /aria/.test(d)) return 5; if(f) return 5.5;
+        if(/candel/.test(d)) return 6; if(/disc/.test(d)) return post && !ant ? 9 : 7; if(/pastigli|pattin/.test(d)) return post && !ant ? 10 : 8;
+        if(el.categoria === 'olio' || /\bolio\b/.test(d)) return 1;
+        return 50 + Math.max(0, ['olio','filtri','dischi','pastiglie','liquidi','altro'].indexOf(el.categoria));
+      };
+      rip.ricambi.map(function(el, i){ return { el:el, i:i, r:rango(el) }; }).sort(function(a, b){ return a.r - b.r || a.i - b.i; }).map(function(x){ return x.el; }).forEach(function(el){
         var q = parseFloat(el.qty)||0; if(q <= 0) return;
         var c = conSconto(q, parseFloat(el.prezzo)||0, el.sconto, el.sconto_tipo);
         ricambi.push({ codice:(el.codice||'').trim(), descrizione:(el.descrizione||'').trim(), qty:q, prezzo:c.prezzo, sconto:c.sconto, iva:el.iva_pct });
@@ -75,7 +84,7 @@
     var mdTot = haRip && rip.manodopera_totale != null ? r2(rip.manodopera_totale) : euroTot;
     var mdSc  = haRip ? (parseFloat(rip.manodopera_sconto)||0) : 0;
     var mdScTipo = haRip && rip.manodopera_sconto_tipo === 'eur' ? 'eur' : 'pct';
-    var descr = String(s.problema || '').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Manodopera';
+    var descr = String((haRip && rip.manodopera_descrizione) || s.problema || '').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Manodopera';
     var manodopera = [];
     if(mdTot > 0){
       var scPct = 0;
@@ -88,6 +97,33 @@
         var orario = mdOre > 0 ? r2(mdTot / mdOre) : 0;
         if(mdOre > 0 && Math.abs(r2(orario * mdOre) - mdTot) < 0.005) manodopera.push({ ore:mdOre, prezzo:orario, sconto:scPct, descrizione:descr });
         else manodopera.push({ ore:1, prezzo:mdTot, sconto:scPct, descrizione:descr + (mdOre > 0 ? ' (' + String(mdOre).replace('.', ',') + ' ore)' : '') });
+      }
+    }
+
+    // Sconto sul totale della scheda (riepilogo.sconto_totale): in ProMEK non c'è un campo unico,
+    // quindi va riportato sulle righe. Percentuale: si somma allo sconto di ogni riga.
+    // Euro o cifra finale: percentuale sui ricambi e il resto sulla manodopera, così l'imponibile torna al centesimo.
+    var scTot = haRip ? (parseFloat(rip.sconto_totale)||0) : 0;
+    if(scTot > 0){
+      var nettoRiga = function(x, q){ return q * x.prezzo * (1 - (x.sconto||0) / 100); };
+      var ricNetto = ricambi.reduce(function(a, x){ return a + nettoRiga(x, x.qty); }, 0);
+      var mdNetto = manodopera.reduce(function(a, x){ return a + nettoRiga(x, x.ore); }, 0);
+      var lordo = ricNetto + mdNetto, f = 1;
+      if(rip.sconto_totale_tipo === 'eur') f = Math.max(0, lordo * 1.22 - scTot) / (lordo * 1.22);
+      else if(rip.sconto_totale_tipo === 'finale') f = scTot / (lordo * 1.22);
+      else f = 1 - Math.min(100, scTot) / 100;
+      var unisci = function(x){ x.sconto = r2(100 * (1 - (1 - (x.sconto||0) / 100) * f)); };
+      if(lordo > 0 && isFinite(f) && Math.abs(f - 1) > 0.00001){
+        var esatto = rip.sconto_totale_tipo === 'eur' || rip.sconto_totale_tipo === 'finale';
+        if(!esatto){ ricambi.forEach(unisci); manodopera.forEach(unisci); }
+        else {
+          if(f < 1) ricambi.forEach(unisci);
+          var ricDopo = ricambi.reduce(function(a, x){ return a + r2(nettoRiga(x, x.qty)); }, 0);
+          var resto = r2(r2(lordo * f) - ricDopo);
+          if(manodopera.length && resto > 0){
+            manodopera = [{ ore:1, prezzo:resto, sconto:0, descrizione:descr + (mdOre > 0 ? ' (' + String(mdOre).replace('.', ',') + ' ore)' : '') }];
+          } else if(f < 1){ manodopera.forEach(unisci); }
+        }
       }
     }
 
@@ -163,6 +199,8 @@
         var tipo = b.getAttribute('data-tipo');
         blocca(true); scrivi('Preparo ' + TIPI[tipo] + '…');
         try {
+          // dalla pagina della scheda: prima salva e mette il suffisso del documento scelto
+          if(typeof scheda.prima === 'function'){ scrivi('Salvo la scheda…'); await scheda.prima(tipo, b.getAttribute('data-sub')); scrivi('Preparo ' + TIPI[tipo] + '…'); }
           var job = await prepara(sb, scheda.id, tipo, b.getAttribute('data-sub'));
           if(!job.manodopera.length && !job.ricambi.length){ scrivi('La scheda non ha né ore né ricambi: non c’è niente da scrivere.', '#B82020'); blocca(false); return; }
           var esito = await invia(job);

@@ -71,6 +71,11 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
 .vei .azioni{display:flex;gap:8px;flex-wrap:wrap}
 .vei button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:600}
 .vei button.via{color:var(--bad)}
+.vei a.az{display:inline-flex;align-items:center;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:600;text-decoration:none}
+.vei a.az.pri{background:var(--accent);border-color:var(--accent);color:#FFF}
+.vei details.altro{flex:1 1 100%}
+.vei details.altro summary{display:inline-flex;align-items:center;min-height:36px;color:var(--text-m);font-size:13px;font-weight:600;cursor:pointer}
+.vei details.altro .azioni{margin-top:6px}
 .vei button[aria-pressed="true"]{background:var(--dark);border-color:var(--dark);color:#FFF}
 .vei button.c-ok[aria-pressed="true"]{background:var(--ok);border-color:var(--ok)}
 .seg{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:6px;padding:2px 7px;margin-right:4px}
@@ -175,6 +180,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
       <div id="auto-nota" class="aiuto" hidden></div>
       <button id="manda-btn" class="pieno scuro" type="button">Manda su WhatsApp con la foto</button>
       <button id="manda-testo-btn" class="link" type="button">Manda solo il testo</button>
+      <button id="manda-mail" class="link" type="button">Manda per mail</button>
       <button id="manda-no" class="link grigio" type="button">Non serve</button>
     </div>
     <div id="auto-esito" class="esito" hidden style="white-space:pre-wrap"></div>
@@ -527,6 +533,21 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   $('manda-no').addEventListener('click', () => { $('manda').hidden = true; });
   $('manda-testo-btn').addEventListener('click', () => invia(false));
   $('manda-btn').addEventListener('click', () => invia(true));
+  // per mail (28/12/2026): si apre il programma di posta con oggetto e testo già scritti; l'indirizzo si mette lì prima di inviare
+  $('manda-mail').addEventListener('click', () => {
+    // oggetto: veicolo e targa; tutto il resto (telaio, motore, immatricolazione, ricambi) nel corpo
+    const u = ultimo, ric = $('ricambi').value.trim();
+    const oggetto = [u.modello, (u.targa.length === 17 ? 'telaio ' : '') + u.targa].filter(Boolean).join(' ');
+    const testo = [ric ? 'Ricambi: ' + ric : '',
+      u.telaio && u.telaio !== u.targa ? 'Telaio ' + u.telaio : '',
+      [u.motore ? 'Motore ' + u.motore : '', u.kw ? String(u.kw).replace('.', ',') + ' kW' : ''].filter(Boolean).join(' · '),
+      u.imm ? 'Immatricolazione ' + u.imm : '',
+      '', 'Paghera Auto'].filter((x, i, a) => x || i === a.length - 2).join('\n');
+    chiama('ing_ordine', { p_targa: ultimo.targa, p_ricambi: ric, p_foto: ultimo.percorso || '', p_telaio: ultimo.telaio || '', p_modello: ultimo.modello || '' }, true).then(() => caricaOrdini());
+    try { navigator.clipboard.writeText(testo); } catch(e){}
+    location.href = 'mailto:?subject=' + encodeURIComponent(oggetto) + '&body=' + encodeURIComponent(testo);
+    toast('Si apre la posta: scrivi l\'indirizzo e invia. Il testo è anche copiato.');
+  });
   async function invia(conFoto){
     const testo = testoMsg();
     // la richiesta resta nel gestionale (elenco "Ricambi richiesti")
@@ -580,9 +601,15 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
         azioni = '<button type="button" class="c-ok" data-g="c" data-id="' + v.id + '" aria-pressed="' + (s === 'c') + '">C\'è</button>'
                + '<button type="button" data-g="u" data-id="' + v.id + '" aria-pressed="' + (s === 'u') + '">Uscito</button>';
       } else {
-        azioni = '<button type="button" class="via" data-esce="' + v.id + '">Uscito</button>'
+        // 28/12/2026: in primo piano quello che si fa di più (ore, ricambi); "Uscito" e il resto sotto "Altro"
+        const tq = encodeURIComponent(v.targa || '');
+        azioni = '<a class="az pri" href="interventi.html?targa=' + tq + '">Segna ore</a>'
+               + '<a class="az" href="magazzino.html?targa=' + tq + '&da=ingresso">Ricambi dal magazzino</a>'
+               + '<details class="altro"><summary>Altro</summary><div class="azioni">'
+               + '<button type="button" class="via" data-esce="' + v.id + '">Uscito</button>'
                + (ufficio && v.foto ? '<button type="button" data-foto="' + esc(v.foto) + '">Foto</button>' : '')
-               + (v.mio || ufficio ? '<button type="button" data-annulla="' + v.id + '">Registrato per sbaglio</button>' : '');
+               + (v.mio || ufficio ? '<button type="button" data-annulla="' + v.id + '">Registrato per sbaglio</button>' : '')
+               + '</div></details>';
       }
       return '<li class="vei"><div class="vei-top"><div class="t"><div class="tg">' + esc(v.targa) + '</div>' + (segni ? '<div>' + segni + '</div>' : '') + righe + '</div></div><div class="azioni">' + azioni + '</div></li>';
     }).join('') : '<li class="empty">Nessun veicolo registrato in officina.</li>';

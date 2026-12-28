@@ -98,6 +98,14 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
   </nav>
   <div id="stato" class="notice" hidden></div>
 
+  <div id="avviso-cli" class="card" hidden>
+    <h2 id="avc-tit"></h2>
+    <div id="avc-testo" class="aiuto"></div>
+    <div id="avc-num-box" hidden><label for="avc-num">Cellulare del cliente</label><input id="avc-num" type="tel" inputmode="tel" placeholder="es. 335 1234567"></div>
+    <button id="avc-si" class="link" type="button">Avvisa il cliente</button>
+    <button id="avc-no" class="link" type="button" style="border-style:solid;border-color:var(--border);color:var(--text-m)">Non adesso</button>
+  </div>
+
   <form id="vista-n" autocomplete="off" novalidate>
     <div class="card">
       <h2>Cosa segni?</h2>
@@ -256,7 +264,16 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   function riprendiBozzaForm(){
     let b = null;
     try { b = JSON.parse(sessionStorage.getItem(BOZZA) || 'null'); sessionStorage.removeItem(BOZZA); } catch(e){}
-    if (!b || Date.now() - b.quando > 3 * 3600000) return;
+    if (!b || Date.now() - b.quando > 3 * 3600000){
+      // arrivo da "In officina" con la targa già scelta (interventi.html?targa=XX)
+      let tq = ''; try { tq = norm(new URLSearchParams(location.search).get('targa') || ''); } catch(e){}
+      if (tq){
+        $('targa').value = tq;
+        try { history.replaceState(null, '', location.pathname); } catch(e){}
+        disegnaVeicolo(); riepiloga(); cerca();
+      }
+      return;
+    }
     tipo = TIPI[b.tipo] ? b.tipo : 'lavoro'; olio = b.olio || ''; divisione = b.divisione || 'OFFICINA'; esito = b.esito || ''; targaMag = b.targaMag || '';
     $('targa').value = b.targa || ''; $('km').value = b.km || ''; $('note').value = b.note || ''; $('litri').value = b.litri || ''; $('olio-altro').value = b.olioAltro || ''; $('da-fare').value = b.daFare || '';
     if (Array.isArray(b.righe) && b.righe.length) righe = b.righe.map(r => ({ id: rigaId++, nome: r.nome || '', ore: Number(r.ore) || 0 }));
@@ -415,12 +432,39 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       if (!d) return;
       if (!d.ok){ toast(d.errore || 'Non registrato.'); return; }
       ultimo = d.id; cercata = null; targaMag = targa;
+      const conclusoOra = tipo === 'lavoro' && esito === 'si';
       if (tipo === 'lavoro' && esito) chiama('int_esito', { p_id: d.id, p_concluso: esito === 'si', p_da_fare: daFare }, true);
       accoda({ id: d.id, codice: d.codice, quando: Date.now(), divisione: d.divisione || divisione, targa, km, ore, olio: tipoOlio, litri, note: d.note != null ? d.note : note });
       const tot = ore.reduce((a,o) => a + o.ore, 0);
       toast((tot ? fmtH(tot) + ' h registrate' : 'Registrato') + ' su ' + targa + ', scheda ' + d.numero + (d.nuova ? ' (nuova)' : '') + '.', true);
+      proponiAvviso(conclusoOra ? { id: d.id, targa } : null);
       azzera(); await carica(true); window.scrollTo({top:0, behavior:'smooth'});
     } finally { sending = false; $('ok').disabled = false; }
+  });
+  // ---------- avviso al cliente (28/12/2026) ----------
+  // Lavoro concluso: il ragazzo chiede l'avviso; il PC dell'ufficio prepara la chat WhatsApp e Invio lo preme l'ufficio.
+  let avviso = null;
+  function proponiAvviso(a){
+    avviso = a; $('avviso-cli').hidden = !a; if (!a) return;
+    $('avc-tit').textContent = a.targa + ' è pronta: avvisi il cliente?';
+    $('avc-testo').textContent = 'Il messaggio "veicolo pronto per il ritiro" viene preparato sul WhatsApp dell\'ufficio, che lo controlla e lo invia.';
+    $('avc-num').value = ''; $('avc-num-box').hidden = true; $('avc-si').hidden = false; $('avc-si').disabled = false; $('avc-no').textContent = 'Non adesso';
+  }
+  $('avc-no').addEventListener('click', () => proponiAvviso(null));
+  $('avc-si').addEventListener('click', async () => {
+    if (!avviso) return;
+    const a = avviso; $('avc-si').disabled = true;
+    const r = await chiama('op_avviso_cliente', { p_id: a.id, p_numero: $('avc-num').value.trim() });
+    $('avc-si').disabled = false;
+    if (!r || avviso !== a) return;
+    if (!r.ok){
+      if (r.serve_numero){ $('avc-num-box').hidden = false; $('avc-testo').textContent = r.errore + ' Scrivilo qui sotto, oppure lascia fare all\'ufficio.'; $('avc-num').focus(); }
+      else $('avc-testo').textContent = r.errore || 'Avviso non registrato. Riprova.';
+      return;
+    }
+    $('avc-tit').textContent = r.doppio ? a.targa + ': avviso già chiesto' : a.targa + ': avviso ' + (r.diretto ? 'in partenza' : 'passato all\'ufficio');
+    $('avc-testo').textContent = r.doppio ? 'Per questa scheda c\'è già un avviso delle ultime ore: non serve altro.' : r.diretto ? 'Il messaggio parte da solo dal PC dell\'ufficio.' : 'Il messaggio viene preparato sul PC dell\'ufficio, che lo invia al cliente.';
+    $('avc-num-box').hidden = true; $('avc-si').hidden = true; $('avc-no').textContent = 'Chiudi';
   });
   async function registraAltro(){
     if (righe.some(r => r.ore > 0 && !r.nome)){ toast('Scegli di chi sono le ore.'); return; }
@@ -438,6 +482,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     } finally { sending = false; $('ok').disabled = false; }
   }
   async function annulla(id){
+    if (avviso && avviso.id === id) proponiAvviso(null);
     const inCoda = togliDaCoda(id);              // non ancora mandato al foglio: non ci andrà
     const d = await chiama('int_annulla', { p_id: id }); if (!d) return;
     toast(!d.ok ? d.errore || 'Annullo non riuscito.' : 'Inserimento annullato.' + (FOGLIO.attivo && invioFoglio && !DEMO && !inCoda ? ' Sul foglio Google la riga resta: avvisa l\'ufficio.' : ''));
@@ -617,6 +662,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     }
     if (fn === 'int_registra_altro'){ const id = 'p' + Date.now(); prova.oggi.unshift({id, tipo:a.p_tipo, ora:new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), targa:'', numero:'', ore:a.p_ore, olio:'', litri:null, note:a.p_note, annullabile:true}); return { ok:true, id }; }
     if (fn === 'int_cerca') return { targa: a.p_targa, scheda: a.p_targa === 'AB123CD' ? {numero:'26/0388', targa:'AB123CD', modello:'Fiat 500', divisione:'OFFICINA', km:60100, data:'2026-11-18'} : null };
+    if (fn === 'op_avviso_cliente') return a.p_numero ? { ok:true, diretto:false } : { ok:false, serve_numero:true, errore:'Manca il cellulare del cliente.' };
     if (fn === 'int_annulla'){ prova.oggi = prova.oggi.filter(x => x.id !== a.p_id); return { ok:true }; }
     return {};
   }

@@ -85,7 +85,7 @@ body{
 /* ── KPI STRIP ───────────────────────────────────────────── */
 .kpi-strip{
   display:grid;
-  grid-template-columns:repeat(5,1fr);
+  grid-template-columns:repeat(3,1fr);
   gap:10px;
   margin-bottom:24px;
 }
@@ -123,6 +123,9 @@ body{
 .voce-n{flex:none;font-size:12px;color:var(--text-m);text-align:right;white-space:nowrap}
 .voce-n strong{color:var(--text);font-size:18px;font-weight:800}
 .voci.grandi .voce{min-height:92px;border-left:4px solid #E85A00}
+.voci.grandi.tre{grid-template-columns:repeat(3,1fr)}
+.voci.grandi.tre .voce{min-height:112px}
+@media (max-width:1000px){ .voci.grandi.tre{grid-template-columns:1fr} }
 .voci.grandi .voce-ic{width:52px;height:52px;font-size:26px;background:#FFF3EC}
 .voci.grandi .voce-t b{font-size:18px}
 details.vecchie summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px}
@@ -321,29 +324,33 @@ body.semplice .voci.grandi .voce{min-height:104px}
     <span class="ddt-alert-cta" style="color:var(--red)">Gestisci resi →</span>
   </a>
 
-  <!-- Menu: le pagine raggruppate per quello che si fa (dicembre 2026). Gli id dei contatori sono quelli di prima. -->
+  <!-- Menu (28/12/2026): in alto le tre pagine più usate, poi ricambi; il resto in "Altro". Gli id dei contatori sono quelli di prima. -->
   <div class="gruppo">
     <div class="gruppo-tit" style="display:flex;justify-content:space-between;gap:10px"><span>Ogni giorno in officina</span><a href="officina.html" style="color:#C04800;text-decoration:none;letter-spacing:.04em">Menu dei ragazzi →</a></div>
-    <div class="voci grandi">
-      <a href="ingresso.html" class="voce">
-        <span class="voce-ic" aria-hidden="true">🚗</span>
-        <span class="voce-t"><b>In officina</b><small>Registra un veicolo che entra, vedi chi c'è, giro piazzale</small></span>
-        <span class="voce-n"><strong id="mOfficina">—</strong> veicoli</span>
-      </a>
+    <div class="voci grandi tre">
       <a href="schede.html" class="voce">
         <span class="voce-ic" aria-hidden="true">🔧</span>
-        <span class="voce-t"><b>Schede di lavoro</b><small>Tutte le schede aperte, nuove schede e preventivi</small></span>
+        <span class="voce-t"><b>Schede di lavoro</b><small>Schede aperte, nuove schede, sconti e stampa</small></span>
         <span class="voce-n"><strong id="mRapAperti">—</strong> aperte</span>
+      </a>
+      <a href="ingresso.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">🚗</span>
+        <span class="voce-t"><b>In officina</b><small>Veicoli presenti, nuovo ingresso, ricambi da ordinare</small></span>
+        <span class="voce-n"><strong id="mOfficina">—</strong> veicoli</span>
       </a>
       <a href="interventi.html" class="voce">
         <span class="voce-ic" aria-hidden="true">🕒</span>
         <span class="voce-t"><b>Ore e interventi</b><small>Segna ore, olio e lavoro fatto su un veicolo</small></span>
-        
+      </a>
+    </div>
+    <div class="voci" style="margin-top:10px">
+      <a href="ingresso.html#card-ordini" class="voce">
+        <span class="voce-ic" aria-hidden="true">🛒</span>
+        <span class="voce-t"><b>Ricambi richiesti</b><small>Cosa è stato chiesto ai ricambisti, per targa o per pezzo</small></span>
       </a>
       <a href="magazzino.html" class="voce">
         <span class="voce-ic" aria-hidden="true">📦</span>
         <span class="voce-t"><b>Magazzino</b><small>Prendi o carica ricambi, giacenze</small></span>
-        
       </a>
     </div>
   </div>
@@ -352,22 +359,30 @@ body.semplice .voci.grandi .voce{min-height:104px}
 
   <div id="menuCompleto">
   <div class="gruppo">
-    <div class="gruppo-tit">Ricambi e fornitori</div>
+    <div class="gruppo-tit">Da sistemare</div>
     <div class="voci">
       <a href="ddt.html" class="voce">
         <span class="voce-ic" aria-hidden="true">📄</span>
-        <span class="voce-t"><b>DDT in arrivo</b><small>Bolle dei fornitori da confermare sulle schede</small></span>
-        <span class="voce-n"><strong id="mDdtAttesa">—</strong> da confermare</span>
+        <span class="voce-t"><b>DDT da sistemare</b><small>Le bolle entrano in scheda da sole: qui restano solo quelle senza targa o senza scheda</small></span>
+        <span class="voce-n"><strong id="mDdtAttesa">—</strong> in attesa<br><strong id="mOrfani" style="font-size:14px">—</strong> senza scheda</span>
+      </a>
+      <a href="rendimento.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">📈</span>
+        <span class="voce-t"><b>Rapporto di rendimento</b><small>Ore segnate e ore fatturate, mese per mese</small></span>
+      </a>
+    </div>
+  </div>
+
+  <details class="gruppo vecchie">
+    <summary class="gruppo-tit">Altro</summary>
+    <div class="voci">
+      <a href="interventi-lista.html" class="voce">
+        <span class="voce-ic" aria-hidden="true">📋</span>
+        <span class="voce-t"><b>Interventi inseriti</b><small>Ore e lavori segnati dai ragazzi, in tabella</small></span>
       </a>
       <a href="ddt-orfani.html" class="voce">
         <span class="voce-ic" aria-hidden="true">🔗</span>
         <span class="voce-t"><b>DDT senza scheda</b><small>Ricambi arrivati per una targa che non ha la scheda</small></span>
-        <span class="voce-n"><strong id="mOrfani">—</strong> da gestire</span>
-      </a>
-      <a href="ingresso.html#card-ordini" class="voce">
-        <span class="voce-ic" aria-hidden="true">🛒</span>
-        <span class="voce-t"><b>Ricambi richiesti</b><small>Cosa è stato chiesto ai ricambisti, per targa o per pezzo</small></span>
-        
       </a>
       <a href="resi.html" class="voce">
         <span class="voce-ic" aria-hidden="true">↩️</span>
@@ -375,44 +390,15 @@ body.semplice .voci.grandi .voce{min-height:104px}
         <span class="voce-n"><strong id="mResiAperti">—</strong> aperti · <strong id="mResiNc">—</strong> NC</span>
       </a>
     </div>
-  </div>
-
-  <div class="gruppo">
-    <div class="gruppo-tit">Controllo</div>
-    <div class="voci">
-      <a href="interventi-lista.html" class="voce">
-        <span class="voce-ic" aria-hidden="true">📋</span>
-        <span class="voce-t"><b>Interventi inseriti</b><small>Ore e lavori segnati dai ragazzi, in tabella</small></span>
-        
-      </a>
-      <a href="rendimento.html" class="voce">
-        <span class="voce-ic" aria-hidden="true">📈</span>
-        <span class="voce-t"><b>Rapporto di rendimento</b><small>Ore segnate e ore fatturate, mese per mese</small></span>
-        
-      </a>
-    </div>
-  </div>
-
-  <details class="gruppo vecchie">
-    <summary class="gruppo-tit">Pagine vecchie, non più in uso</summary>
-    <div class="voci">
-      <a href="rapportino.html" class="voce">
-        <span class="voce-ic" aria-hidden="true">🗒️</span>
-        <span class="voce-t"><b>Rapportino</b><small>Vecchia pagina dei rapportini</small></span>
-        
-      </a>
-      <a href="fattura.html" class="voce">
-        <span class="voce-ic" aria-hidden="true">🧾</span>
-        <span class="voce-t"><b>Fattura elettronica</b><small>Non collegata: le fatture si fanno su ProMEK</small></span>
-        <span class="voce-n"><strong id="mFatBozze">—</strong> bozze</span>
-      </a>
-      <a href="report.html" class="voce">
-        <span class="voce-ic" aria-hidden="true">📊</span>
-        <span class="voce-t"><b>Report efficienza</b><small>Vecchio report, sostituito dal rapporto di rendimento</small></span>
-        
-      </a>
-    </div>
   </details>
+
+  <!-- Pagine vecchie (Rapportino, Fattura elettronica, Report efficienza): tolte dal menu il 28/12/2026 perché non usate.
+       Le pagine restano nel sito; per rimetterle basta togliere "hidden". -->
+  <div hidden>
+    <a href="rapportino.html">Rapportino</a>
+    <a href="fattura.html">Fattura elettronica <strong id="mFatBozze">—</strong></a>
+    <a href="report.html">Report efficienza</a>
+  </div>
 
   <!-- KPI -->
   <div class="section-head">
@@ -421,31 +407,25 @@ body.semplice .voci.grandi .voce{min-height:104px}
   </div>
 
   <div class="kpi-strip">
-    <div class="kpi-card info" onclick="location.href='rapportino.html'">
+    <div class="kpi-card info" onclick="location.href='ingresso.html'">
+      <div class="kpi-val" id="kOff">—</div>
+      <div class="kpi-lbl">Veicoli in officina</div>
+    </div>
+    <div class="kpi-card info" onclick="location.href='schede.html'">
       <div class="kpi-val" id="kRap">—</div>
-      <div class="kpi-lbl">Rapportini aperti</div>
+      <div class="kpi-lbl">Schede aperte</div>
     </div>
-    <div class="kpi-card warn" onclick="location.href='fattura.html'">
-      <div class="kpi-val" id="kFat">—</div>
-      <div class="kpi-lbl">Da fatturare</div>
-    </div>
-    <div class="kpi-card money" onclick="location.href='fattura.html'">
-      <div class="kpi-val" id="kMese">—</div>
-      <div class="kpi-lbl">Fatturato mese</div>
-    </div>
-    <div class="kpi-card warn" onclick="location.href='ddt.html#mag'">
-      <div class="kpi-val" id="kScorte">—</div>
-      <div class="kpi-lbl">Scorte basse</div>
-    </div>
-    <div class="kpi-card ok" onclick="location.href='ddt.html'">
+    <div class="kpi-card warn" onclick="location.href='ddt.html'">
       <div class="kpi-val" id="kDdt">—</div>
-      <div class="kpi-lbl">DDT in attesa</div>
+      <div class="kpi-lbl">DDT da sistemare</div>
     </div>
+    <!-- riquadri vecchi (fatture, scorte): leggevano tabelle vuote, nascosti il 28/12/2026 -->
+    <div hidden><span id="kFat"></span><span id="kMese"></span><span id="kScorte"></span></div>
   </div>
 
   <div class="section-head">
     <span class="section-title">Attività recente</span>
-    <a href="rapportino.html" class="section-link">Vedi tutto →</a>
+    <a href="schede.html" class="section-link">Vedi tutto →</a>
   </div>
 
   <div class="activity" id="activityList">
@@ -542,7 +522,7 @@ async function caricaKpi(){
 
 // veicoli in officina adesso (registro ingressi)
 async function caricaOfficina(){
-  try { const r = await _sb.rpc('ing_dati', { p_token: null }); if (r.data && r.data.veicoli) document.getElementById('mOfficina').textContent = r.data.veicoli.length; } catch(e){}
+  try { const r = await _sb.rpc('ing_dati', { p_token: null }); if (r.data && r.data.veicoli){ document.getElementById('mOfficina').textContent = r.data.veicoli.length; document.getElementById('kOff').textContent = r.data.veicoli.length; } } catch(e){}
 }
 
 function renderKpi(d){
@@ -559,7 +539,7 @@ function renderKpi(d){
   // Alert DDT
   const nDdt = d.ddt_in_attesa ?? 0;
   const alert = document.getElementById('ddtAlert');
-  if(nDdt > 0){
+  if(false && nDdt > 0){
     alert.style.display = 'flex';
     document.getElementById('ddtAlertNum').textContent =
       nDdt + (nDdt===1?' DDT':' DDT');
@@ -679,10 +659,12 @@ async function caricaAttivita(){
   try {
     const { data: raps } = await _sb.from('rapportini')
       .select('id,numero,targa,modello,stato,updated_at,totale')
+      .neq('stato','prova')
       .order('updated_at',{ascending:false}).limit(5);
 
     const { data: ddts } = await _sb.from('ddt_in_arrivo')
       .select('id,email_oggetto,targa_estratta,created_at,stato,ddt_estratto')
+      .neq('stato','prova')
       .order('created_at',{ascending:false}).limit(4);
 
     const attivita = [
@@ -718,7 +700,7 @@ function renderAttivita(lista){
     return;
   }
   el.innerHTML = lista.map(a=>{
-    const link = a.tipo==='rap' ? `rapportino.html?id=${a.id}`
+    const link = a.tipo==='rap' ? `scheda.html?id=${a.id}`
                : a.tipo==='fat' ? `fattura.html?id=${a.id}`
                : `ddt.html`;
     const statoStyle = {

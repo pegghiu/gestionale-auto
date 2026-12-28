@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261227c"></script>
+<script src="promek.js?v=20261228t"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -730,7 +730,9 @@ button.btn-blocked:hover{background:var(--ok)}
         </table>
       </div>
       <div style="padding:10px 16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-        <button class="btn btn-s btn-sm" onclick="aggiungiRigaRiepilogo()">+ Aggiungi materiale</button>
+        <button class="btn btn-s btn-sm" onmousedown="aggiungiRigaDaMouse(event)" onclick="if(!window._riepAggDaMouse) aggiungiRigaRiepilogo(); window._riepAggDaMouse=false">+ Aggiungi materiale</button>
+        <button class="btn btn-s btn-sm" type="button" onmousedown="aggiungiTestoDaMouse(event)" onclick="if(!window._riepAggDaMouse) aggiungiRigaTesto(); window._riepAggDaMouse=false" title="Una riga di solo testo, senza quantità né prezzo" style="margin-left:8px">+ Riga di testo</button>
+        <button class="btn btn-s btn-sm" type="button" onclick="prendiDalMagazzino()" title="Apre il magazzino con la targa di questa scheda: quello che prendi entra da solo nella scheda" style="margin-left:8px">📦 Prendi dal magazzino</button>
         <div style="font-size:11px;color:var(--text-m)" id="riepInfoOverride"></div>
       </div>
     </div>
@@ -752,6 +754,19 @@ button.btn-blocked:hover{background:var(--ok)}
     </div>
     <div style="background:#F7F6F3;padding:12px 20px;border-top:1px solid var(--border)">
       <div class="totali" style="padding:0">
+        <div class="tot-row" id="rScTot" style="align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+          <span class="l">Sconto sul totale <small id="scTotInfo" style="color:var(--accent);font-weight:700"></small></span>
+          <span class="v" style="display:flex;gap:6px;align-items:center;justify-content:flex-end">
+            <input type="number" id="scTotVal" step="0.01" min="0" inputmode="decimal" placeholder="0"
+              onchange="modScontoTotale()" style="width:90px;font-size:15px;padding:6px 8px;text-align:right" title="Sconto su tutta la scheda">
+            <select id="scTotTipo" onchange="modScontoTotale()" style="font-size:14px;padding:6px 4px" title="Come vuoi indicare lo sconto">
+              <option value="pct">% di sconto</option>
+              <option value="eur">€ di sconto (IVA compresa)</option>
+              <option value="finale">€ totale da pagare</option>
+            </select>
+          </span>
+        </div>
+        <div class="tot-row" id="rLordo" style="display:none"><span class="l">Totale prima dello sconto</span><span class="v" id="tLordo" style="text-decoration:line-through;color:var(--text-m)">€ 0,00</span></div>
         <div class="tot-row"><span class="l">Imponibile</span><span class="v" id="tImp">€ 0,00</span></div>
         <div class="tot-row" id="r22"><span class="l">IVA 22%</span><span class="v" id="t22">€ 0,00</span></div>
         <div class="tot-row" id="r10" style="display:none"><span class="l">IVA 10%</span><span class="v" id="t10">€ 0,00</span></div>
@@ -1014,6 +1029,7 @@ button.btn-blocked:hover{background:var(--ok)}
   <!-- TOTALI -->
   <div class="pdoc-totals-wrap">
     <div class="pdoc-totals">
+      <div class="pdoc-tot-row" id="pSc" style="display:none"><span class="l" id="pScLbl">Sconto</span><span class="v" id="pScVal">€ 0,00</span></div>
       <div class="pdoc-tot-row"><span class="l">Imponibile</span><span class="v" id="pImp">€ 0,00</span></div>
       <div class="pdoc-tot-row" id="p22"><span class="l">IVA 22%</span><span class="v" id="pT22">€ 0,00</span></div>
       <div class="pdoc-tot-row final"><span class="l">Totale</span><span class="v" id="pTot">€ 0,00</span></div>
@@ -1304,6 +1320,7 @@ const TIPI_SCHEDA = {
   'CAF':{ label:'-CAF',   desc:'Conclusa da fatturare — lavoro chiuso, fattura da emettere (di solito a fine mese, raggruppata)', colore:'#A8341A', bg:'#FCEAE3' },
   'CP': { label:'-CP',    desc:'Pagata — incasso ricevuto, fattura non ancora emessa',               colore:'#1A4FAA', bg:'#EBF0FD' },
   'V':  { label:'-V',     desc:'Veicolo in vendita o già venduto',                                   colore:'#534AB7', bg:'#EEEDFE' },
+  'SF': { label:'-SF',   desc:'Segue fattura — documento non fiscale emesso, la fattura arriva dopo',     colore:'#A8341A', bg:'#FCEAE3' },
   'R':  { label:'-R',     desc:'Pagata con scontrino fiscale — chiusa con corrispettivo',            colore:'#1F7A35', bg:'#E6F5EB' },
   'F':  { label:'-F',     desc:'Fatturata — fattura emessa e collegata a questa scheda',             colore:'#1F7A35', bg:'#E6F5EB' },
   'FF': { label:'-FF',    desc:'Fatturata su altro veicolo — costi imputati a targa diversa',       colore:'#706C65', bg:'#F0EDE8' },
@@ -1691,7 +1708,7 @@ function rpUpdOra(id, field, val){
 }
 
 function rpAggiungiRicambio(){
-  _rpRic.push({id:_rpRicId++, codice:'', descrizione:'', qty:1, prezzo:0});
+  _rpRic.push({id:_rpRicId++, codice:'', descrizione:'', qty:1, prezzo:''});
   rpRenderRic();
 }
 
@@ -1709,7 +1726,7 @@ function rpRenderRic(){
       <input type="text" value="${r.descrizione}" placeholder="Descrizione *"
         oninput="rpUpdRic(${r.id},'descrizione',this.value)"
         style="padding:7px;border:1px solid var(--border);border-radius:var(--rs);font-size:13px">
-      <input type="number" value="${r.qty}" min="1" step="1"
+      <input type="number" value="${r.qty||''}" min="0" step="any" placeholder="q.tà"
         oninput="rpUpdRic(${r.id},'qty',this.value)"
         style="padding:7px;border:1px solid var(--border);border-radius:var(--rs);font-size:13px;text-align:right">
       <div style="display:flex;align-items:center;gap:4px">
@@ -1959,14 +1976,14 @@ function renderRapportini(){
           ${susp?` <span class="warn-pill" title="Prezzo importato senza listino del fornitore — modifica il valore qui sotto"><span class="dot"></span>prezzo?</span>`:''}
         </td>
         <td style="text-align:right">
-          <input type="number" step="0.01" min="0" value="${el.qty||0}"
+          <input type="number" step="0.01" min="0" value="${el.qty||''}" placeholder="q.tà"
             onclick="event.stopPropagation()"
             onchange="modRicambio('${rapKey}',${elIdx},'qty',this.value)"
             style="width:60px;font-size:12px;padding:4px 6px;text-align:right">
         </td>
         <td style="text-align:right">
           <div style="display:inline-flex;align-items:center;gap:2px">
-            <input type="number" step="0.01" min="0" value="${el.prezzo||0}"
+            <input type="number" step="0.01" min="0" value="${el.prezzo||''}" placeholder="prezzo"
               onclick="event.stopPropagation()"
               onchange="modRicambio('${rapKey}',${elIdx},'prezzo',this.value)"
               style="width:70px;font-size:12px;padding:4px 6px;text-align:right">
@@ -2754,6 +2771,81 @@ const RIEP_CAT_LABEL = {
   pastiglie:'Pastiglie', liquidi:'Liquidi', altro:'Altro'
 };
 
+// Posizione di un ricambio nell'ordine fisso dei tagliandi (numero più basso = più in alto)
+function rangoTagliando(el){
+  if (el.tipo_riga === 'testo') return 90;   // le righe di testo stanno in fondo ai materiali, nell'ordine in cui sono state scritte
+  const d = ' ' + String(el.descrizione||'').toLowerCase() + ' ';
+  const ant = /\bant|anterior/.test(d), post = /\bpost|posterior/.test(d);
+  const filtro = /filtr/.test(d);
+  if (filtro && /olio/.test(d)) return 2;
+  if (filtro && /(polline|abitacolo|clima)/.test(d)) return 3;
+  if (/antipolline/.test(d)) return 3;
+  if (filtro && /(gasolio|carburante|combustibile|nafta|benzina)/.test(d)) return 4;
+  if (filtro && /aria/.test(d)) return 5;
+  if (filtro) return 5.5;
+  if (/candel/.test(d)) return 6;
+  if (/disc/.test(d)) return post && !ant ? 9 : 7;
+  if (/pastigli|pattin/.test(d)) return post && !ant ? 10 : 8;
+  if (el.categoria === 'olio' || /\bolio\b/.test(d)) return 1;
+  return 50 + Math.max(0, RIEP_CATEGORIE.indexOf(el.categoria));
+}
+function ordinaRicambiTagliando(lista){
+  return lista.map((el,i)=>({el,i,r:rangoTagliando(el)})).sort((a,b)=> a.r - b.r || a.i - b.i).map(x=>x.el);
+}
+
+// ── PREZZI DELLE BATTERIE (28/12/2026) ───────────────────────────────
+// Il gestionale ricorda i prezzi delle batterie messi nelle schede e li propone
+// sotto la descrizione quando una riga parla di batteria e non ha ancora il prezzo.
+let _BATT = null, _BATT_CARICO = false;
+function _battNorm(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+async function caricaPrezziBatterie(){
+  if (_BATT_CARICO) return; _BATT_CARICO = true;
+  try {
+    let r = await _sb.from('rapportini').select('numero,data,riepilogo_override')
+      .neq('stato','prova').ilike('riepilogo_override->>ricambi','%batteri%')
+      .order('data',{ascending:false}).limit(80);
+    if (r.error) r = await _sb.from('rapportini').select('numero,data,riepilogo_override')
+      .neq('stato','prova').order('data',{ascending:false}).limit(300);
+    const visti = {}, lista = [];
+    (r.data||[]).forEach(s=>{
+      if (s.numero === SL.numero) return;
+      ((s.riepilogo_override && s.riepilogo_override.ricambi) || []).forEach(el=>{
+        const p = parseFloat(el.prezzo)||0, k = _battNorm(el.descrizione);
+        if (!/batteri/i.test(el.descrizione||'') || p <= 0 || visti[k]) return;
+        visti[k] = true;
+        lista.push({ descrizione:String(el.descrizione||'').trim(), codice:String(el.codice||'').trim(), prezzo:p, data:s.data, numero:s.numero, k });
+      });
+    });
+    _BATT = lista;
+  } catch(e){ console.warn('prezzi batterie:', e); _BATT = []; }
+  if (_BATT.length) renderRiepilogo();
+}
+function proposteBatteria(el){
+  if (el.tipo_riga === 'testo') return '';
+  if (!/batteri/i.test(el.descrizione||'') || (parseFloat(el.prezzo)||0) > 0) return '';
+  if (_BATT === null) { caricaPrezziBatterie(); return ''; }
+  if (!_BATT.length) return '';
+  const k = _battNorm(el.descrizione);
+  const uguale = _BATT.filter(b=>b.k === k), altri = _BATT.filter(b=>b.k !== k);
+  const scelte = uguale.concat(altri).slice(0, 5);
+  const gg = d => d ? String(d).slice(0,10).split('-').reverse().slice(0,2).join('/') : '';
+  return `<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--text-m)">
+    <span>Prezzi già usati:</span>` + scelte.map(b=>
+    `<button type="button" onclick="usaPrezzoBatteria(${el._idx},${_BATT.indexOf(b)})" title="Scheda ${escapeHtml(b.numero||'')} del ${gg(b.data)}"
+      style="border:1px solid ${b.k===k?'var(--accent)':'var(--border)'};background:#FFF;border-radius:999px;padding:3px 9px;font-size:12px;cursor:pointer">
+      ${escapeHtml(b.descrizione)} · <b>${fmt(b.prezzo)}</b></button>`).join('') + `</div>`;
+}
+function usaPrezzoBatteria(idx, n){
+  const el = SL.riepilogo_override && SL.riepilogo_override.ricambi && SL.riepilogo_override.ricambi[idx], b = _BATT && _BATT[n];
+  if (!el || !b) return;
+  el.prezzo = b.prezzo;
+  if (_battNorm(el.descrizione) === 'batteria' || !el.descrizione) el.descrizione = b.descrizione;
+  if (!el.codice && b.codice) el.codice = b.codice;
+  if (!(parseFloat(el.qty) > 0)) el.qty = 1;
+  SL._dirty = true;
+  renderRiepilogo(); aggiornaTotali(); salvaDebounced('✓ Prezzo batteria inserito');
+}
+
 // Classifica un ricambio nelle categorie sopra.
 // IMPORTANTE: i filtri olio devono essere classificati come "filtri",
 // non come "olio". L'ordine dei check conta!
@@ -2977,6 +3069,46 @@ function calcolaScontato(lordo, sconto, sconto_tipo){
   return Math.max(0, l * (1 - s/100));
 }
 
+// ── SCONTO SUL TOTALE DELLA SCHEDA (dicembre 2026) ──────────────────
+// Salvato nel riepilogo: riepilogo_override.sconto_totale + sconto_totale_tipo
+//   'pct'    = percentuale su tutta la scheda
+//   'eur'    = euro di sconto, IVA compresa
+//   'finale' = cifra che il cliente paga, IVA compresa (anche arrotondamento all'insù)
+// Si applica DOPO gli sconti di riga. Restituisce imponibile prima e dopo.
+function calcolaScontoTotale(rip, impLordo){
+  const lordo = parseFloat(impLordo)||0;
+  const totLordo = lordo * 1.22;
+  const s = rip ? (parseFloat(rip.sconto_totale)||0) : 0;
+  const tipo = rip && (rip.sconto_totale_tipo === 'eur' || rip.sconto_totale_tipo === 'finale') ? rip.sconto_totale_tipo : 'pct';
+  let imp = lordo;
+  if (s > 0 && lordo > 0) {
+    if (tipo === 'eur')         imp = Math.max(0, totLordo - s) / 1.22;
+    else if (tipo === 'finale') imp = s / 1.22;
+    else                        imp = lordo * (1 - Math.min(100, s) / 100);
+  }
+  const attivo = s > 0 && lordo > 0 && Math.abs(imp - lordo) > 0.0001;
+  return { attivo, tipo, valore: s, impLordo: lordo, totLordo, imp,
+           tot: imp * 1.22, differenza: totLordo - imp * 1.22,   // > 0 sconto, < 0 arrotondamento all'insù
+           fattore: lordo > 0 ? imp / lordo : 1 };
+}
+// Testo breve dello sconto, per la scheda e per la stampa
+function testoScontoTotale(sc){
+  if (!sc || !sc.attivo) return '';
+  if (sc.differenza < 0) return 'Arrotondamento';
+  if (sc.tipo === 'pct') return 'Sconto ' + String(Math.round(sc.valore * 100) / 100).replace('.', ',') + '%';
+  return 'Sconto';
+}
+function modScontoTotale(){
+  const v = parseFloat(String(document.getElementById('scTotVal').value).replace(',', '.'));
+  const tipo = document.getElementById('scTotTipo').value;
+  if (!SL.riepilogo_override || !SL.riepilogo_override.ricambi) SL.riepilogo_override = generaRiepilogoDaRapportini();
+  SL.riepilogo_override.sconto_totale = isNaN(v) ? 0 : Math.max(0, v);
+  SL.riepilogo_override.sconto_totale_tipo = (tipo === 'eur' || tipo === 'finale') ? tipo : 'pct';
+  SL._dirty = true;
+  aggiornaTotali();
+  salvaDebounced(SL.riepilogo_override.sconto_totale > 0 ? '✓ Sconto applicato' : '✓ Sconto tolto');
+}
+
 // Renderizza la tabella riepilogo (chiamato da aggiornaTotali)
 function renderRiepilogo(){
   const body = document.getElementById('bodyRiepilogo');
@@ -3013,10 +3145,31 @@ function renderRiepilogo(){
   let html = '';
   let totRic = 0;        // somma subtotali LORDI (qty × prezzo)
   let totRicFinale = 0;  // somma subtotali FINALI (dopo sconto)
-  RIEP_CATEGORIE.forEach(cat=>{
-    const righe = perCat[cat];
+  // Ordine fisso chiesto da Gianluca (28/12/2026): olio, filtro olio, antipolline, gasolio, aria, candele,
+  // dischi ant., pastiglie ant., dischi post., pastiglie post., poi il resto (per categoria, come prima)
+  const ordinati = ordinaRicambiTagliando(ricambi.map((el,idx)=>({...el, _idx:idx})));
+  [ordinati].forEach(righe=>{
     if (!righe.length) return;
     righe.forEach(el=>{
+      // Riga di solo testo (28/12/2026): una nota libera al posto di un ricambio, senza quantità né prezzo
+      if (el.tipo_riga === 'testo') {
+        html += `
+        <tr style="background:#FBFAF7">
+          <td style="font-size:11px;color:var(--text-m);font-weight:700;letter-spacing:.04em">TESTO</td>
+          <td colspan="${(mostraNetti ? 11 : 9) - 2}">
+            <input type="text" value="${String(el.descrizione||'').replace(/"/g,'&quot;')}" data-riep-desc="${el._idx}" maxlength="300"
+              placeholder="Scrivi qui il testo (compare anche in stampa)"
+              onchange="modRiepilogo(${el._idx},'descrizione',this.value)"
+              style="width:100%;padding:5px 8px;font-size:14px">
+          </td>
+          <td style="text-align:center;white-space:nowrap">
+            <button class="btn btn-g btn-sm btn-del-conferma" title="Elimina riga (clicca due volte)"
+              style="color:var(--err);font-size:13px"
+              onclick="eliminaConferma(this,()=>eliminaRigaRiepilogo(${el._idx}))">🗑</button>
+          </td>
+        </tr>`;
+        return;
+      }
       const sub = (parseFloat(el.qty)||0) * (parseFloat(el.prezzo)||0);
       const scontoVal  = parseFloat(el.sconto)||0;
       const scontoTipo = el.sconto_tipo === 'eur' ? 'eur' : 'pct';
@@ -3108,19 +3261,20 @@ function renderRiepilogo(){
             <div class="ac-results" style="display:none"></div>
           </td>
           <td>
-            <input type="text" value="${(el.descrizione||'').replace(/"/g,'&quot;')}"
+            <input type="text" value="${(el.descrizione||'').replace(/"/g,'&quot;')}" data-riep-desc="${el._idx}" placeholder="descrizione"
               onchange="modRiepilogo(${el._idx},'descrizione',this.value)"
               style="width:${el.fuso ? 'calc(100% - 95px)' : '100%'};padding:4px 6px">
             ${badgeFuso}
+            ${proposteBatteria(el)}
           </td>
           <td style="text-align:right">
-            <input type="number" step="0.01" min="0" value="${el.qty||0}"
+            <input type="number" step="0.01" min="0" value="${el.qty||''}" placeholder="q.tà"
               onchange="modRiepilogo(${el._idx},'qty',this.value)"
               style="width:60px;font-size:15px;padding:4px 6px;text-align:right">
           </td>
           <td style="text-align:right">
             <div style="display:inline-flex;align-items:center;gap:2px">
-              <input type="number" step="0.01" min="0" value="${el.prezzo||0}"
+              <input type="number" step="0.01" min="0" value="${el.prezzo||''}" placeholder="prezzo"
                 onchange="modRiepilogo(${el._idx},'prezzo',this.value)"
                 style="width:75px;font-size:15px;padding:4px 6px;text-align:right">
               <button type="button" class="btn-iva" title="Scorpora IVA 22% (prezzo / 1.22)"
@@ -3131,7 +3285,7 @@ function renderRiepilogo(){
           ${cellaRicarico}
           <td style="text-align:right;font-size:15px;font-weight:600">${fmt(sub)}</td>
           <td style="text-align:right;white-space:nowrap">
-            <input type="number" step="0.01" min="0" value="${scontoVal||0}"
+            <input type="number" step="0.01" min="0" value="${scontoVal||''}" placeholder="0"
               onchange="modRiepilogo(${el._idx},'sconto',this.value)"
               style="width:48px;font-size:13px;padding:3px 4px;text-align:right" title="Sconto applicato">
             <select onchange="modRiepilogo(${el._idx},'sconto_tipo',this.value)"
@@ -3174,17 +3328,19 @@ function renderRiepilogo(){
       <td style="font-size:15px;color:var(--text-m);font-weight:700">MANODOPERA</td>
       <td style="font-size:15px;color:var(--text-l)">—</td>
       <td>
-        <span style="font-size:15px;font-weight:600">Manodopera totale</span>
+        <input type="text" value="${String(rip.manodopera_descrizione||'').replace(/"/g,'&quot;')}" placeholder="Manodopera totale — scrivi qui la descrizione del lavoro"
+          onchange="modRiepilogo('md','descrizione',this.value)" maxlength="200"
+          style="width:calc(100% - 70px);padding:4px 6px;font-size:15px;font-weight:600">
         <span style="font-size:15px;color:var(--text-m);margin-left:6px">(${fmtH(mdOre)})</span>
       </td>
       <td style="text-align:right">
-        <input type="number" step="0.5" min="0" value="${mdOre||0}"
+        <input type="number" step="0.5" min="0" value="${mdOre||''}" placeholder="0"
           onchange="modRiepilogo('md','ore',this.value)"
           style="width:60px;font-size:15px;padding:4px 6px;text-align:right" title="Ore totali">
       </td>
       <td style="text-align:right;font-size:15px;color:var(--text-m)">—</td>
       <td style="text-align:right">
-        <input type="number" step="0.01" min="0" value="${md||0}"
+        <input type="number" step="0.01" min="0" value="${md||''}" placeholder="0"
           onchange="modRiepilogo('md','totale',this.value)"
           style="width:85px;font-size:15px;padding:4px 6px;text-align:right;font-weight:700"
           title="Totale manodopera in euro">
@@ -3192,7 +3348,7 @@ function renderRiepilogo(){
       ${mdCellaNetto}
       ${mdCellaRicarico}
       <td style="text-align:right;white-space:nowrap">
-        <input type="number" step="0.01" min="0" value="${mdSconto||0}"
+        <input type="number" step="0.01" min="0" value="${mdSconto||''}" placeholder="0"
           onchange="modRiepilogo('md','sconto',this.value)"
           style="width:48px;font-size:13px;padding:3px 4px;text-align:right" title="Sconto manodopera">
         <select onchange="modRiepilogo('md','sconto_tipo',this.value)"
@@ -3375,6 +3531,8 @@ function modRiepilogo(idx, campo, valore){
       SL.riepilogo_override.manodopera_sconto = isNaN(v) ? 0 : Math.max(0, v);
     } else if (campo === 'sconto_tipo') {
       SL.riepilogo_override.manodopera_sconto_tipo = (valore === 'eur') ? 'eur' : 'pct';
+    } else if (campo === 'descrizione') {
+      SL.riepilogo_override.manodopera_descrizione = String(valore||'').trim().slice(0, 200);
     }
   } else {
     const el = SL.riepilogo_override.ricambi[idx];
@@ -3396,6 +3554,8 @@ function modRiepilogo(idx, campo, valore){
     } else if (campo === 'prezzo') {
       const v = parseFloat(String(valore).replace(',','.'));
       el.prezzo = isNaN(v) ? 0 : Math.max(0, v);
+      // riga nuova con la quantità lasciata vuota: scritto il prezzo, vale 1 pezzo
+      if (el.prezzo > 0 && !(parseFloat(el.qty) > 0)) el.qty = 1;
       // Anche qui: se ora ho tutto, salva nel listino
       if (el.codice && el.descrizione && el.prezzo > 0) {
         salvaArticoloSeNuovo(el).catch(e=>console.warn('salvaArticoloSeNuovo:', e));
@@ -3428,14 +3588,61 @@ function aggiungiRigaRiepilogo(){
   if (!SL.riepilogo_override) SL.riepilogo_override = generaRiepilogoDaRapportini();
   if (!SL.riepilogo_override.ricambi) SL.riepilogo_override.ricambi = [];
   SL.riepilogo_override.ricambi.push({
-    codice: '', descrizione: '', qty: 1, prezzo: 0,
+    codice: '', descrizione: '', qty: 0, prezzo: 0,
     sconto: 0, sconto_tipo: 'pct',
     categoria: 'altro'
   });
+  const nuovo = SL.riepilogo_override.ricambi.length - 1;
   SL._dirty = true;
   renderRiepilogo();
   aggiornaTotali();
   salvaDebounced();
+  // cursore sulla descrizione della riga nuova, così si scrive subito
+  const campo = document.querySelector('#bodyRiepilogo input[data-riep-desc="' + nuovo + '"]');
+  if (campo) { campo.focus(); campo.scrollIntoView({ block:'nearest' }); }
+}
+// Riga di solo testo al posto di un ricambio: se ne possono aggiungere quante se ne vuole
+function aggiungiRigaTesto(){
+  if (!SL.riepilogo_override) SL.riepilogo_override = generaRiepilogoDaRapportini();
+  if (!SL.riepilogo_override.ricambi) SL.riepilogo_override.ricambi = [];
+  SL.riepilogo_override.ricambi.push({ tipo_riga:'testo', codice:'', descrizione:'', qty:0, prezzo:0, sconto:0, sconto_tipo:'pct', categoria:'altro' });
+  const nuovo = SL.riepilogo_override.ricambi.length - 1;
+  SL._dirty = true;
+  renderRiepilogo(); aggiornaTotali(); salvaDebounced();
+  const campo = document.querySelector('#bodyRiepilogo input[data-riep-desc="' + nuovo + '"]');
+  if (campo) { campo.focus(); campo.scrollIntoView({ block:'nearest' }); }
+}
+function aggiungiTestoDaMouse(ev){
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  window._riepAggDaMouse = true;
+  const a = document.activeElement;
+  if (a && a !== document.body && typeof a.blur === 'function') a.blur();
+  aggiungiRigaTesto();
+}
+// Il tasto reagisce già quando si preme (non al rilascio): prima, se si stava scrivendo in una casella,
+// il primo clic serviva solo a confermare la casella e la riga nuova compariva al secondo.
+function aggiungiRigaDaMouse(ev){
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  window._riepAggDaMouse = true;
+  const a = document.activeElement;
+  if (a && a !== document.body && typeof a.blur === 'function') a.blur();   // conferma la casella in corso
+  aggiungiRigaRiepilogo();
+}
+// Magazzino con la targa della scheda; al ritorno la scheda si ricarica per mostrare il ricambio preso
+function prendiDalMagazzino(){
+  const t = String(SL.targa||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if (t.length < 5) { toast('Scrivi prima la targa nella scheda','err'); return; }
+  if (!SL.id) { toast('Salva prima la scheda','err'); return; }
+  window.open('magazzino.html?targa=' + encodeURIComponent(t) + '&da=scheda', '_blank');
+  const torna = () => {
+    if (document.hidden) return;
+    document.removeEventListener('visibilitychange', torna);
+    const ricarica = () => { if (SL._dirty) { setTimeout(ricarica, 700); return; } location.href = 'scheda.html?id=' + encodeURIComponent(SL.id) + '&t=' + Date.now(); };
+    ricarica();
+  };
+  setTimeout(() => document.addEventListener('visibilitychange', torna), 500);
 }
 
 // Elimina una riga dal riepilogo (doppia conferma gestita dal bottone)
@@ -3483,7 +3690,14 @@ function impostaPrezzoRiepilogo(idx){
 // Reset: butta le override e ripopola dai rapportini attuali
 function resetRiepilogo(){
   if (!confirm('Cancellare tutte le modifiche manuali al riepilogo e ricalcolarlo dai rapportini attuali?\n\nQuesta operazione non si può annullare.')) return;
+  const _vecchio = SL.riepilogo_override || {};
   SL.riepilogo_override = generaRiepilogoDaRapportini();
+  // lo sconto sul totale è un accordo con il cliente: resta anche se si rigenera il riepilogo
+  if (_vecchio.manodopera_descrizione) SL.riepilogo_override.manodopera_descrizione = _vecchio.manodopera_descrizione;
+  if (parseFloat(_vecchio.sconto_totale) > 0) {
+    SL.riepilogo_override.sconto_totale = _vecchio.sconto_totale;
+    SL.riepilogo_override.sconto_totale_tipo = _vecchio.sconto_totale_tipo;
+  }
   SL._dirty = true;
   renderRiepilogo();
   aggiornaTotali();
@@ -3544,14 +3758,33 @@ function aggiornaTotali(){
     // Manodopera: applica sconto manodopera al totale
     const mdLordo = parseFloat(rip.manodopera_totale)||0;
     const mdRip   = calcolaScontato(mdLordo, rip.manodopera_sconto, rip.manodopera_sconto_tipo);
-    impFinale = ricRip + mdRip;
+    // Sconto sul totale della scheda (dopo gli sconti di riga)
+    const scT = calcolaScontoTotale(rip, ricRip + mdRip);
+    SL._scontoTotale = scT;
+    impFinale = scT.imp;
     // IVA 22% su tutto (la scheda non gestisce IVA agevolata sui ricambi nel riepilogo)
     i22Finale = impFinale * 0.22;
     i10Finale = 0;
     totFinale = impFinale + i22Finale;
-    totRicFinale = ricRip;
-    totOreFinale = mdRip;
+    totRicFinale = ricRip * scT.fattore;
+    totOreFinale = mdRip * scT.fattore;
+  } else {
+    SL._scontoTotale = null;
   }
+
+  // Riga "Sconto sul totale": campi e riepilogo
+  (function(){
+    const sc = SL._scontoTotale, rip = SL.riepilogo_override || {};
+    const inV = document.getElementById('scTotVal'), inT = document.getElementById('scTotTipo');
+    if (!inV || !inT) return;
+    if (document.activeElement !== inV) inV.value = parseFloat(rip.sconto_totale) > 0 ? rip.sconto_totale : '';
+    inT.value = (rip.sconto_totale_tipo === 'eur' || rip.sconto_totale_tipo === 'finale') ? rip.sconto_totale_tipo : 'pct';
+    const attivo = !!(sc && sc.attivo);
+    document.getElementById('rLordo').style.display = attivo ? '' : 'none';
+    document.getElementById('tLordo').textContent = attivo ? fmt(sc.totLordo) : '';
+    document.getElementById('scTotInfo').textContent = !attivo ? ''
+      : (sc.differenza >= 0 ? '− ' + fmt(sc.differenza) : '+ ' + fmt(-sc.differenza) + ' (arrotondamento)');
+  })();
 
   // Totali IVA (usa i valori finali, eventualmente da riepilogo)
   document.getElementById('tImp').textContent = fmt(impFinale);
@@ -4334,7 +4567,7 @@ function stampa(){
     ? SL.riepilogo_override
     : generaRiepilogoDaRapportini();
 
-  const ricambi = rip.ricambi || [];
+  const ricambi = ordinaRicambiTagliando(rip.ricambi || []);
   const mdOre   = parseFloat(rip.manodopera_ore)||0;
   const mdEuro  = parseFloat(rip.manodopera_totale)||0;
 
@@ -4342,11 +4575,21 @@ function stampa(){
   const rowsRicambi = ricambi.map(el => {
     const qty    = parseFloat(el.qty)||0;
     const prezzo = parseFloat(el.prezzo)||0;
-    const subtot = qty * prezzo;
+    if (el.tipo_riga === 'testo') {
+      return el.descrizione ? `
+      <tr>
+        <td class="pdoc-col-codice"></td>
+        <td colspan="5" style="font-style:italic">${escapeHtml(el.descrizione)}</td>
+      </tr>` : '';
+    }
+    const lordo  = qty * prezzo;
+    const subtot = calcolaScontato(lordo, el.sconto, el.sconto_tipo);
+    const scRiga = lordo - subtot > 0.004
+      ? ` <span style="white-space:nowrap;font-size:.9em">(sconto ${el.sconto_tipo === 'eur' ? fmt(lordo - subtot) : String(parseFloat(el.sconto)).replace('.', ',') + '%'})</span>` : '';
     return `
       <tr>
         <td class="pdoc-col-codice">${el.codice || '—'}</td>
-        <td>${escapeHtml(el.descrizione || '')}</td>
+        <td>${escapeHtml(el.descrizione || '')}${scRiga}</td>
         <td class="pdoc-col-qta">${qty}</td>
         <td class="pdoc-col-prezzo">${fmt(prezzo)}</td>
         <td class="pdoc-col-iva">22%</td>
@@ -4354,14 +4597,17 @@ function stampa(){
       </tr>`;
   }).join('');
 
+  const mdNetto = calcolaScontato(mdEuro, rip.manodopera_sconto, rip.manodopera_sconto_tipo);
+  const scMd = mdEuro - mdNetto > 0.004
+    ? ` <span style="white-space:nowrap;font-size:.9em">(sconto ${rip.manodopera_sconto_tipo === 'eur' ? fmt(mdEuro - mdNetto) : String(parseFloat(rip.manodopera_sconto)).replace('.', ',') + '%'})</span>` : '';
   const rowManodopera = (mdEuro > 0 || mdOre > 0) ? `
       <tr class="row-manodopera">
         <td class="pdoc-col-codice">—</td>
-        <td>Manodopera totale (${fmtH(mdOre)})</td>
+        <td>${escapeHtml(rip.manodopera_descrizione || 'Manodopera totale')} (${fmtH(mdOre)})${scMd}</td>
         <td class="pdoc-col-qta">${mdOre}</td>
         <td class="pdoc-col-prezzo">${mdOre>0 ? fmt(mdEuro/mdOre) : '—'}</td>
         <td class="pdoc-col-iva">22%</td>
-        <td class="pdoc-col-subtot">${fmt(mdEuro)}</td>
+        <td class="pdoc-col-subtot">${fmt(mdNetto)}</td>
       </tr>` : '';
 
   tbody.innerHTML = (rowsRicambi + rowManodopera) ||
@@ -4371,6 +4617,15 @@ function stampa(){
   document.getElementById('pImp').textContent = fmt(SL._imp||0);
   document.getElementById('pT22').textContent = fmt(SL._iva||0);
   document.getElementById('pTot').textContent = fmt(SL._tot||0);
+  // Sconto sul totale: una riga in più, sopra l'imponibile
+  const _scP = SL._scontoTotale, _pSc = document.getElementById('pSc');
+  if (_pSc) {
+    _pSc.style.display = (_scP && _scP.attivo) ? '' : 'none';
+    if (_scP && _scP.attivo) {
+      document.getElementById('pScLbl').textContent = testoScontoTotale(_scP) + ' (su ' + fmt(_scP.totLordo) + ' IVA compresa)';
+      document.getElementById('pScVal').textContent = (_scP.differenza >= 0 ? '− ' : '+ ') + fmt(Math.abs(_scP.differenza));
+    }
+  }
 
   // Note cliente
   const nEl = document.getElementById('pNoteCliente');
@@ -4445,7 +4700,7 @@ async function _waCarica(){
   const idScheda = SL.id;
   try {
     const { data, error } = await _sb.from('wa_coda')
-      .select('id, stato, created_at, inviato_at, errore')
+      .select('id, stato, created_at, inviato_at, errore, richiesto_da, solo_prepara')
       .eq('scheda_id', idScheda).neq('stato', 'annullato')
       .order('created_at', { ascending:false }).limit(1);
     if (error) throw error;
@@ -4495,7 +4750,14 @@ async function avvisaAnnullaCoda(){
 function _avBottone(){
   const b = document.getElementById('btnAvvisaFooter');
   if (!b) return;
-  if (_waInCoda()) {
+  const preparato = SL._wa && SL._wa.stato === 'preparato' && (!SL.avviso_pronto_at || SL._wa.created_at > SL.avviso_pronto_at);
+  if (preparato) {
+    b.textContent = '📝 Preparato da ' + (SL._wa.richiesto_da || 'officina');
+    b.title = 'Messaggio già scritto nel WhatsApp del PC dell\'ufficio (' + fmtDataOra(SL._wa.created_at) + '): lo invii tu';
+  } else if (_waInCoda() && SL._wa.solo_prepara) {
+    b.textContent = '⏳ Da preparare';
+    b.title = 'Avviso chiesto da ' + (SL._wa.richiesto_da || 'officina') + ': il PC dell\'ufficio sta per prepararlo, l\'invio lo fai tu';
+  } else if (_waInCoda()) {
     b.textContent = '⏳ Avviso in coda';
     b.title = 'Messaggio WhatsApp in coda dalle ' + fmtDataOra(SL._wa.created_at) + ': parte dal PC dell\'ufficio';
   } else if (SL._wa && SL._wa.stato === 'errore' && (!SL.avviso_pronto_at || SL._wa.created_at > SL.avviso_pronto_at)) {
@@ -4548,8 +4810,14 @@ async function avvisaCliente(){
   document.getElementById('avTesto').value = _avTestoBase();
   const u = document.getElementById('avUltimo');
   u.style.background = '#E6F5EB'; u.style.color = '#1F7A35';
-  if (_waInCoda()) {
-    u.textContent = 'Messaggio WhatsApp in coda dalle ' + fmtDataOra(SL._wa.created_at) + ': parte dal PC dell\'ufficio. ';
+  if (SL._wa && SL._wa.stato === 'preparato' && (!SL.avviso_pronto_at || SL._wa.created_at > SL.avviso_pronto_at)) {
+    u.style.background = '#FFF8E6'; u.style.color = '#7A5000';
+    u.textContent = 'Preparato da ' + (SL._wa.richiesto_da || 'officina') + ' il ' + fmtDataOra(SL._wa.created_at) + ': il testo è già nella chat del cliente sul WhatsApp dell\'ufficio. Se l\'hai già inviato, non mandarlo di nuovo da qui.';
+    u.style.display = '';
+  } else if (_waInCoda()) {
+    u.textContent = SL._wa.solo_prepara
+      ? 'Avviso chiesto da ' + (SL._wa.richiesto_da || 'officina') + ' alle ' + fmtDataOra(SL._wa.created_at) + ': il PC dell\'ufficio lo prepara, l\'invio lo fai tu. '
+      : 'Messaggio WhatsApp in coda dalle ' + fmtDataOra(SL._wa.created_at) + ': parte dal PC dell\'ufficio. ';
     if (SL._wa.stato === 'da_inviare') {
       const a = document.createElement('button');
       a.className = 'btn btn-s btn-sm'; a.textContent = 'Annulla'; a.onclick = avvisaAnnullaCoda;
@@ -5199,11 +5467,22 @@ function creaDocumento(){
 function scriviSuPromek(){
   if(!window.PromekUI){ toast('Ricarica la pagina e riprova','err'); return; }
   if(!SL.id){ toast('Salva prima la scheda, poi scrivila su ProMEK','err'); return; }
-  if(SL._dirty){ toast('Ci sono modifiche non salvate — salva prima di scrivere su ProMEK','err'); return; }
   const div = divCorrente();
+  // Prima di aprire ProMEK: suffisso del documento scelto (scontrino R, segue fattura SF, fattura F) e salvataggio,
+  // così in ProMEK la nota "Scheda gestionale ..." porta già il numero giusto (richiesta del 28/12/2026).
+  const prima = async (tipo, sub) => {
+    const voluto = tipo === 'fattura' ? 'F' : (sub === 'sf' ? 'SF' : 'R');
+    const ammessi = Array.isArray(div.tipi_ammessi) ? div.tipi_ammessi : [];
+    const attuale = SL.tipo || '';
+    const cambiabile = ['', 'CA', 'CAF', 'CP'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
+    if (ammessi.includes(voluto) && cambiabile && attuale !== voluto) { setTipoScheda(voluto); SL._dirty = true; }
+    clearTimeout(_salvaTimer);
+    await salvaBozzaSilente();
+    return SL.numero;
+  };
   const avviso = div.fatturazione !== 'promek'
     ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : '';
-  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', totale:SL._tot||0, avviso });
+  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', totale:SL._tot||0, avviso, prima });
 }
 function _dcPretty(x){ return x ? String(x).replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()) : ''; }
 function _dcStato(d){
