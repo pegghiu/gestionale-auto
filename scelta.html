@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Schede chiuse da decidere — Paghera Auto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Helvetica Neue',Arial,sans-serif;background:#EDEBE6;color:#1A1A1A;font-size:16px;line-height:1.45}
+.hdr{background:#1A1A1A;color:#FFF;padding:12px 16px;display:flex;gap:12px;align-items:center}
+.hdr b{font-size:17px;margin-right:auto}
+.hdr a{color:#FFF;font-size:14px}
+.wrap{max-width:680px;margin:0 auto;padding:16px 12px 60px}
+.card{background:#FFF;border:1px solid #DEDAD4;border-radius:12px;padding:16px;margin-bottom:14px}
+.targa{font:800 20px monospace;letter-spacing:.06em}
+.sub{color:#5C5852;margin-bottom:10px}
+ul{margin:4px 0 10px 20px}
+.dove{background:#FFF7E6;border:1px solid #E5C36C;border-radius:8px;padding:10px 12px;margin:10px 0}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+button{flex:1 1 240px;font:700 16px inherit;font-family:inherit;padding:14px 12px;border-radius:8px;border:1px solid #BDB7AE;background:#FFF;color:#1A1A1A;cursor:pointer;min-height:52px}
+button.pri{background:#C94E00;border-color:#C94E00;color:#FFF}
+button:disabled{opacity:.5}
+.ok{background:#E6F5EB;border-color:#9CCFAB}.err{color:#A31616;font-weight:600;margin-top:10px}
+a{color:#A84300}
+</style>
+</head>
+<body>
+<div class="hdr"><b>Schede chiuse da decidere</b><a href="schede.html">Schede</a><a href="index.html">Menu</a></div>
+<div class="wrap" id="lista" aria-live="polite"><div class="card">Caricamento…</div></div>
+<script>
+const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
+const t = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const eur = v => (Number(v)||0).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+const num = v => String(Number(v)||0).replace('.', ',');
+const giorno = d => new Date(d).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'});
+const lista = document.getElementById('lista');
+function card(s){
+  const righe = [];
+  (s.ore||[]).forEach(g => {
+    (g.ore||[]).forEach(o => righe.push(t(o.operatore) + ': ' + num(o.ore) + ' h'));
+    (g.elementi||[]).filter(e => e.tipo === 'ricambio').forEach(e => righe.push(num(e.qty) + ' × ' + t(e.descrizione || e.codice)));
+    if (g.note) righe.push('<span class="sub">' + t(g.note) + '</span>');
+  });
+  (s.ddt||[]).forEach(d => (d.righe||[]).forEach(r => righe.push(num(r.qty||1) + ' × ' + t(r.descrizione || r.codice) + ' <span class="sub">(' + t([d.fornitore, d.numero].filter(Boolean).join(' ')) + ')</span>')));
+  return '<div class="card" data-id="' + t(s.id) + '"><div class="targa">' + t(s.targa) + '</div><div class="sub">' + t([s.modello, s.cliente].filter(Boolean).join(' · ')) + '</div>'
+    + '<b>Arrivati dopo la chiusura:</b><ul>' + (righe.map(r => '<li>' + r + '</li>').join('') || '<li>nessun dettaglio</li>') + '</ul>'
+    + '<div class="dove">Scheda <b>' + t(s.chiusa.numero) + '</b> chiusa dal ' + giorno(s.chiusa.dal) + ', totale ' + eur(s.chiusa.totale) + '.<br>'
+    + (s.nuova ? 'Per ora sono nella scheda nuova <b>' + t(s.nuova.numero) + '</b>.' : 'Per ora sono in attesa, in nessuna scheda.') + '</div>'
+    + '<div class="btns"><button type="button" data-s="chiusa">Aggiungi alla ' + t(s.chiusa.numero) + '</button>'
+    + '<button type="button" class="pri" data-s="nuova">' + (s.nuova ? 'Tieni la scheda nuova ' + t(s.nuova.numero) : 'Apri una scheda nuova') + '</button></div><div class="err" role="alert"></div></div>';
+}
+async function carica(){
+  const { data, error } = await _sb.rpc('scelte_elenco');
+  if (error) { lista.innerHTML = '<div class="card err">Elenco non disponibile. Controlla la connessione e ricarica la pagina.</div>'; return; }
+  lista.innerHTML = (data||[]).map(card).join('') || '<div class="card">Niente da decidere.</div>';
+}
+lista.addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-s]'); if (!b) return;
+  const c = b.closest('.card'), tasti = c.querySelectorAll('button');
+  tasti.forEach(x => x.disabled = true);
+  const { data, error } = await _sb.rpc('scelta_decidi', { p_id: c.dataset.id, p_scelta: b.dataset.s });
+  if (error || !data || !data.ok) {
+    tasti.forEach(x => x.disabled = false);
+    c.querySelector('.err').textContent = (data && data.errore) || 'Operazione non riuscita. Riprova.';
+    return;
+  }
+  c.className = 'card ok';
+  c.innerHTML = (b.dataset.s === 'chiusa'
+      ? '<b>Aggiunto alla scheda ' + t(data.scheda) + '.</b><br>Totale ' + (Math.abs(data.totale - data.prima) < 0.005 ? 'invariato: ' + eur(data.totale) : 'da ' + eur(data.prima) + ' a ' + eur(data.totale)) + '.'
+      : '<b>Scheda nuova ' + t(data.scheda) + '.</b><br>Totale ' + eur(data.totale) + '.')
+    + (data.forse ? '<br>Un ricambio somiglia a una riga scritta a mano: aprila e scegli nel riquadro giallo.' : '')
+    + '<br><a href="scheda.html?id=' + encodeURIComponent(data.id) + '">Apri la scheda</a>';
+});
+_sb.auth.getSession().then(r => { if (!r.data || !r.data.session) location.replace('login.html?next=scelta.html'); else carica(); });
+</script>
+</body>
+</html>
