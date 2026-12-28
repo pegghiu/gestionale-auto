@@ -766,12 +766,12 @@ button.btn-blocked:hover{background:var(--ok)}
         <div class="tot-row" id="rScTot" style="align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
           <span class="l">Sconto sul totale <small id="scTotInfo" style="color:var(--accent);font-weight:700"></small></span>
           <span class="v" style="display:flex;gap:6px;align-items:center;justify-content:flex-end">
-            <input type="number" id="scTotVal" step="0.01" min="0" inputmode="decimal" placeholder="0"
+            <input type="number" id="scTotVal" step="0.01" min="0" inputmode="decimal" placeholder=""
               onchange="modScontoTotale()" style="width:90px;font-size:15px;padding:6px 8px;text-align:right" title="Sconto su tutta la scheda">
             <select id="scTotTipo" onchange="modScontoTotale()" style="font-size:14px;padding:6px 4px" title="Come vuoi indicare lo sconto">
+              <option value="finale" selected>€ totale da pagare</option>
               <option value="pct">% di sconto</option>
               <option value="eur">€ di sconto (IVA compresa)</option>
-              <option value="finale">€ totale da pagare</option>
             </select>
           </span>
         </div>
@@ -3788,7 +3788,8 @@ function aggiornaTotali(){
     const inV = document.getElementById('scTotVal'), inT = document.getElementById('scTotTipo');
     if (!inV || !inT) return;
     if (document.activeElement !== inV) inV.value = parseFloat(rip.sconto_totale) > 0 ? rip.sconto_totale : '';
-    inT.value = (rip.sconto_totale_tipo === 'eur' || rip.sconto_totale_tipo === 'finale') ? rip.sconto_totale_tipo : 'pct';
+    // predefinito: totale da pagare; se nella scheda è già stato scelto un altro tipo resta quello
+    inT.value = ['pct','eur','finale'].includes(rip.sconto_totale_tipo) ? rip.sconto_totale_tipo : (parseFloat(rip.sconto_totale) > 0 ? 'pct' : 'finale');
     const attivo = !!(sc && sc.attivo);
     document.getElementById('rLordo').style.display = attivo ? '' : 'none';
     document.getElementById('tLordo').textContent = attivo ? fmt(sc.totLordo) : '';
