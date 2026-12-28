@@ -716,12 +716,13 @@ button.btn-blocked:hover{background:var(--ok)}
           title="Mostra netti — prezzi netti dai DDT e percentuale ricarico">
           👁
         </button>
-        <button class="btn btn-s btn-sm" onclick="resetRiepilogo()" title="Cancella le modifiche manuali e ripopola dai rapportini attuali">
+        <button class="btn btn-s btn-sm" onclick="resetRiepilogo()" title="Ricalcola dai rapportini; chiede se tenere le righe scritte a mano">
           🔄 Reset dai rapportini
         </button>
       </div>
     </div>
     <div class="cb" style="padding:0">
+      <div id="riepForse" style="display:none;background:var(--warn-bg);padding:10px 14px;font-size:14px;border-bottom:1px solid #E5C36C"></div>
       <div style="overflow-x:auto">
         <table class="tbl" id="tblRiepilogo" style="min-width:850px">
           <thead><tr>
@@ -1078,6 +1079,18 @@ button.btn-blocked:hover{background:var(--ok)}
     </div>
     <div class="mf">
       <button class="btn btn-s" onclick="chiudiMo('moCollegati')">Chiudi</button>
+    </div>
+  </div>
+</div>
+
+<div class="mo" id="moReset">
+  <div class="modal" style="width:min(600px,calc(100vw - 32px))">
+    <div class="mh"><span class="mt">Reset dai rapportini</span><button class="btn btn-g btn-sm" onclick="chiudiMo('moReset')">✕</button></div>
+    <div class="mb" id="moResetBody"></div>
+    <div class="mf" style="flex-wrap:wrap;gap:8px">
+      <button class="btn btn-s" onclick="chiudiMo('moReset')">Annulla</button>
+      <button class="btn btn-s" id="moResetCanc" style="color:var(--err)" onclick="eseguiReset(false)">🗑 Cancella le righe a mano</button>
+      <button class="btn btn-p" id="moResetTieni" onclick="eseguiReset(true)">Tieni le righe a mano</button>
     </div>
   </div>
 </div>
@@ -1870,6 +1883,7 @@ function riceviRapportino(rap){
       renderRapportini();
       aggiornaTotali();
       dirty();
+      aggiornaRiepilogoDaRapportini().then(c => { if (c) _ridisegnaRiepilogo(); });
       toast(`Rapportino ricambi DDT ${numDdtIncoming} aggiornato (era già presente)`, 'info');
       return;
     }
@@ -1895,6 +1909,7 @@ function riceviRapportino(rap){
   renderRapportini();
   aggiornaTotali();
   dirty();
+  aggiornaRiepilogoDaRapportini().then(c => { if (c) _ridisegnaRiepilogo(); });
 }
 
 function renderRapportini(){
@@ -2027,6 +2042,9 @@ function renderRapportini(){
             title="Elimina riga (clicca due volte)"
             style="color:var(--err);font-size:13px;margin-left:2px"
             onclick="event.stopPropagation();eliminaConferma(this,()=>eliminaRicambio('${rapKey}',${elIdx}))">🗑</button>
+          ${el.reso_confermato === true ? '' : `<button type="button" class="btn btn-s btn-sm btn-riep" data-rap="${String(r.numero||r._id||'').replace(/"/g,'&quot;')}" data-el="${elIdx}"
+            style="font-size:12px;margin-left:4px;min-width:104px"
+            onclick="event.stopPropagation();aggiungiAlRiepilogo(this)">➕ Riepilogo</button>`}
         </td>
       </tr>`;
     }).join('');
@@ -2066,6 +2084,7 @@ function renderRapportini(){
       </div>
     </div>`;
   }).join('');
+  aggiornaTastiRiepilogo();
 }
 
 function toggleRap(head){
@@ -2976,8 +2995,127 @@ function generaRiepilogoDaRapportini(){
     ricambi,
     manodopera_totale: Math.round(mdEuroTotali*100)/100,
     manodopera_ore: Math.round(mdOreTotali*100)/100,
-    generato_at: new Date().toISOString()
+    generato_at: new Date().toISOString(),
+    visti: _chiaviRicambi()
   };
+}
+
+// ── RICAMBI ARRIVATI DOPO (28/12/2026) ────────────────────────────
+// I ricambi da DDT e magazzino entrano nel riepilogo man mano che arrivano. Le regole stanno nel database
+// (riep_unisci, supabase/riepilogo-ricambi.sql), così valgono anche a scheda chiusa.
+// visti = ricambi già passati dal riepilogo: una riga cancellata a mano non ritorna.
+function _chiaviRicambi(soloEl){
+  const out = [];
+  for (const r of SL.rapportini) {
+    if (!r.numero) continue;
+    const n = {};
+    for (const el of (r.elementi||[])) {
+      if (el.tipo !== 'ricambio') continue;
+      const c = String(el.codice||'').trim().toUpperCase();
+      n[c] = (n[c]||0) + 1;
+      const k = r.numero + '|' + c + '|' + n[c];
+      if (soloEl) { if (el === soloEl) return [k]; continue; }
+      if (el.reso_confermato === true || !(parseFloat(el.qty) > 0)) continue;
+      out.push(k);
+    }
+  }
+  return out;
+}
+async function unisciRiepilogo(rip){
+  const raps = SL.rapportini.map(r => ({ numero: r.numero||'', elementi: r.elementi||[] }));
+  const { data, error } = await _sb.rpc('riep_unisci', { p_rip: rip, p_raps: raps });
+  if (error || !data || !Array.isArray(data.ricambi)) throw (error || new Error('riepilogo non aggiornato'));
+  return data;
+}
+// Porta nel riepilogo aperto i ricambi non ancora passati. Restituisce true se è cambiato qualcosa.
+async function aggiornaRiepilogoDaRapportini(){
+  for (let giro = 0; giro < 3; giro++) {
+    const rip = SL.riepilogo_override;
+    if (!rip || !Array.isArray(rip.ricambi)) return false;   // verrà generato alla prima apertura
+    const prima = JSON.stringify(rip);
+    let nuovo;
+    try { nuovo = await unisciRiepilogo(rip); }
+    catch(e){ console.warn('aggiornaRiepilogoDaRapportini:', e); return false; }   // ci pensa il database al salvataggio
+    if (SL.riepilogo_override !== rip || JSON.stringify(rip) !== prima) continue;   // modificato nel frattempo: si rifà
+    const cambiato = JSON.stringify(nuovo.ricambi) !== JSON.stringify(rip.ricambi) || (nuovo.forse||[]).length !== (rip.forse||[]).length;
+    SL.riepilogo_override = nuovo;
+    return cambiato;
+  }
+  return false;
+}
+function _ridisegnaRiepilogo(msg){
+  SL._dirty = true;
+  renderRiepilogo();
+  aggiornaTotali();
+  salvaDebounced(msg);
+}
+// Riga del riepilogo che corrisponde a un ricambio del rapportino
+function _rigaNelRiepilogo(el){
+  const rip = SL.riepilogo_override;
+  if (!rip || !Array.isArray(rip.ricambi)) return null;
+  const c = String(el.codice||'').trim().toUpperCase(), d = String(el.descrizione||'').trim().toLowerCase();
+  return rip.ricambi.find(x => x.tipo_riga !== 'testo' && (c ? String(x.codice||'').trim().toUpperCase() === c
+      : (!x.codice && String(x.descrizione||'').trim().toLowerCase() === d)))
+    || (c.startsWith('LIQ_OLIO') ? rip.ricambi.find(x => x.fuso) : null) || null;
+}
+function _ricambioDelTasto(btn){
+  const rap = _trovaRap(btn.dataset.rap);
+  return rap ? (rap.elementi||[]).filter(e => e.tipo === 'ricambio')[parseInt(btn.dataset.el)] : null;
+}
+function aggiornaTastiRiepilogo(){
+  document.querySelectorAll('#rapList .btn-riep').forEach(b => {
+    const el = _ricambioDelTasto(b);
+    if (!el) return;
+    const dentro = !!_rigaNelRiepilogo(el);
+    b.textContent = dentro ? '✓ Nel riepilogo' : '➕ Riepilogo';
+    b.style.color = dentro ? 'var(--ok)' : '';
+    b.style.fontWeight = dentro ? '400' : '700';
+    b.title = dentro ? 'Questo ricambio è già nel riepilogo' : 'Aggiungi questo ricambio al riepilogo';
+  });
+}
+function _togliForse(k){
+  const rip = SL.riepilogo_override;
+  if (rip && Array.isArray(rip.forse)) rip.forse = rip.forse.filter(f => f.k !== k);
+}
+// Tasto in fondo a ogni riga ricambio del rapportino
+function aggiungiAlRiepilogo(btn){
+  const el = _ricambioDelTasto(btn);
+  if (!el) { toast('Riga ricambio non trovata','err'); return; }
+  if (!SL.riepilogo_override || !Array.isArray(SL.riepilogo_override.ricambi)) SL.riepilogo_override = generaRiepilogoDaRapportini();
+  const rip = SL.riepilogo_override, qty = parseFloat(el.qty) || 1, prezzo = parseFloat(el.prezzo) || 0;
+  const gia = _rigaNelRiepilogo(el);
+  if (gia) {
+    if (!confirm(`"${el.descrizione||el.codice}" è già nel riepilogo (quantità ${gia.qty}).\n\nVuoi aggiungerne ancora ${qty}?`)) return;
+    gia.qty = Math.round(((parseFloat(gia.qty)||0) + qty) * 100) / 100;
+  } else {
+    const codice = String(el.codice||'').trim(), descrizione = String(el.descrizione||'').trim();
+    rip.ricambi.push({ codice, descrizione, qty, prezzo, sconto:0, sconto_tipo:'pct', categoria: categoriaRicambio(descrizione, codice) });
+  }
+  const k = _chiaviRicambi(el)[0];
+  if (k) { rip.visti = rip.visti || _chiaviRicambi(); if (!rip.visti.includes(k)) rip.visti.push(k); _togliForse(k); }
+  _ridisegnaRiepilogo('✓ Ricambio nel riepilogo');
+}
+// Avviso: ricambi arrivati che somigliano a una riga scritta a mano
+function renderForse(){
+  const box = document.getElementById('riepForse');
+  if (!box) return;
+  const forse = (SL.riepilogo_override && SL.riepilogo_override.forse) || [];
+  box.style.display = forse.length ? '' : 'none';
+  const t = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  box.innerHTML = !forse.length ? '' : '<div style="font-weight:700;margin-bottom:4px">Arrivati, ma forse già scritti a mano</div>' + forse.map((f,i) => `
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #E5C36C">
+      <span style="flex:1;min-width:240px"><b>${t(f.descrizione||f.codice)}</b> · ${t(f.qty)} × ${fmt(parseFloat(f.prezzo)||0)}
+        <span style="color:var(--text-m)">— somiglia a "${t(f.simile)}"</span></span>
+      <button type="button" class="btn btn-s btn-sm" onclick="decidiForse(${i},true)">➕ Aggiungi</button>
+      <button type="button" class="btn btn-s btn-sm" onclick="decidiForse(${i},false)">È già in conto</button>
+    </div>`).join('');
+}
+function decidiForse(i, aggiungi){
+  const rip = SL.riepilogo_override, f = rip && rip.forse && rip.forse[i];
+  if (!f) return;
+  if (aggiungi) rip.ricambi.push({ codice:f.codice||'', descrizione:f.descrizione||'', qty:f.qty, prezzo:f.prezzo, sconto:0, sconto_tipo:'pct', categoria:f.categoria||'altro' });
+  rip.forse.splice(i, 1);
+  _ridisegnaRiepilogo(aggiungi ? '✓ Ricambio nel riepilogo' : '✓ Avviso tolto');
 }
 
 // ══════════════════════════════════════════════════════════
@@ -3383,6 +3521,8 @@ function renderRiepilogo(){
     const d = new Date(rip.generato_at);
     info.textContent = `Generato ${d.toLocaleDateString('it-IT')} ${d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}`;
   }
+  renderForse();
+  aggiornaTastiRiepilogo();
 }
 
 // ══════════════════════════════════════════════════════════
@@ -3600,7 +3740,7 @@ function aggiungiRigaRiepilogo(){
   SL.riepilogo_override.ricambi.push({
     codice: '', descrizione: '', qty: 0, prezzo: 0,
     sconto: 0, sconto_tipo: 'pct',
-    categoria: 'altro'
+    categoria: 'altro', mano: true
   });
   const nuovo = SL.riepilogo_override.ricambi.length - 1;
   SL._dirty = true;
@@ -3697,21 +3837,59 @@ function impostaPrezzoRiepilogo(idx){
   salvaDebounced('✓ Prezzo aggiornato');
 }
 
-// Reset: butta le override e ripopola dai rapportini attuali
+// Righe scritte a mano: testi, righe aggiunte col tasto e righe che non vengono da nessun rapportino
+function _righeAMano(){
+  const cod = new Set(), des = new Set();
+  SL.rapportini.forEach(r => (r.elementi||[]).forEach(el => {
+    if (el.tipo !== 'ricambio') return;
+    const c = String(el.codice||'').trim().toUpperCase();
+    if (c) cod.add(c); else des.add(String(el.descrizione||'').trim().toLowerCase());
+  }));
+  return ((SL.riepilogo_override && SL.riepilogo_override.ricambi) || []).filter(x => {
+    if (!String(x.descrizione||'').trim() && !String(x.codice||'').trim()) return false;   // riga vuota
+    if (x.tipo_riga === 'testo' || x.mano) return true;
+    if (x.fuso) return false;
+    const c = String(x.codice||'').trim().toUpperCase();
+    return c ? !cod.has(c) : !des.has(String(x.descrizione||'').trim().toLowerCase());
+  });
+}
+// Reset: ripopola dai rapportini e chiede cosa fare delle righe scritte a mano
 function resetRiepilogo(){
-  if (!confirm('Cancellare tutte le modifiche manuali al riepilogo e ricalcolarlo dai rapportini attuali?\n\nQuesta operazione non si può annullare.')) return;
+  const mano = _righeAMano();
+  const t = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  document.getElementById('moResetBody').innerHTML = `
+    <p style="font-size:14px">Il riepilogo viene ricalcolato dai rapportini: sui ricambi che arrivano da lì tornano quantità e prezzi originali e si perdono gli sconti di riga. Anche ore e totale della manodopera tornano quelli dei rapportini.</p>
+    ${mano.length ? `<p style="font-size:14px;font-weight:700;margin-top:6px">Righe scritte a mano:</p>
+    <ul style="font-size:14px;margin:0 0 0 18px">${mano.map(x => `<li>${t(x.descrizione||x.codice)}${x.tipo_riga==='testo' ? ' (testo)' : ` · ${t(x.qty)} × ${fmt(parseFloat(x.prezzo)||0)}`}</li>`).join('')}</ul>
+    <p style="font-size:14px;margin-top:6px">Vuoi tenerle o cancellarle?</p>` : '<p style="font-size:14px">Non ci sono righe scritte a mano.</p>'}`;
+  document.getElementById('moResetTieni').style.display = mano.length ? '' : 'none';
+  document.getElementById('moResetCanc').textContent = mano.length ? '🗑 Cancella le righe a mano' : '🔄 Ricalcola';
+  apriMo('moReset');
+}
+async function eseguiReset(tieni){
+  chiudiMo('moReset');
   const _vecchio = SL.riepilogo_override || {};
-  SL.riepilogo_override = generaRiepilogoDaRapportini();
+  const mano = tieni ? _righeAMano().map(x => ({ ...x, mano:true })) : [];
+  const nuovo = generaRiepilogoDaRapportini();
+  if (mano.length) {
+    // riparto dalle righe a mano e ci unisco i rapportini: quello che somiglia a una riga a mano viene chiesto, non raddoppiato
+    try {
+      const u = await unisciRiepilogo({ ...nuovo, ricambi: mano, visti: [] });
+      nuovo.ricambi = u.ricambi; nuovo.visti = u.visti; nuovo.forse = u.forse || [];
+    } catch(e) {
+      console.warn('eseguiReset:', e);
+      toast('Collegamento non riuscito: riepilogo lasciato com\'era','err');
+      return;
+    }
+  }
+  SL.riepilogo_override = nuovo;
   // lo sconto sul totale è un accordo con il cliente: resta anche se si rigenera il riepilogo
   if (_vecchio.manodopera_descrizione) SL.riepilogo_override.manodopera_descrizione = _vecchio.manodopera_descrizione;
   if (parseFloat(_vecchio.sconto_totale) > 0) {
     SL.riepilogo_override.sconto_totale = _vecchio.sconto_totale;
     SL.riepilogo_override.sconto_totale_tipo = _vecchio.sconto_totale_tipo;
   }
-  SL._dirty = true;
-  renderRiepilogo();
-  aggiornaTotali();
-  salvaDebounced('✓ Riepilogo rigenerato');
+  _ridisegnaRiepilogo('✓ Riepilogo rigenerato');
 }
 
 function aggiornaTotali(){
@@ -4300,6 +4478,7 @@ async function integraRapportiniEsterni(){
     });
     SL._rapNoti = noti;
     // i ricambi nuovi devono entrare anche nel riepilogo
+    await aggiornaRiepilogoDaRapportini();
     try { renderRapportini(); } catch(e){}
     try { renderRiepilogo(); } catch(e){}
     try { aggiornaTotali(); } catch(e){}
