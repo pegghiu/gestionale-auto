@@ -345,14 +345,14 @@ async function caricaOrfani(){
     // 2. Carica schede in bozza/aperta/pronta per identificare orfani veri
     const { data: schedeRaw, error: errSch } = await _sb
       .from('rapportini')
-      .select('id,numero,targa,stato,data,modello,cliente_nome,tecnico')
+      .select('id,numero,targa,stato,tipo,data,modello,cliente_nome,tecnico')
       .in('stato',['bozza','aperta','pronta','confermato'])
       .order('created_at',{ascending:false});
     if(errSch) throw errSch;
 
     SCHEDE_BOZZA = schedeRaw || [];
     const targheConBozza = new Set(
-      SCHEDE_BOZZA.filter(s => s.stato === 'bozza' && s.targa)
+      SCHEDE_BOZZA.filter(s => s.stato === 'bozza' && !s.tipo && s.targa)   // chiusa (con suffisso) = non riceve ricambi
                   .map(s => normTarga(s.targa))
     );
 
@@ -749,7 +749,7 @@ async function confermaTarga(ddtId){
     toast(`✓ Targa aggiornata a ${nuova}`,'ok');
 
     // Prova auto-conferma se ora c'è una scheda bozza
-    const haBozza = SCHEDE_BOZZA.some(s => s.stato==='bozza' && normTarga(s.targa)===nuova);
+    const haBozza = SCHEDE_BOZZA.some(s => s.stato==='bozza' && !s.tipo && normTarga(s.targa)===nuova);
     if(haBozza){
       try{
         await _sb.functions.invoke('auto-confirm-ddt', { body:{ ddt_id: ddtId } });

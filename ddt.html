@@ -2025,7 +2025,8 @@ async function caricaOrfani(){
     const { data: schede } = await _sb.from('rapportini')
       .select('id, numero, targa, stato, data')
       .in('targa', targhe)
-      .eq('stato','bozza');
+      .eq('stato','bozza')
+      .or('tipo.is.null,tipo.eq.');   // una scheda chiusa (con suffisso) non riceve più ricambi
     const targheConBozza = new Set((schede||[]).map(s => String(s.targa||'').toUpperCase()));
 
     // 4. Filtro: orfani = pendenti con targa MA senza scheda bozza per quella targa

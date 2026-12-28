@@ -132,7 +132,10 @@ declare imp numeric;
 begin
   if new.stato not in ('bozza', 'aperta', 'pronta') or jsonb_typeof(new.riepilogo_override->'ricambi') is distinct from 'array' then return new; end if;
   begin
-    new.riepilogo_override := riep_unisci(new.riepilogo_override, coalesce(new.rapportini_giornalieri, '[]'));
+    -- scheda chiusa (con suffisso -CA, -CP, -R, ...): non entra niente, si tiene solo giusto il totale
+    if coalesce(new.tipo, '') = '' then
+      new.riepilogo_override := riep_unisci(new.riepilogo_override, coalesce(new.rapportini_giornalieri, '[]'));
+    end if;
     imp := _riep_imponibile(new.riepilogo_override);
     new.imponibile := round(imp, 2); new.totale := round(imp * 1.22, 2); new.iva := new.totale - new.imponibile;
   exception when others then
@@ -145,5 +148,5 @@ revoke all on function public.riep_unisci(jsonb, jsonb), public._riep_cat(text, 
 grant execute on function public.riep_unisci(jsonb, jsonb), public._riep_cat(text, text), public._riep_num(text), public._riep_simili(text, text), public._riep_imponibile(jsonb) to authenticated, service_role;
 
 drop trigger if exists zz_riepilogo_ricambi on public.rapportini;
-create trigger zz_riepilogo_ricambi before insert or update of rapportini_giornalieri, riepilogo_override, imponibile, iva, totale
+create trigger zz_riepilogo_ricambi before insert or update of rapportini_giornalieri, riepilogo_override, imponibile, iva, totale, tipo
   on public.rapportini for each row execute function public._riep_trigger();

@@ -3029,6 +3029,7 @@ async function unisciRiepilogo(rip){
 }
 // Porta nel riepilogo aperto i ricambi non ancora passati. Restituisce true se è cambiato qualcosa.
 async function aggiornaRiepilogoDaRapportini(){
+  if (SL.tipo) return false;   // scheda chiusa (con suffisso): non entra niente da solo, resta il tasto sulla riga
   for (let giro = 0; giro < 3; giro++) {
     const rip = SL.riepilogo_override;
     if (!rip || !Array.isArray(rip.ricambi)) return false;   // verrà generato alla prima apertura
@@ -4466,7 +4467,14 @@ async function integraRapportiniEsterni(){
     const noti   = SL._rapNoti || new Set();
     const locali = new Set(SL.rapportini.map(r => r.numero).filter(Boolean));
     const nuovi  = rr.filter(r => r.numero && !noti.has(r.numero) && !locali.has(r.numero));
-    if(!nuovi.length) return 0;
+    if(!nuovi.length) {
+      // scheda riaperta (tolto il suffisso): i ricambi rimasti fuori entrano adesso
+      const v = SL.riepilogo_override && SL.riepilogo_override.visti;
+      if (!SL.tipo && v && _chiaviRicambi().some(k => !v.includes(k)) && await aggiornaRiepilogoDaRapportini()) {
+        try { renderRiepilogo(); aggiornaTotali(); } catch(e){}
+      }
+      return 0;
+    }
     nuovi.forEach(r => {
       SL.rapportini.push({
         _id: r.id || _rapId++, _dbId: r.id, numero: r.numero, data: r.data,
