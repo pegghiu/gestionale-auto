@@ -150,6 +150,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
         <label for="targa">Targa (o telaio, se non è targato) — controlla che sia giusta</label>
         <input id="targa" type="text" autocapitalize="characters" placeholder="GJ816RZ" maxlength="17">
       </div>
+      <div id="mod-vei-box" hidden><label for="mod-vei">Modello del veicolo</label><input id="mod-vei" type="text" maxlength="60" placeholder="Es. Trafic, Movano"><div class="aiuto">Con le sole cifre del telaio il modello non si trova da solo: scrivilo qui.</div></div>
       <div><label for="cliente">Cliente</label><input id="cliente" type="text" maxlength="120" placeholder="Se lo sai: cognome e nome o ditta"></div>
       <div><label for="km">Km</label><input id="km" type="text" inputmode="numeric" placeholder="84200" maxlength="7"></div>
       <div><div class="lab">Lavori da fare, uno per riga</div><div id="note-lista"></div></div>
@@ -347,7 +348,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('vendita').checked = x.tipo === 'telaio' && targa.length === 17;
     $('passo1').hidden = true; $('passo2').hidden = false; mostraEsito('');
     $('anteprima').hidden = !anteprima; if (anteprima) $('anteprima').src = anteprima;
-    $('targa').value = targa; $('km').value = ''; lavEntra.imposta();
+    $('targa').value = targa; $('mod-vei').value = ''; modCercato = ''; campoModello(); $('km').value = ''; lavEntra.imposta();
     $('cliente').value = cli ? cli.nome : ''; $('passo-cerca').hidden = true;
     const l = $('letta');
     if (anteprima && targa){ l.className = 'esito ok'; l.hidden = false;
@@ -404,12 +405,26 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   $('targa').addEventListener('input', () => { const v = $('targa').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== $('targa').value) $('targa').value = v; });
   $('km').addEventListener('input', () => { $('km').value = $('km').value.replace(/\D/g, ''); });
 
+  // Solo le ultime cifre del telaio: si apre il campo del modello (Gianluca, 29/12/2026)
+  const soloCifre = t => /^\d{4,8}$/.test(t);
+  let modCercato = '', modTimer = 0;
+  function campoModello(){
+    const t = $('targa').value, si = soloCifre(t);
+    $('mod-vei-box').hidden = !si; clearTimeout(modTimer);
+    if (!si){ $('mod-vei').value = ''; modCercato = ''; return; }
+    if (modCercato === t) return;
+    modTimer = setTimeout(async () => { modCercato = t; const r = await chiama('veicolo_modello', { p_targa: t }, true); if (r && r.ok && r.modello && $('targa').value === t && !$('mod-vei').value) $('mod-vei').value = r.modello; }, 400);
+  }
+  $('targa').addEventListener('input', campoModello);
+
   $('passo2').addEventListener('submit', async ev => {
     ev.preventDefault();
     const targa = $('targa').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const telaio = $('telaio').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (telaio && telaio.length !== 17){ mostraEsito('Il telaio deve avere 17 caratteri: ne hai scritti ' + telaio.length + '.', 'bad'); $('telaio').focus(); return; }
     if (targa.length < 4 && !telaio){ mostraEsito('Controlla la targa: non sembra completa.', 'bad'); $('targa').focus(); return; }
+    const modVei = soloCifre(targa) ? $('mod-vei').value.trim() : '';
+    if (soloCifre(targa) && modVei.length < 2){ campoModello(); mostraEsito('Scrivi il modello del veicolo: con le sole cifre del telaio non si capisce qual è.', 'bad'); $('mod-vei').focus(); return; }
     const kw = parseFloat($('kw').value.replace(',', '.'));
     const km = parseInt($('km').value, 10);
     $('registra').disabled = true;
@@ -420,6 +435,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('registra').disabled = false;
     if (!r) return;
     if (!r.ok){ mostraEsito(r.errore || 'Non registrato.', 'bad'); return; }
+    let modPerso = false;
+    if (modVei && modVei !== r.modello){ const m = await chiama('veicolo_modello', { p_targa: r.targa, p_modello: modVei }, true); if (m && m.ok) r.modello = m.modello; else { modPerso = true; r.modello = r.modello || modVei; } }
     ultimo = { percorso: foto, targa: r.targa, modello: r.modello || lettoMod, telaio: r.telaio || '', motore: r.motore || $('motore').value.trim(), kw: r.kw || (kw > 0 ? kw : ''),
                imm: r.immatricolazione || '', foto: fotoDati };
     chiudiPasso2(); apriManda();
@@ -430,6 +447,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       if (giro) giro[r.id] = 'c';
       toast(r.targa + ' è in officina.', () => chiama('ing_annulla', { p_id: r.id }).then(x => { if (x && x.ok) mostraEsito('Ingresso annullato.', 'new'); else if (x) toast(x.errore || 'Non annullato.'); carica(true); }));
     }
+    if (modPerso) mostraEsito(r.targa + ' registrato, ma il modello non è stato salvato: riscrivilo con "Modifica".', 'bad');
     await carica(true);
   });
   // ---------- solo ordine ricambi: il veicolo non è in officina, nessun ingresso ----------
@@ -442,7 +460,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('solo-ordine').disabled = false;
     if (!r) return;
     if (!r.ok){ mostraEsito(r.errore || 'Non riuscito.', 'bad'); return; }
-    ultimo = { percorso: foto, targa: r.targa, modello: r.modello || lettoMod, telaio: r.telaio || (telaio !== r.targa ? telaio : ''), motore: r.motore || $('motore').value.trim(),
+    ultimo = { percorso: foto, targa: r.targa, modello: r.modello || (soloCifre(targa) ? $('mod-vei').value.trim() : '') || lettoMod, telaio: r.telaio || (telaio !== r.targa ? telaio : ''), motore: r.motore || $('motore').value.trim(),
                kw: kw > 0 ? kw : '', imm: r.immatricolazione || ($('imm').value ? $('imm').value.split('-').reverse().join('/') : ''), foto: fotoDati };
     chiudiPasso2(); collegaMag(false);
     mostraEsito(r.dentro ? r.targa + ' risulta già in officina.' : 'Nessun ingresso registrato: ' + r.targa + ' non è in officina. Quando arriva va registrato.', 'new');
@@ -618,6 +636,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       if (modId === v.id && !giro) return '<li class="vei"><form data-modf="' + v.id + '" autocomplete="off" novalidate style="display:flex;flex-direction:column;gap:10px">'
         + '<b>Modifica ingresso di ' + esc(v.targa) + '</b>'
         + '<div><label for="mod-targa">Targa</label><input id="mod-targa" type="text" maxlength="17" autocapitalize="characters" value="' + esc(v.targa) + '" style="text-transform:uppercase;font-weight:700"></div>'
+        + '<div id="mod-mv-box"' + (soloCifre(v.targa) ? '' : ' hidden') + '><label for="mod-mv">Modello del veicolo</label><input id="mod-mv" type="text" maxlength="60" placeholder="Es. Trafic, Movano" value="' + (soloCifre(v.targa) ? esc(v.modello || '') : '') + '"></div>'
         + '<div><label for="mod-km">Km</label><input id="mod-km" type="text" inputmode="numeric" maxlength="7" value="' + esc(v.km || '') + '"></div>'
         + '<div><div class="lab">Lavori da fare, uno per riga</div><div id="mod-note"></div></div>'
         + '<div class="esito bad" id="mod-err" role="alert" hidden></div>'
@@ -645,6 +664,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     }
   }
 
+  $('lista').addEventListener('input', ev => { if (ev.target.id === 'mod-targa') $('mod-mv-box').hidden = !soloCifre(ev.target.value.replace(/[^A-Za-z0-9]/g, '')); });
   $('lista').addEventListener('submit', async ev => {
     const f = ev.target.closest('form[data-modf]'); if (!f) return;
     ev.preventDefault();
@@ -655,6 +675,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     b.disabled = false;
     if (!r) return;
     if (!r.ok){ $('mod-err').textContent = r.errore || 'Non salvato.'; $('mod-err').hidden = false; return; }
+    const mv = soloCifre(targa) ? $('mod-mv').value.trim() : '';
+    if (mv){ const m = await chiama('veicolo_modello', { p_targa: targa, p_modello: mv }, true); if (!m || !m.ok){ $('mod-err').textContent = 'Il resto è salvato, il modello no: ' + (m && m.errore || 'riprova.'); $('mod-err').hidden = false; return; } }
     modId = ''; toast('Ingresso di ' + targa + ' aggiornato.'); await carica(true); disegna();
   });
   $('lista').addEventListener('click', async ev => {
@@ -748,6 +770,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       return { ok:true, pc_ok:true, auto:true, destinatario:'BLM', esito: x.past && s < 8 ? '' : x.esito, fase: x.past && s < 8 ? 'controllo' : s < (x.past ? 14 : 6) ? 'in_partenza' : 'inviato' }; }
     if (fn === 'ing_ordini'){ const t = (a.p_testo || '').toLowerCase(); return { ok:true, ordini: finto.ordini.filter(o => !t || (o.targa + ' ' + o.ricambi).toLowerCase().includes(t)) }; }
     const v = FINTI.find(x => x.id === (a && a.p_id));
+    if (fn === 'veicolo_modello'){ const g = FINTI.find(x => x.targa === a.p_targa && !x._via); if (a.p_modello && g) g.modello = a.p_modello; return { ok:true, modello: a.p_modello || (g ? g.modello : '') }; }
     if (fn === 'ing_modifica'){ if (v){ v.targa = a.p_targa; v.km = a.p_km; v.problema = a.p_note; } return { ok:true }; }
     if (fn === 'ing_esce' || fn === 'ing_annulla'){ if (v) v._via = true; return { ok:true }; }
     if (fn === 'ing_rientra'){ if (v) v._via = false; return { ok:true }; }

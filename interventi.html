@@ -134,6 +134,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
         <div id="aperte" class="chips" role="group" aria-label="Veicoli in officina"></div>
       </div>
       <div id="esito" class="esito" hidden></div>
+      <div id="mod-vei-box" hidden><label for="mod-vei">Modello del veicolo</label><input id="mod-vei" type="text" maxlength="60" placeholder="Es. Trafic, Movano"><div class="aiuto">Con le sole cifre del telaio il modello non si trova da solo: scrivilo qui.</div></div>
       <div id="div-box" hidden>
         <div class="lab" style="margin-bottom:6px">Commessa</div>
         <div id="divisioni" class="chips" role="group" aria-label="Commessa"></div>
@@ -355,6 +356,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   }
 
   // ---------- disegno ----------
+  let modCercato = '';
+  const serveModello = (t, s) => /^\d{4,8}$/.test(t) && loaded && (s ? !s.modello : !!(cercata && cercata.targa === t));
   function disegnaVeicolo(){
     cercaLavori();
     const t = norm($('targa').value), s = trovata();
@@ -371,6 +374,9 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       e.className = 'esito new'; e.hidden = false;
       e.textContent = 'Nessuna scheda aperta per ' + t + ': registrando ne apro una nuova.';
     } else e.hidden = true;
+    // solo le ultime cifre del telaio e modello non ancora scritto: lo si chiede (Gianluca, 29/12/2026)
+    const chiediMod = serveModello(t, s); $('mod-vei-box').hidden = !chiediMod; if (!chiediMod) $('mod-vei').value = '';
+    else if (!s && modCercato !== t){ modCercato = t; chiama('veicolo_modello', { p_targa: t }, true).then(r => { if (r && r.ok && r.modello && norm($('targa').value) === t && !$('mod-vei').value) $('mod-vei').value = r.modello; }); }
     collegaMag();
     $('div-box').hidden = !!s || t.length < 4;   // la commessa si sceglie solo per una scheda nuova
     $('divisioni').innerHTML = DIVISIONI.map(d => '<button type="button" data-d="'+d[0]+'" aria-pressed="'+(d[0]===divisione)+'">'+d[1]+'</button>').join('');
@@ -494,6 +500,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (!TIPI[tipo].veicolo) return registraAltro();
     const targa = norm($('targa').value), km = Number($('km').value), s = trovata();
     if (targa.length < 4){ toast('Scrivi la targa del veicolo.'); $('targa').focus(); return; }
+    const modVei = /^\d{4,8}$/.test(targa) && !(s && s.modello) ? $('mod-vei').value.trim() : '';
+    if (/^\d{4,8}$/.test(targa) && !(s && s.modello) && modVei.length < 2){ $('mod-vei-box').hidden = false; toast('Scrivi il modello del veicolo, es. Trafic.'); $('mod-vei').focus(); return; }
     if (!$('km').value || !(km > 0)){ toast('Scrivi i km del veicolo.'); $('km').focus(); return; }
     if (s && s.km && km < s.km && !window.confirm('I km sono meno degli ultimi segnati (' + fmtKm(s.km) + '). Confermi ' + fmtKm(km) + ' km?')) { $('km').focus(); return; }
     if (righe.some(r => r.ore > 0 && !r.nome)){ toast('Scegli chi ha fatto le ore.'); return; }
@@ -520,7 +528,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       const d = await chiama('int_registra', { p_targa: targa, p_divisione: s ? s.divisione : divisione, p_km: km, p_ore: ore, p_olio: tipoOlio, p_litri: litri, p_note: note, p_tipo: tipo, p_giorno: giornoScelto() });
       if (!d) return;
       if (!d.ok){ toast(d.errore || 'Non registrato.'); return; }
-      ultimo = d.id; cercata = null; targaMag = targa;
+      if (modVei){ const m = await chiama('veicolo_modello', { p_targa: targa, p_modello: modVei }, true); if (!m || !m.ok) window.alert('Le ore sono registrate, ma il modello no: avvisa l\'ufficio.'); }
+      ultimo = d.id; cercata = null; targaMag = targa; modCercato = '';
       const conclusoOra = tipo === 'lavoro' && esito === 'si';
       spuntiFatti = []; spuntiDi = d.id;
       fissiSel.filter(f => !lavGia.includes(f.id)).forEach(f => { spuntiFatti.push(f.id); chiama('lav_spunta', { p_id: f.id, p_fatto: true }, true); });
@@ -756,6 +765,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       return { ok:true, id, codice:'DEMO0000', numero:s.numero, nuova, divisione:s.divisione };
     }
     if (fn === 'int_registra_altro'){ const id = 'p' + Date.now(); prova.oggi.unshift({id, tipo:a.p_tipo, ora:new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), targa:'', numero:'', ore:a.p_ore, olio:'', litri:null, note:a.p_note, annullabile:true}); return { ok:true, id }; }
+    if (fn === 'veicolo_modello'){ const g = prova.schede.find(x => x.targa === a.p_targa); if (a.p_modello && g) g.modello = a.p_modello; return { ok:true, modello: a.p_modello || (g ? g.modello : '') }; }
     if (fn === 'int_cerca') return { targa: a.p_targa, scheda: a.p_targa === 'AB123CD' ? {numero:'26/0388', targa:'AB123CD', modello:'Fiat 500', divisione:'OFFICINA', km:60100, data:'2026-11-18'} : null };
     if (fn === 'ing_dati') return { veicoli: [{ id:'1', targa:'GJ816RZ' }] };
     if (fn === 'lav_dati') return { ok:true, scheda_id:'s', lavori: prova.lavori };
