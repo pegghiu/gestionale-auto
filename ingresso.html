@@ -151,10 +151,8 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
         <input id="targa" type="text" autocapitalize="characters" placeholder="GJ816RZ" maxlength="17">
       </div>
       <div><label for="cliente">Cliente</label><input id="cliente" type="text" maxlength="120" placeholder="Se lo sai: cognome e nome o ditta"></div>
-      <div class="due">
-        <div><label for="km">Km</label><input id="km" type="text" inputmode="numeric" placeholder="84200" maxlength="7"></div>
-        <div><label for="note">Cosa deve fare</label><input id="note" type="text" maxlength="200" placeholder="Es. tagliando, rumore davanti"><div class="aiuto" style="margin-top:6px">Più lavori? Separali con una virgola: ognuno diventa una riga da spuntare.</div></div>
-      </div>
+      <div><label for="km">Km</label><input id="km" type="text" inputmode="numeric" placeholder="84200" maxlength="7"></div>
+      <div><div class="lab">Lavori da fare, uno per riga</div><div id="note-lista"></div></div>
       <label class="spunta" id="vendita-box"><input id="vendita" type="checkbox"> <span>Veicolo in vendita (scheda sulla commessa Vendite)</span></label>
       <button id="piu-btn" class="link grigio" type="button">Aggiungi telaio, motore, kW, immatricolazione</button>
       <div id="piu" hidden style="display:flex;flex-direction:column;gap:10px">
@@ -216,6 +214,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
 <div id="toast" hidden><div class="box"><span id="toast-txt"></span><button id="toast-undo" type="button">Annulla</button></div></div>
 
 <script src="operatore.js"></script>
+<script src="lavori-lista.js?v=20261229"></script>
 <script>
 const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
@@ -239,6 +238,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   let cli = null;         // cliente scelto dalla ricerca { id, nome }
   let giro = null;        // durante il giro: { id: 'c' | 'u' }
   let undo = null, toastTimer = null;
+  const lavEntra = ListaLavori($('note-lista'), { segnaposto: 'Es. tagliando' });
+  let lavMod = null;      // elenco dei lavori dentro "Modifica ingresso"
 
   // ---------- accesso ----------
   async function accedi(){
@@ -346,7 +347,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('vendita').checked = x.tipo === 'telaio' && targa.length === 17;
     $('passo1').hidden = true; $('passo2').hidden = false; mostraEsito('');
     $('anteprima').hidden = !anteprima; if (anteprima) $('anteprima').src = anteprima;
-    $('targa').value = targa; $('km').value = ''; $('note').value = '';
+    $('targa').value = targa; $('km').value = ''; lavEntra.imposta();
     $('cliente').value = cli ? cli.nome : ''; $('passo-cerca').hidden = true;
     const l = $('letta');
     if (anteprima && targa){ l.className = 'esito ok'; l.hidden = false;
@@ -412,7 +413,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     const kw = parseFloat($('kw').value.replace(',', '.'));
     const km = parseInt($('km').value, 10);
     $('registra').disabled = true;
-    const r = await chiama('ing_entra', { p_targa: targa, p_km: km > 0 ? km : null, p_note: $('note').value.trim(), p_foto: foto, p_letta: letta, p_giro: !!giro,
+    if (lavEntra.testi().join(', ').length > 500){ $('registra').disabled = false; mostraEsito('Troppo testo: accorcia i lavori (massimo 500 caratteri in tutto).', 'bad'); return; }
+    const r = await chiama('ing_entra', { p_targa: targa, p_km: km > 0 ? km : null, p_note: lavEntra.testi().join(', '), p_foto: foto, p_letta: letta, p_giro: !!giro,
       p_cliente_id: cli ? cli.id : null, p_cliente: $('cliente').value.trim(),
       p_vendita: $('vendita').checked, p_telaio: telaio, p_motore: $('motore').value.trim(), p_kw: kw > 0 ? kw : null, p_immatricolazione: $('imm').value || '' });
     $('registra').disabled = false;
@@ -617,11 +619,15 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
         + '<b>Modifica ingresso di ' + esc(v.targa) + '</b>'
         + '<div><label for="mod-targa">Targa</label><input id="mod-targa" type="text" maxlength="17" autocapitalize="characters" value="' + esc(v.targa) + '" style="text-transform:uppercase;font-weight:700"></div>'
         + '<div><label for="mod-km">Km</label><input id="mod-km" type="text" inputmode="numeric" maxlength="7" value="' + esc(v.km || '') + '"></div>'
-        + '<div><label for="mod-note">Lavori richiesti</label><textarea id="mod-note" maxlength="500">' + esc(v.problema || '') + '</textarea></div>'
+        + '<div><div class="lab">Lavori da fare, uno per riga</div><div id="mod-note"></div></div>'
         + '<div class="esito bad" id="mod-err" role="alert" hidden></div>'
         + '<div class="azioni"><button type="submit">Salva</button><button type="button" data-mod="">Annulla</button></div></form></li>';
       return '<li class="vei"><div class="vei-top"><div class="t"><div class="tg">' + esc(v.targa) + '</div>' + (segni ? '<div>' + segni + '</div>' : '') + righe + '</div></div><div class="azioni">' + azioni + '</div></li>';
     }).join('') : '<li class="empty">Nessun veicolo registrato in officina.</li>';
+
+    // elenco dei lavori nel modulo "Modifica ingresso"
+    lavMod = null;
+    if ($('mod-note')){ const mv = vs.find(v => v.id === modId); lavMod = ListaLavori($('mod-note'), { segnaposto: 'Es. tagliando' }); lavMod.imposta({ righe: [(mv && mv.problema || '').replace(/\s*—\s*(LAVORO CONCLUSO|DA CONCLUDERE:.*)$/, '')] }); }
 
     if (giro){
       const c = vs.filter(v => giro[v.id] === 'c').length, u = vs.filter(v => giro[v.id] === 'u').length, n = vs.length - c - u;
@@ -644,7 +650,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     ev.preventDefault();
     const targa = $('mod-targa').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), km = Number($('mod-km').value.replace(/\D/g, '')) || null;
     const b = f.querySelector('button[type=submit]'); b.disabled = true;
-    const r = await chiama('ing_modifica', { p_id: f.dataset.modf, p_targa: targa, p_km: km, p_note: $('mod-note').value.trim() });
+    if (lavMod && lavMod.testi().join(', ').length > 500){ b.disabled = false; $('mod-err').textContent = 'Troppo testo: accorcia i lavori (massimo 500 caratteri in tutto).'; $('mod-err').hidden = false; return; }
+    const r = await chiama('ing_modifica', { p_id: f.dataset.modf, p_targa: targa, p_km: km, p_note: lavMod ? lavMod.testi().join(', ') : '' });
     b.disabled = false;
     if (!r) return;
     if (!r.ok){ $('mod-err').textContent = r.errore || 'Non salvato.'; $('mod-err').hidden = false; return; }
@@ -755,7 +762,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('demo').hidden = !DEMO;
     await accedi(); await carica(); caricaOrdini();
     if (location.hash === '#giro' && loaded && !(dati && dati.giro)){ giro = {}; disegna(); }
-    setInterval(() => { if (!document.hidden && !giro && $('passo2').hidden && $('passo-cerca').hidden && !modId) carica(true); }, 60000);
+    setInterval(() => { if (!document.hidden && !giro && !modId && $('passo2').hidden && $('passo-cerca').hidden && !modId) carica(true); }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !giro && !modId && $('passo2').hidden) carica(true); });
   })();
 })();
