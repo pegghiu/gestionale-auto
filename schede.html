@@ -620,9 +620,9 @@ function renderKpi(){
 
 function renderLista(){
   // Ordine chiesto da Gianluca il 29/12/2026: numero di scheda dal più alto al più basso (= ordine di ingresso),
-  // aperte e chiuse insieme. Si confrontano anno e numero, non il testo; il suffisso non conta.
+  // ma con le schede APERTE (senza suffisso) sempre in alto. Si confrontano anno e numero, non il testo; il suffisso non conta.
   const nOrd = s => { const m = String(s.numero||'').match(/^(\d+)\/(\d+)/); return m ? m[1]*1000000 + Number(m[2]) : -1; };
-  const ordina = (a,b) => nOrd(b) - nOrd(a) || String(b.data||'').localeCompare(String(a.data||''));
+  const ordina = (a,b) => (a.tipo ? 1 : 0) - (b.tipo ? 1 : 0) || nOrd(b) - nOrd(a) || String(b.data||'').localeCompare(String(a.data||''));
   const schede     = _filtrate.filter(s=>s.tipo!=='S').sort(ordina);
   const preventivi = _filtrate.filter(s=>s.tipo==='S').sort(ordina);
 
