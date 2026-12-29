@@ -191,7 +191,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
       <option value="CAF">-CAF Conclusa da fatturare</option>
       <option value="CP">-CP Pagata</option>
       <option value="G">-G Non pagata (garanzia / contestazione)</option>
-      <option value="V">-V Vendita</option>
+      <option value="V">-V In vendita o venduto</option>
       <option value="R">-R Scontrino</option>
       <option value="F">-F Fatturata</option>
       <option value="FF">-FF Fatturata altro</option>
@@ -285,14 +285,14 @@ const TIPI = {
 // DIVISIONI
 // ══════════════════════════════════════════════════════════
 // Officina / Vendite / noleggiatori. Determinano il prefisso del numero
-// (V, Y, AL) e chi emette la fattura. Caricate dalla tabella `divisioni`,
+// (V, Y) e chi emette la fattura. Caricate dalla tabella `divisioni`,
 // con fallback locale se non raggiungibile.
 let DIVISIONI = {
   OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  colore:'#706C65', ordine:10 },
   VENDITE:  { codice:'VENDITE',  prefisso:'V',  etichetta:'Vendite',  fatturazione:'interna', colore:'#534AB7', ordine:20 },
   AYVENS:   { codice:'AYVENS',   prefisso:'Y',  etichetta:'Ayvens',   fatturazione:'promek',  colore:'#0B6E7A', ordine:30 },
   ARVAL:    { codice:'ARVAL',    prefisso:'Y',  etichetta:'Arval',    fatturazione:'portale', colore:'#854F0B', ordine:40 },
-  ALPHABET: { codice:'ALPHABET', prefisso:'AL', etichetta:'Alphabet', fatturazione:'portale', colore:'#1A4FAA', ordine:50 }
+  ALPHABET: { codice:'ALPHABET', prefisso:'Y',  etichetta:'Alphabet', fatturazione:'portale', colore:'#1A4FAA', ordine:50 }
 };
 
 const FATT_LABEL = {
@@ -630,7 +630,8 @@ function filtra(){
       if(divDi(s).fatturazione === 'interna' || (s.divisione||'OFFICINA') === 'OFFICINA') return false;
     } else if(divis && (s.divisione||'OFFICINA') !== divis) return false;
     if(tipo==='aperta' && s.tipo!=='') return false;
-    if(tipo && tipo!=='aperta' && s.tipo!==tipo) return false;
+    if(tipo==='V'){ if((s.divisione||'OFFICINA')!=='VENDITE' && s.tipo!=='V') return false; }   // -V = divisione Vendite, aperte e finite
+    else if(tipo && tipo!=='aperta' && s.tipo!==tipo) return false;
     if(tecnico && s.tecnico!==tecnico) return false;
     if(q && ![s.numero,s.targa,s.modello,s.cliente,s.note,divDi(s).etichetta].join(' ').toLowerCase().includes(q)) return false;
     return true;
