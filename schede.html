@@ -190,7 +190,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
       <option value="CA">-CA Da pagare</option>
       <option value="CAF">-CAF Conclusa da fatturare</option>
       <option value="CP">-CP Pagata</option>
-      <option value="L">-L Non pagata (garanzia / contestazione)</option>
+      <option value="G">-G Non pagata (garanzia / contestazione)</option>
       <option value="V">-V Vendita</option>
       <option value="R">-R Scontrino</option>
       <option value="F">-F Fatturata</option>
@@ -275,7 +275,7 @@ const TIPI = {
   'R':  { label:'-R',      col:'#1F7A35', bg:'#E6F5EB' },
   'F':  { label:'-F',      col:'#1F7A35', bg:'#E6F5EB' },
   'FF': { label:'-FF',     col:'#706C65', bg:'#F0EDE8' },
-  'L':  { label:'-L Non pagata', col:'#B82020', bg:'#FBE9E9' },   // garanzia o contestazione (29/12/2026); da non confondere col prefisso L di Ayvens
+  'G':  { label:'-G Non pagata', col:'#B82020', bg:'#FBE9E9' },   // garanzia o contestazione (29/12/2026)
   'C':  { label:'Lavori finiti', col:'#534AB7', bg:'#EEEDFE' },
   'S':  { label:'-S',      col:'#534AB7', bg:'#EEEDFE' },
   'X':  { label:'-X',      col:'#0B6E7A', bg:'#DEF1F4' },
@@ -285,13 +285,13 @@ const TIPI = {
 // DIVISIONI
 // ══════════════════════════════════════════════════════════
 // Officina / Vendite / noleggiatori. Determinano il prefisso del numero
-// (V, L, A, AL) e chi emette la fattura. Caricate dalla tabella `divisioni`,
+// (V, Y, AL) e chi emette la fattura. Caricate dalla tabella `divisioni`,
 // con fallback locale se non raggiungibile.
 let DIVISIONI = {
   OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  colore:'#706C65', ordine:10 },
   VENDITE:  { codice:'VENDITE',  prefisso:'V',  etichetta:'Vendite',  fatturazione:'interna', colore:'#534AB7', ordine:20 },
-  AYVENS:   { codice:'AYVENS',   prefisso:'L',  etichetta:'Ayvens',   fatturazione:'promek',  colore:'#0B6E7A', ordine:30 },
-  ARVAL:    { codice:'ARVAL',    prefisso:'A',  etichetta:'Arval',    fatturazione:'portale', colore:'#854F0B', ordine:40 },
+  AYVENS:   { codice:'AYVENS',   prefisso:'Y',  etichetta:'Ayvens',   fatturazione:'promek',  colore:'#0B6E7A', ordine:30 },
+  ARVAL:    { codice:'ARVAL',    prefisso:'Y',  etichetta:'Arval',    fatturazione:'portale', colore:'#854F0B', ordine:40 },
   ALPHABET: { codice:'ALPHABET', prefisso:'AL', etichetta:'Alphabet', fatturazione:'portale', colore:'#1A4FAA', ordine:50 }
 };
 
@@ -733,7 +733,7 @@ function promekScheda(id, e){
     const { data:r, error } = await _sb.from('rapportini').select('numero_base, tipo').eq('id', s.id).single();
     if (error) throw error;
     const attuale = r.tipo || '', ammessi = Array.isArray(div.tipi_ammessi) ? div.tipi_ammessi : [];
-    const cambiabile = ['', 'CA', 'CAF', 'CP', 'L'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
+    const cambiabile = ['', 'CA', 'CAF', 'CP', 'G'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
     if (!r.numero_base || !ammessi.includes(voluto) || !cambiabile || attuale === voluto) return;
     const numero = r.numero_base + '-' + (div.prefisso || '') + voluto;
     const { data:u, error:e2 } = await _sb.from('rapportini').update({ tipo:voluto, numero }).eq('id', s.id).eq('tipo', attuale).select('id');
@@ -758,7 +758,7 @@ function rigaScheda(s){
   const tipo = TIPI[s.tipo]||TIPI[''];
   const div  = divDi(s);
   // Badge: suffisso completo (prefisso divisione + tipo stato), colorato con
-  // il colore della divisione quando non è officina — così una 26/0041-LF
+  // il colore della divisione quando non è officina — così una 26/0041-YF
   // resta riconoscibile come Ayvens anche dopo la fatturazione.
   const suffisso  = (div.prefisso||'') + (s.tipo||'');
   const usaDiv    = div.codice !== 'OFFICINA';

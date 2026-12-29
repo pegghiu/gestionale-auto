@@ -389,7 +389,7 @@ button.btn-blocked:hover{background:var(--ok)}
       <div class="hdr-xl-num" id="hNum">Nuova</div>
       <!-- DIVISIONE: officina / vendite / noleggiatori.
            Determina il prefisso del suffisso nel numero scheda
-           (V=vendite, L=Ayvens, A=Arval, AL=Alphabet) e i tipi ammessi.
+           (V=vendite, Y=Ayvens e Arval, AL=Alphabet) e i tipi ammessi.
            Le opzioni sono popolate da popolaTendinaDivisioni() dalla tabella `divisioni`. -->
       <select id="divisioneScheda" class="hdr-xl-tipo hdr-xl-div" onchange="setDivisione(this.value)">
         <option value="OFFICINA">Officina</option>
@@ -1404,7 +1404,7 @@ const TIPI_SCHEDA = {
   'R':  { label:'-R',     desc:'Pagata con scontrino fiscale — chiusa con corrispettivo',            colore:'#1F7A35', bg:'#E6F5EB' },
   'F':  { label:'-F',     desc:'Fatturata — fattura emessa e collegata a questa scheda',             colore:'#1F7A35', bg:'#E6F5EB' },
   'FF': { label:'-FF',    desc:'Fatturata su altro veicolo — costi imputati a targa diversa',       colore:'#706C65', bg:'#F0EDE8' },
-  'L':  { label:'-L',     desc:'Non pagata: garanzia o contestazione — lavoro eseguito, non si incassa', colore:'#B82020', bg:'#FBE9E9' },
+  'G':  { label:'-G',     desc:'Non pagata: garanzia o contestazione — lavoro eseguito, non si incassa', colore:'#B82020', bg:'#FBE9E9' },
   'C':  { label:'-C',     desc:'Lavori finiti — veicolo in vendita, si può riaprire',                 colore:'#534AB7', bg:'#EEEDFE' },
   'S':  { label:'-S',     desc:'Preventivo — può diventare scheda definitiva',                      colore:'#534AB7', bg:'#EEEDFE' },
   'X':  { label:'-X',     desc:'Flotta — veicolo Arval / Ayvens / Alphabet, fatturazione dedicata (legacy: sostituito dal prefisso divisione)', colore:'#0B6E7A', bg:'#DEF1F4' },
@@ -1416,15 +1416,15 @@ const TIPI_SCHEDA = {
 // La divisione arriva dalla colonna N del Google Form ORE COMMESSE ed è
 // salvata in `rapportini.divisione`. Determina:
 //   - il PREFISSO del suffisso nel numero scheda
-//     OFFICINA 26/0041 · VENDITE 26/0041-V · AYVENS 26/0041-L (poi -LF)
-//     ARVAL 26/0041-A · ALPHABET 26/0041-AL
+//     OFFICINA 26/0041 · VENDITE 26/0041-V · AYVENS 26/0041-Y (poi -YF)
+//     ARVAL 26/0041-Y · ALPHABET 26/0041-AL
 //   - quali suffissi di stato (tipo) sono selezionabili
 // Fallback hardcoded se la tabella `divisioni` non è raggiungibile.
 let DIVISIONI = {
-  OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  tipi_ammessi:['','CA','CAF','CP','R','SF','F','FF','L','S'], colore:'#706C65', ordine:10 },
+  OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  tipi_ammessi:['','CA','CAF','CP','R','SF','F','FF','G','S'], colore:'#706C65', ordine:10 },
   VENDITE:  { codice:'VENDITE',  prefisso:'V',  etichetta:'Vendite',  fatturazione:'interna', tipi_ammessi:['','C'],  colore:'#534AB7', ordine:20 },
-  AYVENS:   { codice:'AYVENS',   prefisso:'L',  etichetta:'Ayvens',   fatturazione:'promek',  tipi_ammessi:['','F'],  colore:'#0B6E7A', ordine:30 },
-  ARVAL:    { codice:'ARVAL',    prefisso:'A',  etichetta:'Arval',    fatturazione:'portale', tipi_ammessi:[''],      colore:'#854F0B', ordine:40 },
+  AYVENS:   { codice:'AYVENS',   prefisso:'Y',  etichetta:'Ayvens',   fatturazione:'promek',  tipi_ammessi:['','F'],  colore:'#0B6E7A', ordine:30 },
+  ARVAL:    { codice:'ARVAL',    prefisso:'Y',  etichetta:'Arval',    fatturazione:'portale', tipi_ammessi:[''],      colore:'#854F0B', ordine:40 },
   ALPHABET: { codice:'ALPHABET', prefisso:'AL', etichetta:'Alphabet', fatturazione:'portale', tipi_ammessi:[''],      colore:'#1A4FAA', ordine:50 }
 };
 
@@ -1494,7 +1494,7 @@ function popolaTendinaTipi(){
   sel.innerHTML = opts.join('');
   sel.value = SL.tipo || '';
 
-  // Se la divisione ammette un solo suffisso (Vendite -V, Arval -A, Alphabet -AL)
+  // Se la divisione ammette un solo suffisso (Vendite -V, Arval -Y, Alphabet -AL)
   // la tendina non offre alcuna scelta e ripeterebbe quanto già detto dalla
   // tendina Divisione → la nascondo. Resta nel DOM per il JS che la legge.
   const unicaScelta = ammessi.length <= 1 && ammessi.includes(SL.tipo || '');
@@ -1520,8 +1520,8 @@ function setTipoScheda(tipo){
   SL.tipo = tipo;
   // Numero = numero_base + '-' + prefisso divisione + suffisso stato
   //   officina: 26/0041 · 26/0041-CAF
-  //   Ayvens:   26/0041-L · 26/0041-LF
-  //   vendite:  26/0041-V · Arval: 26/0041-A · Alphabet: 26/0041-AL
+  //   Ayvens:   26/0041-Y · 26/0041-YF
+  //   vendite:  26/0041-V · Arval: 26/0041-Y · Alphabet: 26/0041-AL
   const suff = (divCorrente().prefisso || '') + (tipo || '');
   SL.numero = suff ? SL.numeroBase + '-' + suff : SL.numeroBase;
 
@@ -1546,7 +1546,7 @@ function setTipoScheda(tipo){
   if(badge && t){
     const div  = divCorrente();
     const suff = (div.prefisso || '') + (tipo || '');
-    // Divisione diversa da officina → colore della divisione, così una -LF
+    // Divisione diversa da officina → colore della divisione, così una -YF
     // resta riconoscibile come Ayvens anche dopo la fatturazione
     const usaDiv = div.codice !== 'OFFICINA';
     badge.style.background = usaDiv ? (div.colore || t.colore) + '22' : t.bg;
@@ -6072,7 +6072,7 @@ function scriviSuPromek(){
     const voluto = tipo === 'fattura' ? 'F' : (sub === 'sf' ? 'SF' : 'R');
     const ammessi = Array.isArray(div.tipi_ammessi) ? div.tipi_ammessi : [];
     const attuale = SL.tipo || '';
-    const cambiabile = ['', 'CA', 'CAF', 'CP', 'L'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
+    const cambiabile = ['', 'CA', 'CAF', 'CP', 'G'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
     if (ammessi.includes(voluto) && cambiabile && attuale !== voluto) { setTipoScheda(voluto); SL._dirty = true; }
     clearTimeout(_salvaTimer);
     await salvaBozzaSilente();
