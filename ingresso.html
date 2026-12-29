@@ -153,7 +153,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
       <div><label for="cliente">Cliente</label><input id="cliente" type="text" maxlength="120" placeholder="Se lo sai: cognome e nome o ditta"></div>
       <div class="due">
         <div><label for="km">Km</label><input id="km" type="text" inputmode="numeric" placeholder="84200" maxlength="7"></div>
-        <div><label for="note">Cosa deve fare</label><input id="note" type="text" maxlength="200" placeholder="Es. tagliando, rumore davanti"></div>
+        <div><label for="note">Cosa deve fare</label><input id="note" type="text" maxlength="200" placeholder="Es. tagliando, rumore davanti"><div class="aiuto" style="margin-top:6px">Più lavori? Separali con una virgola: ognuno diventa una riga da spuntare.</div></div>
       </div>
       <label class="spunta" id="vendita-box"><input id="vendita" type="checkbox"> <span>Veicolo in vendita (scheda sulla commessa Vendite)</span></label>
       <button id="piu-btn" class="link grigio" type="button">Aggiungi telaio, motore, kW, immatricolazione</button>
@@ -603,7 +603,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       } else {
         // 28/12/2026: in primo piano quello che si fa di più (ore, ricambi); "Uscito" e il resto sotto "Altro"
         const tq = encodeURIComponent(v.targa || '');
-        azioni = '<a class="az pri" href="interventi.html?targa=' + tq + '">Segna ore</a>'
+        azioni = '<a class="az pri" href="lavorazione.html?id=' + encodeURIComponent(v.id) + '">Scheda lavorazione' + (v.lav_tot ? ' · ' + v.lav_fatti + ' di ' + v.lav_tot : '') + '</a>'
+               + '<a class="az" href="interventi.html?targa=' + tq + '">Segna ore</a>'
                + '<a class="az" href="magazzino.html?targa=' + tq + '&da=ingresso">Ricambi dal magazzino</a>'
                + (v.chiusa ? '' : '<button type="button" data-mod="' + v.id + '">Modifica ingresso</button>')
                + '<details class="altro"><summary>Altro</summary><div class="azioni">'
@@ -713,7 +714,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
 
   // ---------- dati di prova per l'anteprima ----------
   const FINTI = [
-    { id:'1', targa:'GJ816RZ', modello:'PEUGEOT 208', cliente:'', numero:'27/0012', scheda_id:'x', problema:'tagliando', entrato:'04/01 08:12', giorni:0, da:'Marco', origine:'telefono', mio:true, visto_oggi:false, ore:1.5, ultimo:'04/01', fermo:0 },
+    { id:'1', targa:'GJ816RZ', modello:'PEUGEOT 208', cliente:'', numero:'27/0012', scheda_id:'x', problema:'tagliando, freni', lav_tot:2, lav_fatti:1, entrato:'04/01 08:12', giorni:0, da:'Marco', origine:'telefono', mio:true, visto_oggi:false, ore:1.5, ultimo:'04/01', fermo:0 },
     { id:'2', targa:'FV741SS', modello:'PEUGEOT 5008 2ª serie', cliente:'', numero:'27/0009', scheda_id:'x', problema:'', entrato:'04/01 10:40', giorni:0, da:'Davide', origine:'ore', mio:false, visto_oggi:false, ore:2, ultimo:'04/01', fermo:0 },
     { id:'3', targa:'EC977YW', modello:'FIAT Ducato', cliente:'', numero:'27/0004', scheda_id:'x', problema:'frizione, attesa ricambi', entrato:'29/12 15:02', giorni:6, da:'Ufficio', origine:'ufficio', foto:'x', mio:false, visto_oggi:true, ore:0, ultimo:null, fermo:3 }
   ];

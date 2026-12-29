@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Scheda lavorazione — Paghera Auto</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1A1A1A">
+<link rel="apple-touch-icon" href="icona-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Scheda lavorazione (29/12/2026): i lavori chiesti in accettazione da spuntare, i ricambi e le ore di un veicolo.
+   Si apre da "In officina" (lavorazione.html?id=<ingresso>). Dati: funzioni lav_* (supabase/lavorazione.sql).
+   Le ore si segnano in interventi.html, i ricambi codificati in magazzino.html: qui solo il collegamento con la targa. */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --accent:#E85A00;--accent-d:#C04800;--dark:#1A1A1A;--surface:#FFF;--bg:#EDEBE6;
+  --border:#DEDAD4;--text:#1A1A1A;--text-m:#706C65;
+  --bad:#B82020;--bad-bg:#FDECEC;--ok:#1F7A35;--ok-bg:#E6F5EB;--warn:#7A5000;--warn-bg:#FFF8E6
+}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.4;min-height:100vh}
+[hidden]{display:none!important}
+.hdr{background:var(--dark);color:#FFF;min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;position:sticky;top:0;z-index:100}
+.brand{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.4);margin-right:12px}
+.hdr-title{font-size:15px;font-weight:600}
+.btn-back{background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.85);min-height:36px;padding:0 12px;border-radius:5px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.wrap{max-width:640px;margin:0 auto;padding:12px 16px 96px;display:flex;flex-direction:column;gap:12px}
+.demo{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:14px}
+.pagine{display:flex;gap:8px}
+.pagine a{flex:1;min-height:40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--surface);color:var(--text-m);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none;text-align:center;line-height:1.15;padding:0 6px}
+.pagine a[aria-current="page"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+label,.lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-m);font-weight:600;display:block;margin-bottom:6px}
+input,textarea,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;width:100%;min-height:48px;outline:none}
+input:focus{border-color:var(--accent)}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card h2{font-size:16px;font-weight:700;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.card h2 small{font-size:13px;font-weight:400;color:var(--text-m)}
+.foto-btn{min-height:76px;border:0;border-radius:12px;background:var(--accent);color:#FFF;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px;width:100%}
+.foto-btn svg{width:28px;height:28px;flex:none}
+.link{min-height:48px;border:1px dashed var(--accent);background:var(--surface);color:var(--accent-d);border-radius:12px;font-size:15px;font-weight:600;padding:0 14px;display:flex;align-items:center;justify-content:center;text-decoration:none;width:100%}
+.link.grigio{border-color:var(--border);color:var(--text-m)}
+.pieno{min-height:52px;border:0;border-radius:10px;background:var(--accent);color:#FFF;font-size:16px;font-weight:600;width:100%;padding:0 18px}
+.pieno.scuro{background:var(--dark)}
+#mag-vai:not([hidden]){display:block;line-height:52px}
+.aiuto{color:var(--text-m);font-size:13px}
+#targa{font-size:26px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:tabular-nums;text-align:center}
+#anteprima{width:100%;max-height:180px;object-fit:cover;border-radius:10px;border:1px solid var(--border)}
+.due{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.tre{display:grid;grid-template-columns:1.3fr .8fr 1.5fr;gap:10px}
+.spunta{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--text);min-height:44px;margin:0}
+.spunta input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--accent)}
+textarea{min-height:72px;resize:vertical}
+.anteprima-msg{font:inherit;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;color:var(--text)}
+.esito{border-radius:10px;padding:10px 12px;font-size:14px}
+.esito.ok{background:var(--ok-bg);color:var(--ok)} .esito.new{background:var(--warn-bg);color:var(--warn)} .esito.bad{background:var(--bad-bg);color:var(--bad)}
+.notice{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:12px 14px;font-size:15px}
+ul{list-style:none;display:flex;flex-direction:column;gap:8px}
+.vei{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.vei-top{display:flex;gap:10px;align-items:flex-start}
+.vei .t{flex:1;min-width:0}
+.vei .tg{font-weight:800;font-size:20px;letter-spacing:.05em;font-variant-numeric:tabular-nums}
+.vei .m{color:var(--text-m);font-size:13px;overflow-wrap:anywhere}
+.vei .m a{color:var(--accent-d);font-weight:600}
+.vei .azioni{display:flex;gap:8px;flex-wrap:wrap}
+.vei button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:600}
+.vei button.via{color:var(--bad)}
+.vei a.az{display:inline-flex;align-items:center;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:600;text-decoration:none}
+.vei a.az.pri{background:var(--accent);border-color:var(--accent);color:#FFF}
+.vei details.altro{flex:1 1 100%}
+.vei details.altro summary{display:inline-flex;align-items:center;min-height:36px;color:var(--text-m);font-size:13px;font-weight:600;cursor:pointer}
+.vei details.altro .azioni{margin-top:6px}
+.vei button[aria-pressed="true"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+.vei button.c-ok[aria-pressed="true"]{background:var(--ok);border-color:var(--ok)}
+.seg{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:6px;padding:2px 7px;margin-right:4px}
+.seg.w{background:var(--warn-bg);color:var(--warn)} .seg.b{background:var(--bad-bg);color:var(--bad)} .seg.g{background:var(--ok-bg);color:var(--ok)}
+.empty{color:var(--text-m);text-align:center;padding:20px 8px}
+.cli{border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.cli .n{font-weight:700;font-size:16px} .cli .n small{font-weight:400;color:var(--text-m);font-size:13px}
+.cli .vv{display:flex;flex-wrap:wrap;gap:8px}
+.cli .vv button{min-height:48px;padding:4px 12px;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:10px;font-size:15px;font-weight:800;letter-spacing:.04em;text-align:left;line-height:1.15}
+.cli .vv button small{display:block;font-size:11px;font-weight:400;letter-spacing:0;color:var(--text-m)}
+.cli .vv button.altro{border-style:dashed;border-color:var(--accent);color:var(--accent-d);background:var(--surface);font-weight:600;letter-spacing:0;font-size:14px}
+.scelto{background:var(--ok-bg);color:var(--ok);border-radius:10px;padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:center}
+.scelto span{flex:1;min-width:0} .scelto button{border:0;background:transparent;color:var(--ok);font-weight:700;font-size:13px;text-decoration:underline;min-height:36px}
+.avv{font-size:14px;border-left:3px solid var(--accent);padding:2px 0 2px 10px;overflow-wrap:anywhere}
+.avv b{font-variant-numeric:tabular-nums}
+.giro-barra{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--bg);border-top:1px solid var(--border);padding:10px 16px}
+.giro-barra div{max-width:608px;margin:0 auto;display:flex;gap:10px;align-items:center}
+.giro-barra span{flex:1;min-width:0;font-size:14px;color:var(--text-m)}
+.giro-barra button{min-height:52px;padding:0 18px;border:0;border-radius:10px;background:var(--accent);color:#FFF;font-size:16px;font-weight:600}
+.giro-barra button.no{background:transparent;color:var(--text-m);border:1px solid var(--border);padding:0 12px}
+#toast{position:fixed;left:0;right:0;bottom:16px;z-index:200;padding:0 16px}
+#toast.su{bottom:84px}
+#toast .box{max-width:608px;margin:0 auto;background:var(--dark);color:#FFF;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;font-size:15px}
+#toast .box span{flex:1;min-width:0}
+#toast button{border:0;border-radius:8px;min-height:40px;padding:0 14px;background:#FFF;color:var(--dark);font-size:14px;font-weight:600}
+@media (min-width:900px){ .wrap{max-width:760px} }
+.testa{display:flex;flex-direction:column;gap:2px}
+.testa .tg{font-weight:800;font-size:28px;letter-spacing:.06em;line-height:1.1;font-variant-numeric:tabular-nums}
+.testa .m{color:var(--text-m);font-size:14px;overflow-wrap:anywhere}
+.conta{margin-left:auto;font-size:14px;font-weight:700;color:var(--text-m);font-variant-numeric:tabular-nums}
+.conta.ok{color:var(--ok)}
+.lav{display:flex;align-items:stretch;gap:6px}
+.lav .sp{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font-size:16px;text-align:left}
+.lav .sp>span:last-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.lav .sp small{display:block;font-size:13px;color:var(--text-m)}
+.lav .q{width:28px;height:28px;flex:none;border:2px solid var(--text-m);border-radius:8px;display:flex;align-items:center;justify-content:center;color:#FFF;font-size:18px;font-weight:800;line-height:1}
+.lav .sp[aria-checked="true"]{background:var(--ok-bg);border-color:transparent}
+.lav .sp[aria-checked="true"] .q{background:var(--ok);border-color:var(--ok)}
+.lav .sp:disabled{opacity:1}
+.lav .x{flex:none;border:1px solid var(--border);background:var(--surface);color:var(--text-m);border-radius:12px;padding:0 12px;font-size:13px;font-weight:600}
+.riga-add{display:flex;gap:8px} .riga-add input{flex:1;min-width:0} .riga-add button{flex:none;border:0;border-radius:10px;background:var(--dark);color:#FFF;font-size:15px;font-weight:600;padding:0 16px;min-height:48px}
+.voce{display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:8px;font-size:15px}
+.voce:last-child{border-bottom:0;padding-bottom:0}
+.voce>div{min-width:0;overflow-wrap:anywhere} .voce small{display:block;color:var(--text-m);font-size:13px} .voce .qt{flex:none;font-weight:700;font-variant-numeric:tabular-nums}
+.affianco{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scelta{display:flex;gap:8px;flex-wrap:wrap} .scelta button{min-height:44px;padding:0 14px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:22px;font-size:15px;font-weight:600}
+.scelta button[aria-pressed="true"]{background:var(--dark);border-color:var(--dark);color:#FFF}
+.barra{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--bg);border-top:1px solid var(--border);padding:10px 16px}
+.barra a{max-width:608px;margin:0 auto;min-height:52px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--accent);color:#FFF;font-size:17px;font-weight:700;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div><a id="torna-menu" class="brand" href="ingresso.html" style="text-decoration:none;color:rgba(255,255,255,.8)">‹ In officina</a><span class="hdr-title">Lavorazione</span></div>
+  <button id="utente" class="btn-back" type="button" hidden></button>
+</div>
+<div class="wrap">
+  <div id="demo" class="demo" hidden>Anteprima con dati di prova: non salva nulla nel gestionale.</div>
+  <div id="stato" class="notice" hidden></div>
+  <div id="tutto" hidden style="display:flex;flex-direction:column;gap:12px">
+    <section class="card testa" id="testa"></section>
+    <div id="chiusa" class="notice" hidden>La scheda è chiusa: si può solo guardare. Per aggiungere qualcosa l'ufficio deve riaprirla.</div>
+    <div id="resta" class="notice" hidden></div>
+
+    <section class="card">
+      <h2>Lavori da fare <span id="conta" class="conta"></span></h2>
+      <ul id="lavori"></ul>
+      <form id="add" class="riga-add" autocomplete="off" novalidate>
+        <input id="add-testo" type="text" maxlength="200" aria-label="Lavoro in più" placeholder="Lavoro in più">
+        <button type="submit">Aggiungi</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Ricambi</h2>
+      <div id="ricambi" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div class="affianco" id="ric-tasti">
+        <a class="link" id="ric-mag" href="magazzino.html">Dal magazzino</a>
+        <button class="link" id="ric-altro" type="button">Altro ricambio</button>
+      </div>
+      <form id="voce" hidden autocomplete="off" novalidate style="display:flex;flex-direction:column;gap:10px">
+        <div class="scelta" role="group" aria-label="Che cosa aggiungi">
+          <button type="button" data-vt="usato" aria-pressed="true">Ricambio</button>
+          <button type="button" data-vt="intervento" aria-pressed="false">Intervento</button>
+        </div>
+        <div><label for="v-desc">Che cosa</label><input id="v-desc" type="text" maxlength="80"></div>
+        <div><label for="v-prezzo">Prezzo € (se lo sai)</label><input id="v-prezzo" type="text" inputmode="decimal" maxlength="10"></div>
+        <div class="affianco"><button class="link grigio" id="v-no" type="button">Annulla</button><button class="pieno" id="v-ok" type="submit">Aggiungi</button></div>
+      </form>
+      <div id="ordini-box" hidden><div class="lab">Chiesti al ricambista</div><div id="ordini" style="display:flex;flex-direction:column;gap:8px"></div></div>
+    </section>
+
+    <section class="card">
+      <h2>Ore segnate <span id="ore-tot" class="conta"></span></h2>
+      <div id="ore" style="display:flex;flex-direction:column;gap:8px"></div>
+    </section>
+  </div>
+</div>
+<div class="barra" id="barra" hidden><a id="segna" href="interventi.html">Segna ore</a></div>
+<div id="toast" class="su" hidden><div class="box"><span id="toast-txt"></span><button id="toast-undo" type="button">Annulla</button></div></div>
+
+<script src="operatore.js"></script>
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
+const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const num = n => String(Math.round((Number(n) || 0) * 100) / 100).replace('.', ',');
+  const ID = new URLSearchParams(location.search).get('id') || '';
+  let op = null, ufficio = false, jwt = null, dati = null, loaded = false, undo = null, toastTimer = null, voceTipo = 'usato', occupato = 0;
+
+  // ---------- accesso ----------
+  async function accedi(){
+    if (DEMO){ op = { token:'demo', nome:'Marco' }; ufficio = /[?&]ufficio\b/.test(location.search); if (ufficio) op = null; }
+    else {
+      let s = null;
+      try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
+      if (s && !Operatore.attuale()){ ufficio = true; jwt = s.access_token; op = null; }
+      else { ufficio = false; op = await Operatore.richiedi(_sb); }
+    }
+    $('utente').textContent = ufficio ? 'Ufficio' : Operatore.etichetta(op.nome);
+    $('utente').hidden = false; $('utente').disabled = ufficio;
+    
+  }
+  async function sessionePersa(){
+    if (ufficio){ location.replace('login.html?next=' + encodeURIComponent('lavorazione.html' + location.search)); return; }
+    Operatore.dimentica(); op = null; $('utente').hidden = true; await accedi(); await carica();
+  }
+  $('utente').addEventListener('click', async () => {
+    if (ufficio || DEMO) return;
+    if (!window.confirm('Esco e cambio utente su questo dispositivo?')) return;
+    await Operatore.esci(_sb); op = null; loaded = false; $('utente').hidden = true; await accedi(); await carica();
+  });
+
+  // ---------- dati ----------
+  const token = () => ufficio ? null : op.token;
+  async function chiama(fn, args, zitto){
+    if (DEMO) return finto(fn, args);
+    try {
+      const r = await _sb.rpc(fn, Object.assign({ p_token: token() }, args));
+      if (r.error){
+        if (/SESSIONE_NON_VALIDA/.test(r.error.message || '')){ await sessionePersa(); return null; }
+        if (!zitto) toast('Non registrato. Controlla la connessione e riprova.'); return null;
+      }
+      return r.data || {};
+    } catch(e){ if (!zitto) toast('Non registrato. Controlla la connessione e riprova.'); return null; }
+  }
+  function stato(t){ $('stato').textContent = t; $('stato').hidden = !t; }
+  async function carica(silenzioso){
+    if (!op && !ufficio) return;
+    if (!ID && !DEMO){ stato('Apri la scheda lavorazione dalla lista In officina.'); return; }
+    const n = occupato;
+    const d = await chiama('lav_dati', { p_id: ID }, true);
+    if (occupato !== n) return;                       // nel frattempo hai toccato qualcosa: vale quello
+    if (!d || !d.ok){ if (!silenzioso || !loaded) stato((d && d.errore) || 'Dati non disponibili. Controlla la connessione: riprovo da solo tra poco.'); return; }
+    dati = d; loaded = true; stato(''); disegna();
+  }
+
+  // ---------- disegno ----------
+  const FONTE = { magazzino:'dal magazzino', fornitore:'dal fornitore', officina:'aggiunto in officina', rapportino:'dal rapportino' };
+  function disegna(){
+    const d = dati, ferma = d.chiusa;
+    $('tutto').hidden = false; $('barra').hidden = ferma || ufficio; $('chiusa').hidden = !ferma;
+    $('testa').innerHTML = '<div class="tg">' + esc(d.targa) + '</div>'
+      + [d.modello, 'Scheda ' + d.numero + (d.km ? ' · ' + Number(d.km).toLocaleString('it-IT') + ' km' : ''), d.entrato ? (d.uscito ? 'Già uscito. ' : '') + 'Entrato il ' + d.entrato + (d.entrato_da ? ' (' + d.entrato_da + ')' : '') : '']
+        .filter(Boolean).map(x => '<div class="m">' + esc(x) + '</div>').join('');
+    $('resta').hidden = !d.resta; $('resta').textContent = d.resta ? 'Dall\'ultimo rapportino resta da fare: ' + d.resta : '';
+    const tot = d.lavori.length, fatti = d.lavori.filter(l => l.fatto).length;
+    $('conta').textContent = tot ? fatti + ' di ' + tot : ''; $('conta').className = 'conta' + (tot && fatti === tot ? ' ok' : '');
+    $('lavori').innerHTML = tot ? d.lavori.map(l => '<li class="lav"><button type="button" class="sp" role="checkbox" aria-checked="' + l.fatto + '" data-l="' + esc(l.id) + '"' + (ferma ? ' disabled' : '') + '>'
+        + '<span class="q" aria-hidden="true">' + (l.fatto ? '✓' : '') + '</span><span>' + esc(l.testo)
+        + (l.fatto ? '<small>Fatto da ' + esc(l.fatto_da) + ', ' + esc(l.quando) + '</small>' : l.aggiunto ? '<small>Aggiunto da ' + esc(l.da) + '</small>' : '') + '</span></button>'
+        + (l.togli && !ferma ? '<button type="button" class="x" data-via="' + esc(l.id) + '">Togli</button>' : '') + '</li>').join('')
+      : '<li class="empty">In accettazione non è stato scritto nessun lavoro.</li>';
+    $('add').hidden = ferma;
+    $('ric-tasti').hidden = ferma || ufficio || !$('voce').hidden;
+    $('ricambi').innerHTML = d.ricambi.length ? d.ricambi.map(r => '<div class="voce"><div>' + esc(r.descrizione || r.codice) + '<small>' + esc([r.descrizione ? r.codice : '', FONTE[r.fonte], r.quando].filter(Boolean).join(' · ')) + '</small></div><span class="qt">' + esc(num(r.qty)) + (r.um && r.um !== 'NR' ? ' ' + esc(r.um) : '') + '</span></div>').join('')
+      : '<div class="aiuto">Nessun ricambio sulla scheda.</div>';
+    $('ordini-box').hidden = !d.ordini.length;
+    $('ordini').innerHTML = d.ordini.map(o => '<div class="voce"><div>' + esc(o.ricambi) + '<small>' + esc(o.chi + ' · ' + o.quando) + '</small></div></div>').join('');
+    $('ore-tot').textContent = Number(d.tot_ore) ? num(d.tot_ore) + ' h' : '';
+    $('ore').innerHTML = d.ore.length ? d.ore.map(o => '<div class="voce"><div>' + esc(o.chi) + '<small>' + esc(o.quando + (o.note ? ' · ' + o.note : '')) + '</small></div></div>').join('') : '<div class="aiuto">Nessuna ora segnata.</div>';
+    $('ric-mag').href = 'magazzino.html?targa=' + encodeURIComponent(d.targa) + '&da=lavorazione&l=' + encodeURIComponent(d.id || '');
+    $('segna').href = 'interventi.html?targa=' + encodeURIComponent(d.targa) + '&da=lavorazione&l=' + encodeURIComponent(d.id || '');
+  }
+
+  // ---------- lavori ----------
+  $('lavori').addEventListener('click', async ev => {
+    const via = ev.target.closest('button[data-via]'), b = ev.target.closest('button[data-l]');
+    if (via){ via.disabled = true; occupato++; const r = await chiama('lav_togli', { p_id: via.dataset.via }); if (r && !r.ok) toast(r.errore); await carica(true); return; }
+    if (!b) return;
+    const l = dati.lavori.find(x => x.id === b.dataset.l), prima = Object.assign({}, l), ora = !l.fatto; if (l.attesa) return;
+    // la spunta si vede subito; se il salvataggio non riesce torna com'era
+    occupato++; l.attesa = true; l.fatto = ora; l.fatto_da = dati.chi; l.quando = 'adesso'; l.fatto_oggi = ora; disegna();
+    const r = await chiama('lav_spunta', { p_id: l.id, p_fatto: ora });
+    l.attesa = false;
+    if (!r || !r.ok){ Object.assign(l, prima); disegna(); if (r) toast(r.errore || 'Non salvato.'); return; }
+    if (ora && dati.lavori.every(x => x.fatto) && !ufficio) toast('Lavori tutti fatti. Ricordati di segnare le ore.');
+    carica(true);
+  });
+  $('add').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const t = $('add-testo').value.trim(); if (t.length < 3){ toast('Scrivi il lavoro da aggiungere.'); $('add-testo').focus(); return; }
+    const b = $('add').querySelector('button'); b.disabled = true; occupato++;
+    const r = await chiama('lav_aggiungi', { p_scheda: dati.scheda_id, p_testo: t });
+    b.disabled = false; if (!r) return;
+    if (!r.ok){ toast(r.errore || 'Non aggiunto.'); return; }
+    $('add-testo').value = ''; await carica(true);
+  });
+
+  // ---------- ricambio senza codice o intervento ----------
+  function apriVoce(si){ $('voce').hidden = !si; $('ric-tasti').hidden = si; if (si){ $('v-desc').value = ''; $('v-prezzo').value = ''; tipoVoce('usato'); $('v-desc').focus(); } }
+  function tipoVoce(t){ voceTipo = t; document.querySelectorAll('[data-vt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vt === t)); $('v-desc').placeholder = t === 'intervento' ? 'Es. EGR off' : 'Es. specchietto usato'; }
+  $('ric-altro').addEventListener('click', () => apriVoce(true));
+  $('v-no').addEventListener('click', () => apriVoce(false));
+  $('voce').addEventListener('click', ev => { const b = ev.target.closest('button[data-vt]'); if (b) tipoVoce(b.dataset.vt); });
+  $('voce').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const desc = $('v-desc').value.trim(), p = $('v-prezzo').value.trim().replace(',', '.');
+    if (desc.length < 3){ toast('Scrivi che cosa hai montato o fatto.'); $('v-desc').focus(); return; }
+    const prezzo = p === '' ? null : Number(p);
+    if (prezzo !== null && !(isFinite(prezzo) && prezzo >= 0)){ toast('Controlla il prezzo: scrivi solo il numero, es. 60 oppure 245,90.'); $('v-prezzo').focus(); return; }
+    $('v-ok').disabled = true; occupato++;
+    const r = await chiama('mag_voce_libera', { p_tipo: voceTipo, p_descrizione: desc, p_targa: dati.targa, p_prezzo: prezzo || null });
+    $('v-ok').disabled = false; if (!r) return;
+    if (!r.ok){ toast(r.errore || 'Non aggiunto.'); return; }
+    apriVoce(false);
+    toast('Aggiunto alla scheda' + (r.senza_prezzo ? '. Il prezzo lo metterà l\'ufficio.' : '.'), async () => { const x = await chiama('mag_voce_annulla', { p_id: r.id }); toast(x && x.ok ? 'Tolto dalla scheda.' : (x && x.errore) || 'Non tolto.'); carica(true); });
+    await carica(true);
+  });
+
+  // ---------- verso il modulo ore: porta con sé km e lavori spuntati oggi ----------
+  $('segna').addEventListener('click', () => {
+    const da = dati.lavori.filter(l => !l.fatto).map(l => l.testo);
+    try { sessionStorage.setItem('pa_lav', JSON.stringify({ quando: Date.now(), targa: dati.targa, km: dati.km || '', note: dati.lavori.filter(l => l.fatto_oggi).map(l => l.testo).join(', '), daFare: dati.lavori.length ? da.join(', ') : '' })); } catch(e){}
+  });
+
+  // ---------- avviso in basso con "Annulla" ----------
+  function toast(t, annulla){
+    $('toast-txt').textContent = t; undo = annulla || null; $('toast-undo').hidden = !undo; $('toast').hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; undo = null; }, 8000);
+  }
+  $('toast-undo').addEventListener('click', () => { $('toast').hidden = true; const f = undo; undo = null; if (f) f(); });
+
+  // ---------- dati di prova per l'anteprima ----------
+  const F = { ok:true, chi:'Marco', id:'1', scheda_id:'s', targa:'GJ816RZ', numero:'27/0012', modello:'PEUGEOT 208 1.4 HDi', km:148200, chiusa:/[?&]chiusa\b/.test(location.search), uscito:false, entrato:'04/01 08:12', entrato_da:'Marco', resta:'convergenza da Gianni',
+    lavori:[{ id:'a', testo:'Tagliando', fatto:true, fatto_da:'Davide', quando:'04/01 10:05', fatto_oggi:true }, { id:'b', testo:'Controllo rumore anteriore', fatto:false }, { id:'c', testo:'Pastiglie freni posteriori', fatto:false }, { id:'d', testo:'Braccetto anteriore destro rotto', aggiunto:true, da:'Marco', fatto:false, togli:true }],
+    ricambi:[{ descrizione:'PASTIGLIE FRENI', codice:'BREMBO P 61 124', qty:'1', um:'', quando:'04/01', fonte:'magazzino' }, { descrizione:'BIELLETTA STAB.ANT.DX/SX PEU.2008 1.5', codice:'SKF VKDS343001', qty:'2', um:'', quando:'04/01', fonte:'fornitore' }, { descrizione:'Olio motore 5W-30', codice:'', qty:'4.5', um:'lt', quando:'04/01', fonte:'rapportino' }],
+    ordini:[{ quando:'04/01', chi:'Marco', ricambi:'filtro olio, filtro aria' }], ore:[{ quando:'04/01', chi:'Davide 1,5 h, Marco 0,5 h', note:'Tagliando — DA CONCLUDERE: convergenza da Gianni' }], tot_ore:2 };
+  function finto(fn, a){
+    const l = F.lavori.find(x => x.id === a.p_id);
+    if (fn === 'lav_dati') return JSON.parse(JSON.stringify(F));
+    if (fn === 'lav_spunta'){ l.fatto = a.p_fatto; l.fatto_oggi = a.p_fatto; l.fatto_da = 'Marco'; l.quando = '04/01 11:30'; }
+    if (fn === 'lav_togli') F.lavori = F.lavori.filter(x => x !== l);
+    if (fn === 'lav_aggiungi') F.lavori.push({ id:'n' + F.lavori.length, testo:a.p_testo, aggiunto:true, da:'Marco', fatto:false, togli:true });
+    if (fn === 'mag_voce_libera'){ F.ricambi.unshift({ descrizione:a.p_descrizione.toUpperCase(), codice:'', qty:'1', um:'', quando:'04/01', fonte:'officina' }); return { ok:true, id:'v', senza_prezzo:!a.p_prezzo }; }
+    if (fn === 'mag_voce_annulla') F.ricambi.shift();
+    return { ok:true };
+  }
+
+  (async function(){
+    $('demo').hidden = !DEMO;
+    await accedi(); await carica();
+    setInterval(() => { if (!document.hidden) carica(true); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) carica(true); });
+  })();
+})();
+</script>
+<script src="richieste.js?v=20261227"></script>
+</body>
+</html>

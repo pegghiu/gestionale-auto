@@ -210,8 +210,9 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
     let q; try { q = new URLSearchParams(location.search); } catch(e){ return; }
     const t = norm(q.get('targa')); if (t.length < 5 || t.length > 9) return;
     targaFissa = t;
+    const lav = q.get('da') === 'lavorazione' && /^[\w-]{1,40}$/.test(q.get('l') || '') ? q.get('l') : '';
     const da = q.get('da') === 'ingresso' ? 'ingresso.html' : 'interventi.html';
-    $('per-targa-torna').href = da;
+    $('per-targa-torna').href = lav ? 'lavorazione.html?id=' + lav : da;
     document.querySelectorAll('nav.pagine a[href^="' + da + '"]').forEach(a => { a.href = da; });
     disegnaTargaFissa();
   })();

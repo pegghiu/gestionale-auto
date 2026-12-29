@@ -98,6 +98,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
   </nav>
   <div id="stato" class="notice" hidden></div>
 
+  <a id="torna-lav" class="link" href="ingresso.html" hidden></a>
   <div id="avviso-cli" class="card" hidden>
     <h2 id="avc-tit"></h2>
     <div id="avc-testo" class="aiuto"></div>
@@ -274,12 +275,24 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   function riprendiBozzaForm(){
     let b = null;
     try { b = JSON.parse(sessionStorage.getItem(BOZZA) || 'null'); sessionStorage.removeItem(BOZZA); } catch(e){}
+    // dalla scheda lavorazione: targa, km e lavori spuntati oggi arrivano già scritti; il tasto riporta indietro
+    let q = null; try { q = new URLSearchParams(location.search); } catch(e){}
+    const tu = q ? norm(q.get('targa') || '') : '';
+    if (q && q.get('da') === 'lavorazione' && /^[\w-]{1,40}$/.test(q.get('l') || '')){ $('torna-lav').href = 'lavorazione.html?id=' + q.get('l'); $('torna-lav').textContent = '‹ Torna alla scheda lavorazione di ' + tu; $('torna-lav').hidden = false; }
+    if (b && tu && norm(b.targa || '') !== tu) b = null;      // la bozza è di un altro veicolo: vale quello appena scelto
     if (!b || Date.now() - b.quando > 3 * 3600000){
       // arrivo da "In officina" con la targa già scelta (interventi.html?targa=XX)
       let tq = ''; try { tq = norm(new URLSearchParams(location.search).get('targa') || ''); } catch(e){}
       if (tq){
         $('targa').value = tq;
         try { history.replaceState(null, '', location.pathname); } catch(e){}
+        try {
+          const l = JSON.parse(sessionStorage.getItem('pa_lav') || 'null'); sessionStorage.removeItem('pa_lav');
+          if (l && norm(l.targa) === tq && Date.now() - l.quando < 3600000){
+            $('km').value = l.km || ''; $('note').value = l.note || '';
+            if (l.daFare){ esito = 'no'; $('da-fare').value = String(l.daFare).slice(0, 300); disegnaEsito(); }
+          }
+        } catch(e){}
         disegnaVeicolo(); riepiloga(); cerca();
       }
       return;

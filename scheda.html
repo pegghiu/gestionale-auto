@@ -705,6 +705,12 @@ button.btn-blocked:hover{background:var(--ok)}
     </div>
   </div>
 
+  <!-- LAVORAZIONE (29/12/2026): lavori chiesti in accettazione e lavori aggiunti dai ragazzi, sola lettura -->
+  <div class="card" id="cardLavori" style="display:none">
+    <div class="ch"><span class="ct">Lavorazione in officina</span><span id="lavConta" style="font-size:13px;font-weight:600"></span></div>
+    <div class="cb" id="lavLista" style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px"></div>
+  </div>
+
   <!-- RIEPILOGO MATERIALI (consuntivo definitivo fatturabile) -->
   <div class="card">
     <div class="ch">
@@ -4275,6 +4281,25 @@ async function caricaDaDDT(ddtId){
   console.log('TODO: carica da DDT', ddtId);
 }
 
+// Lavori della scheda lavorazione: li spuntano i ragazzi dal telefono, qui si leggono soltanto
+async function caricaLavori(id){
+  try {
+    const { data } = await _sb.rpc('lav_dati', { p_token: null, p_id: null, p_scheda: id });
+    const l = (data && data.lavori) || [], card = document.getElementById('cardLavori');
+    if(!l.length || SL.id !== id){ card.style.display = 'none'; return; }
+    const lista = document.getElementById('lavLista'); lista.textContent = '';
+    l.forEach(x => {
+      const r = document.createElement('span');
+      r.textContent = (x.fatto ? '✓ ' : '○ ') + x.testo + (x.aggiunto ? ' (aggiunto da ' + x.da + ')' : '') + (x.fatto ? ' — ' + x.fatto_da : '');
+      if(x.fatto) r.style.color = '#1F7A35';
+      if(x.aggiunto) r.style.fontWeight = '600';
+      lista.appendChild(r);
+    });
+    document.getElementById('lavConta').textContent = l.filter(x => x.fatto).length + ' di ' + l.length + ' fatti';
+    card.style.display = '';
+  } catch(e){}
+}
+
 async function caricaScheda(id){
   SL._loading = true;   // sopprime dirty() finché non ho finito di popolare
   try {
@@ -4283,6 +4308,7 @@ async function caricaScheda(id){
     if(error || !s){ toast('Scheda non trovata','err'); SL._loading = false; return; }
 
     SL.id          = s.id;
+    caricaLavori(s.id);
     SL.numeroBase  = s.numero_base || s.numero;
     SL.divisione   = String(s.divisione || 'OFFICINA').toUpperCase();
     SL.stato       = s.stato || 'bozza';
