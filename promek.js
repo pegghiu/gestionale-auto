@@ -124,7 +124,8 @@
     // Sconto sul totale della scheda (riepilogo.sconto_totale): in ProMEK non c'è un campo unico,
     // quindi va riportato sulle righe. Percentuale: si somma allo sconto di ogni riga.
     // Euro o cifra finale: percentuale sui ricambi e il resto sulla manodopera, così l'imponibile torna al centesimo.
-    var scTot = haRip ? (parseFloat(rip.sconto_totale)||0) : 0;
+    // "Totale da pagare" più basso del totale: le righe restano intere e si usa "Arrotonda il totale" di ProMEK (Gianluca, 29/12/2026).
+    var scTot = haRip ? (parseFloat(rip.sconto_totale)||0) : 0, arrotonda = null;
     if(scTot > 0){
       var nettoRiga = function(x, q){ return q * x.prezzo * (1 - (x.sconto||0) / 100); };
       var ricNetto = ricambi.reduce(function(a, x){ return a + nettoRiga(x, x.qty); }, 0);
@@ -134,7 +135,8 @@
       else if(rip.sconto_totale_tipo === 'finale') f = scTot / (lordo * 1.22);
       else f = 1 - Math.min(100, scTot) / 100;
       var unisci = function(x){ x.sconto = r2(100 * (1 - (1 - (x.sconto||0) / 100) * f)); };
-      if(lordo > 0 && isFinite(f) && Math.abs(f - 1) > 0.00001){
+      if(rip.sconto_totale_tipo === 'finale' && lordo > 0 && f < 1 && r2(lordo * 1.22) - r2(scTot) > 0.004) arrotonda = r2(scTot);
+      else if(lordo > 0 && isFinite(f) && Math.abs(f - 1) > 0.00001){
         var esatto = rip.sconto_totale_tipo === 'eur' || rip.sconto_totale_tipo === 'finale';
         if(!esatto){ ricambi.forEach(unisci); manodopera.forEach(unisci); }
         else {
@@ -150,7 +152,7 @@
 
     return {
       tipo:tipo, dnf_tipo:(tipo === 'dnf' ? (sub || '-') : null), numero:s.numero || '', targa:s.targa || '', km:s.km || '', cliente:s.cliente_nome || '',
-      totale:r2(s.totale), lavoro:String(s.problema || '').replace(/\s*—\s*(LAVORO CONCLUSO|DA CONCLUDERE:.*)$/, '').trim(), manodopera:manodopera, ricambi:ricambi
+      arrotonda:arrotonda, totale:r2(s.totale), lavoro:String(s.problema || '').replace(/\s*—\s*(LAVORO CONCLUSO|DA CONCLUDERE:.*)$/, '').trim(), manodopera:manodopera, ricambi:ricambi
     };
   }
 

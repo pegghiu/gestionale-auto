@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261229d"></script>
+<script src="promek.js?v=20261229e"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -786,7 +786,7 @@ button.btn-blocked:hover{background:var(--ok)}
             <input type="number" id="scTotVal" step="0.01" min="0" inputmode="decimal" placeholder=""
               onchange="modScontoTotale()" style="width:90px;font-size:15px;padding:6px 8px;text-align:right" title="Sconto su tutta la scheda">
             <select id="scTotTipo" onchange="modScontoTotale()" style="font-size:14px;padding:6px 4px" title="Come vuoi indicare lo sconto">
-              <option value="finale" selected>€ totale da pagare</option>
+              <option value="finale" selected>€ totale da pagare (arrotonda)</option>
               <option value="pct">% di sconto</option>
               <option value="eur">€ di sconto (IVA compresa)</option>
             </select>

@@ -10,8 +10,8 @@
   }
   function num(n, dec){ return (Math.round((Number(n)||0) * Math.pow(10, dec||2)) / Math.pow(10, dec||2)).toFixed(dec||2); }
   function euro(n){ return '€ ' + (Number(n)||0).toLocaleString('it-IT', {minimumFractionDigits:2, maximumFractionDigits:2}); }
-  function leggiTotale(){
-    var t = ($('#totale_documento').text() || '').replace(/[^\d.,-]/g, '');
+  function leggiTotale(sel){
+    var t = ($(sel || '#totale_documento').text() || '').replace(/[^\d.,-]/g, '');
     if(/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
     return parseFloat(t) || 0;
   }
@@ -127,14 +127,30 @@
       var $nota = $('textarea[name="head[nota_non_in_stampa]"]');
       if($nota.length && !$nota.val()) metti($nota, 'Scheda gestionale ' + job.numero);
 
-      // 6. Controllo del totale
+      // 6. Arrotondamento della scheda, con la finestra di ProMEK (solo verso il basso)
       await quieto(4000);
-      var tot = leggiTotale(), atteso = Number(job.totale) || 0;
+      var arrotondato = false, pieno = leggiTotale();
+      if(job.arrotonda && pieno - job.arrotonda > 0.004){
+        $('#modal-arrotondamento-button').trigger('click');
+        var $A = $('#modal-arrotondamento');
+        for(var k4 = 0; k4 < 30 && !$A.is(':visible'); k4++) await pausa(100);
+        await pausa(400);
+        $('#importo-arrotondato').val(num(job.arrotonda, 2)).trigger('input').trigger('keyup').trigger('change');
+        $('#modal-salva-arrotondamento').trigger('click');
+        for(var k5 = 0; k5 < 30 && Math.abs(leggiTotale('#totale_arrotondato') - job.arrotonda) > 0.004; k5++) await pausa(100);
+        await pausa(300);
+        var a3 = chiudiAvvisi();
+        arrotondato = Math.abs(leggiTotale('#totale_arrotondato') - job.arrotonda) <= 0.004;
+        if(!arrotondato) avvisi.push('Arrotondamento a ' + euro(job.arrotonda) + ' non riuscito' + (a3 ? ' (' + a3 + ')' : '') + ': usa «Arrotonda il totale».');
+      }
+
+      // 7. Controllo del totale
+      var tot = arrotondato ? leggiTotale('#totale_arrotondato') : leggiTotale(), atteso = Number(job.totale) || 0;
       var uguale = Math.abs(tot - atteso) <= 0.02;
       if(!uguale) avvisi.push('Totale diverso: scheda ' + euro(atteso) + ', ProMEK ' + euro(tot) + '.');
       window.scrollTo(0, 0);
       barra('<b>' + nome + ': compilato dalla scheda ' + esc(job.numero) + '</b> — totale ' + euro(tot) +
-        (uguale ? ' (uguale alla scheda)' : '') + '. Non è salvata: controlla e premi «Salva e continua».' +
+        (uguale ? ' (uguale alla scheda)' : '') + (arrotondato ? ', arrotondato da ' + euro(pieno) : '') + '. Non è salvata: controlla e premi «Salva e continua».' +
         (avvisi.length ? '<br>⚠️ ' + avvisi.map(esc).join('<br>⚠️ ') : '') +
         ' <a href="#" id="pmk-chiudi" style="color:#FFF;margin-left:10px;text-decoration:underline">nascondi</a>',
         avvisi.length ? '#B82020' : '#1F7A35');

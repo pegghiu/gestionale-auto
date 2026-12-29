@@ -1,0 +1,3 @@
+-- 29/12/2026, migrazione arrotondamento_totale_scheda: _riep_imponibile accetta anche riepilogo_override.arrotonda_a / arrotonda_da.
+-- NON usata: Gianluca ha preferito la casella che c'era gia' (sconto_totale con tipo 'finale' = "totale da pagare").
+-- Senza quei due campi il calcolo e' identico a prima.
