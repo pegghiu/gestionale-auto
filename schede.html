@@ -145,6 +145,11 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
   .scheda-row{grid-template-columns:1fr 1fr;border-radius:var(--r)}
   .sc-cell{border-right:none;border-bottom:1px solid #F0EDE8}
 }
+.sc-dentro{flex:none;border:1.5px solid #1A1A1A;background:#FFF;color:#1A1A1A;border-radius:999px;padding:2px 9px;font:600 12px inherit;font-family:inherit;white-space:nowrap;cursor:pointer}
+.sc-dentro:hover{background:#1A1A1A;color:#FFF}
+.note-cell .sc-riga:first-child{width:100%;min-width:0}
+.sc-cell.note-cell .sc-riga .note-text{min-width:0;flex:1;white-space:normal}
+.sez-lista{font-size:16px;font-weight:700;margin:18px 0 8px} .sez-lista:first-child{margin-top:0} .sez-lista span{font-weight:400;font-size:13px;color:var(--text-m);margin-left:6px}
 </style>
 </head>
 <body>
@@ -340,8 +345,28 @@ async function init(){
   if (a2) a2.href = urlScheda('modo=preventivo');
 
   await caricaDivisioni();
-  await caricaDaSupabase();
+  await Promise.all([caricaDaSupabase(), caricaInOfficina()]);
   filtra();
+}
+
+// Veicoli non ancora usciti (registro "In officina"): stanno in cima alla lista con un'etichetta, anche a scheda chiusa (29/12/2026)
+let IN_OFFICINA = {};
+async function caricaInOfficina(){
+  try {
+    const { data, error } = await _sb.rpc('ing_dati', { p_token: null });
+    if (error) throw error;
+    const m = {};
+    ((data && data.veicoli) || []).forEach(v => { if (v.scheda_id) m[v.scheda_id] = { id: v.id, targa: v.targa, dal: String(v.entrato || '').slice(0, 5) }; });
+    IN_OFFICINA = m;
+  } catch(e){ console.warn('veicoli in officina (non critico):', e); }
+}
+async function segnaUscito(schedaId, e){
+  if (e) { e.preventDefault(); e.stopPropagation(); }
+  const v = IN_OFFICINA[schedaId]; if (!v) return;
+  if (!confirm(`${v.targa} è uscito dall'officina?`)) return;
+  const { data, error } = await _sb.rpc('ing_esce', { p_token: null, p_id: v.id, p_motivo: '' });
+  if (error || !data || !data.ok) { toast('Uscita non segnata: ' + ((data && data.errore) || (error && error.message) || 'riprova'), 'err'); await caricaInOfficina(); renderLista(); return; }
+  delete IN_OFFICINA[schedaId]; renderLista(); toast(v.targa + ' segnato come uscito', 'ok');
 }
 
 async function caricaDaSupabase(){
@@ -620,7 +645,7 @@ function renderKpi(){
 
 function renderLista(){
   // Ordine chiesto da Gianluca il 29/12/2026: numero di scheda dal più alto al più basso (= ordine di ingresso),
-  // ma con le schede APERTE (senza suffisso) sempre in alto. Si confrontano anno e numero, non il testo; il suffisso non conta.
+  // con le schede APERTE (senza suffisso) sempre sopra le chiuse, in ciascuna delle due liste. Si confrontano anno e numero, non il testo; il suffisso non conta.
   const nOrd = s => { const m = String(s.numero||'').match(/^(\d+)\/(\d+)/); return m ? m[1]*1000000 + Number(m[2]) : -1; };
   const ordina = (a,b) => (a.tipo ? 1 : 0) - (b.tipo ? 1 : 0) || nOrd(b) - nOrd(a) || String(b.data||'').localeCompare(String(a.data||''));
   const schede     = _filtrate.filter(s=>s.tipo!=='S').sort(ordina);
@@ -637,8 +662,8 @@ function renderLista(){
       <div class="empty-state-sub">Cambia i filtri o crea una nuova scheda</div>
     </div>`;
   } else {
-    lista.innerHTML = `
-      <div class="scheda-row header">
+    // due liste (Gianluca, 29/12/2026): sopra i veicoli non ancora usciti, sotto gli altri; i colori restano quelli della scheda
+    const testata = `<div class="scheda-row header">
         <div class="sc-cell">Data</div>
         <div class="sc-cell">N° Scheda</div>
         <div class="sc-cell">Cliente</div>
@@ -647,9 +672,10 @@ function renderLista(){
         <div class="sc-cell">Note</div>
         <div class="sc-cell" style="text-align:right">Totale</div>
         <div class="sc-cell">Azioni</div>
-      </div>
-      ${schede.map(s=>rigaScheda(s)).join('')}
-    `;
+      </div>`;
+    const blocco = (titolo, nota, l) => l.length ? `<h2 class="sez-lista">${titolo} (${l.length})<span>${nota}</span></h2>${testata}${l.map(s=>rigaScheda(s)).join('')}` : '';
+    lista.innerHTML = blocco('In officina', 'premi «Uscito» quando il veicolo va via', schede.filter(s => IN_OFFICINA[s.id]))
+                    + blocco('Consegnate', '', schede.filter(s => !IN_OFFICINA[s.id]));
   }
 
   const sezPrev = document.getElementById('sezPreventivi');
@@ -794,7 +820,7 @@ function rigaScheda(s){
       <div style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${veicolo || '—'}</div>
     </div>
     <div class="sc-cell note-cell">
-      <div class="note-text">${s.note || '—'}</div>
+      <div class="sc-riga" style="justify-content:space-between"><span class="note-text">${s.note || '—'}</span>${IN_OFFICINA[s.id] ? `<span class="sc-riga" style="flex:none;font-size:12px;color:var(--text-m)">dal ${IN_OFFICINA[s.id].dal}<button type="button" class="sc-dentro" onclick="segnaUscito('${s.id}',event)" title="Premi quando il veicolo esce dall'officina">Uscito</button></span>` : ''}</div>
     </div>
     <div class="sc-cell" style="align-items:flex-end">
       <div class="sc-tot">${s.tot>0?fmt(s.tot):'—'}</div>
