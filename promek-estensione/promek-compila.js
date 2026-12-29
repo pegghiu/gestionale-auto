@@ -86,7 +86,25 @@
         else avvisi.push('Tipologia del documento non fiscale non impostata: sceglila e reinserisci le righe mancanti.');
       }
 
-      // 3. Manodopera
+      // 3. Ricambi
+      for(var r = 0; r < (job.ricambi || []).length; r++){
+        var ri = job.ricambi[r], prima2 = righe();
+        metti(fuori('codice'), ri.codice || '');
+        await quieto(5000);
+        metti(fuori('descrizione'), ri.descrizione || ri.codice || 'Ricambio');
+        metti(fuori('prezzo_vendita'), num(ri.prezzo, 2));
+        metti(fuori('quantita'), num(ri.qty, 2));
+        metti(fuori('sconto1'), ri.sconto ? num(ri.sconto, 2) : '');
+        if(!scegliIva(fuori('iva_id'), ri.iva)) avvisi.push('Aliquota IVA ' + ri.iva + '% non trovata per ' + (ri.codice || ri.descrizione) + ': controlla la riga.');
+        await pausa(120);
+        $('#inserisci-riga-button').trigger('click');
+        for(var k3 = 0; k3 < 50 && righe() <= prima2; k3++) await pausa(100);
+        await quieto(5000);
+        var a2 = chiudiAvvisi();
+        if(righe() <= prima2){ avvisi.push('Riga non inserita: ' + (ri.codice || '') + ' ' + (ri.descrizione || '') + (a2 ? ' (' + a2 + ')' : '') + '.'); $('#annulla-inserisci-riga-button').trigger('click'); }
+      }
+
+      // 4. Manodopera: sempre in fondo, dopo i ricambi (Gianluca, 29/12/2026)
       for(var m = 0; m < (job.manodopera || []).length; m++){
         var md = job.manodopera[m], prima = righe();
         $('#modal-manodopera-button').trigger('click');
@@ -103,24 +121,6 @@
         var a1 = chiudiAvvisi();
         if(righe() <= prima){ avvisi.push('Manodopera non inserita (' + num(md.ore) + ' h × ' + num(md.prezzo) + ')' + (a1 ? ': ' + a1 : '') + '.'); $M.find('#modal-manodopera-cancel').trigger('click'); }
         await pausa(350);
-      }
-
-      // 4. Ricambi
-      for(var r = 0; r < (job.ricambi || []).length; r++){
-        var ri = job.ricambi[r], prima2 = righe();
-        metti(fuori('codice'), ri.codice || '');
-        await quieto(5000);
-        metti(fuori('descrizione'), ri.descrizione || ri.codice || 'Ricambio');
-        metti(fuori('prezzo_vendita'), num(ri.prezzo, 2));
-        metti(fuori('quantita'), num(ri.qty, 2));
-        metti(fuori('sconto1'), ri.sconto ? num(ri.sconto, 2) : '');
-        if(!scegliIva(fuori('iva_id'), ri.iva)) avvisi.push('Aliquota IVA ' + ri.iva + '% non trovata per ' + (ri.codice || ri.descrizione) + ': controlla la riga.');
-        await pausa(120);
-        $('#inserisci-riga-button').trigger('click');
-        for(var k3 = 0; k3 < 50 && righe() <= prima2; k3++) await pausa(100);
-        await quieto(5000);
-        var a2 = chiudiAvvisi();
-        if(righe() <= prima2){ avvisi.push('Riga non inserita: ' + (ri.codice || '') + ' ' + (ri.descrizione || '') + (a2 ? ' (' + a2 + ')' : '') + '.'); $('#annulla-inserisci-riga-button').trigger('click'); }
       }
 
       // 5. Nota interna (non va in stampa)
