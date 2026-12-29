@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Storico veicolo — Paghera Auto</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261229b"></script>
+<script src="promek.js?v=20261229c"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Helvetica Neue',Arial,sans-serif;background:#EDEBE6;color:#1A1A1A;font-size:14px;line-height:1.45}
@@ -84,7 +84,7 @@ async function dalGestionale(t){
     const j = await PromekUI.prepara(_sb, s.id, 'dnf');
     const riga = (x, q) => { const imp = q * x.prezzo * (1 - (x.sconto || 0) / 100); return { codice:x.codice || '', descrizione:x.descrizione || '', qty:q, prezzo:x.prezzo, sconto:x.sconto ? nq(x.sconto) + '%' : '', totale:imp * 1.22 }; };
     out.push({ fonte:'gestionale', genere:'scheda', numero:s.numero, iso:s.data, km:s.km, nominativo:s.cliente_nome, totale:Number(s.totale) || 0, preventivo:s.tipo === 'S',
-      righe:j.ricambi.map(x => riga(x, x.qty)).concat(j.manodopera.map(x => riga(x, x.ore))) });
+      righe:(j.lavoro ? [{ testo:'Lavori: ' + j.lavoro }] : []).concat(j.ricambi.map(x => riga(x, x.qty)), j.manodopera.map(x => riga(x, x.ore))) });
   }
   return out;
 }

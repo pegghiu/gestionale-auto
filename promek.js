@@ -15,6 +15,18 @@
   function collegato(){ return document.documentElement.hasAttribute('data-pmk-ext'); }
   function chiudi(){ var o = document.getElementById('pmkOverlay'); if(o) o.remove(); }
 
+  // Manodopera sui documenti e sulle stampe (Gianluca, 29/12/2026): si chiama sempre "Manodopera"; quello che è scritto
+  // nella descrizione della riga segue con "e ...". La nota della scheda ("problema") non ci finisce più.
+  function descrManodopera(x){
+    var t = String(x == null ? '' : x).replace(/\s+/g, ' ').trim().replace(/[\s,;.\-–—]+$/, '');
+    t = t.replace(/^manodopera(\s+totale)?\s*([,;:+&\-–—]\s*|\s(?=ed?\s)|$)/i, '').replace(/^ed?\s+/i, '').trim();
+    if(!t) return 'Manodopera';
+    if(/^manodopera\b/i.test(t)) return t;                                   // "Manodopera per ...": va già bene
+    if(t === t.toUpperCase() && /[A-Z]{5}/.test(t)) return 'MANODOPERA ' + (/^E/.test(t) ? 'ED ' : 'E ') + t;
+    if(/^[A-ZÀ-Ý][a-zà-ÿ]/.test(t)) t = t.charAt(0).toLowerCase() + t.slice(1);
+    return 'Manodopera ' + (/^[eè]/i.test(t) ? 'ed ' : 'e ') + t;
+  }
+
   // Riga con sconto: percentuale così com'è; sconto in euro riportato sul prezzo unitario
   function conSconto(qty, prezzo, sconto, tipo){
     var s = Number(sconto)||0;
@@ -84,7 +96,7 @@
     var mdTot = haRip && rip.manodopera_totale != null ? r2(rip.manodopera_totale) : euroTot;
     var mdSc  = haRip ? (parseFloat(rip.manodopera_sconto)||0) : 0;
     var mdScTipo = haRip && rip.manodopera_sconto_tipo === 'eur' ? 'eur' : 'pct';
-    var descr = String((haRip && rip.manodopera_descrizione) || s.problema || '').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Manodopera';
+    var descr = descrManodopera(haRip ? rip.manodopera_descrizione : '').slice(0, 200);
     var manodopera = [];
     if(mdTot > 0){
       var scPct = 0;
@@ -129,7 +141,7 @@
 
     return {
       tipo:tipo, dnf_tipo:(tipo === 'dnf' ? (sub || '-') : null), numero:s.numero || '', targa:s.targa || '', km:s.km || '', cliente:s.cliente_nome || '',
-      totale:r2(s.totale), manodopera:manodopera, ricambi:ricambi
+      totale:r2(s.totale), lavoro:String(s.problema || '').replace(/\s*—\s*(LAVORO CONCLUSO|DA CONCLUDERE:.*)$/, '').trim(), manodopera:manodopera, ricambi:ricambi
     };
   }
 
@@ -213,5 +225,5 @@
     });
   }
 
-  window.PromekUI = { apri:apri, prepara:prepara, TIPI:TIPI };
+  window.PromekUI = { apri:apri, prepara:prepara, descrManodopera:descrManodopera, TIPI:TIPI };
 })();

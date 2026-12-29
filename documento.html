@@ -8,6 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Documento</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="promek.js?v=20261229c"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -477,7 +478,7 @@ function righeDaRiepilogo(rip){
     }
     const ore = Number(rip && rip.manodopera_ore)||0;
     const r = nuovaRiga();
-    r.tipo_riga='manodopera'; r.codice=''; r.descrizione='Manodopera'+(ore?` (${ore} h)`:'');
+    r.tipo_riga='manodopera'; r.codice=''; r.descrizione=PromekUI.descrManodopera(rip.manodopera_descrizione)+(ore?` (${ore} h)`:'');
     r.qta=1; r.um=''; r.prezzo_unitario=md; r.sconto_perc=scontoPerc; r.aliquota_iva=22;
     out.push(r);
   }

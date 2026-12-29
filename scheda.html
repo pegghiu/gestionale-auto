@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261229b"></script>
+<script src="promek.js?v=20261229c"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -3607,7 +3607,7 @@ function renderRiepilogo(){
       <td style="font-size:15px;color:var(--text-m);font-weight:700">MANODOPERA</td>
       <td style="font-size:15px;color:var(--text-l)">—</td>
       <td>
-        <input type="text" value="${String(rip.manodopera_descrizione||'').replace(/"/g,'&quot;')}" placeholder="Manodopera totale — scrivi qui la descrizione del lavoro"
+        <input type="text" value="${String(rip.manodopera_descrizione||'').replace(/"/g,'&quot;')}" placeholder="Aggiunta facoltativa: in stampa esce «Manodopera e …»" title="Sui documenti esce sempre «Manodopera»; quello che scrivi qui si aggiunge dopo «e …»"
           data-rc="md|descrizione" onchange="modRiepilogo('md','descrizione',this.value)" maxlength="200"
           style="width:calc(100% - 70px);padding:4px 6px;font-size:15px;font-weight:600">
         <span style="font-size:15px;color:var(--text-m);margin-left:6px">(${fmtH(mdOre)})</span>
@@ -4992,7 +4992,7 @@ function stampa(){
   const rowManodopera = (mdEuro > 0 || mdOre > 0) ? `
       <tr class="row-manodopera">
         <td class="pdoc-col-codice">—</td>
-        <td>${escapeHtml(rip.manodopera_descrizione || 'Manodopera totale')} (${fmtH(mdOre)})${scMd}</td>
+        <td>${escapeHtml(PromekUI.descrManodopera(rip.manodopera_descrizione))} (${fmtH(mdOre)})${scMd}</td>
         <td class="pdoc-col-qta">${mdOre}</td>
         <td class="pdoc-col-prezzo">${mdOre>0 ? fmt(mdEuro/mdOre) : '—'}</td>
         <td class="pdoc-col-iva">22%</td>
