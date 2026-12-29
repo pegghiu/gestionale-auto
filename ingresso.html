@@ -603,7 +603,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('giro-btn').className = g ? 'link grigio' : 'link';
 
     $('lista').innerHTML = vs.length ? vs.map(v => {
-      const segni = (v.origine === 'ore' ? '<span class="seg b">ingresso non registrato</span>' : '')
+      const segni = (v.vendita ? '<span class="seg w">vendita</span>' : '') + (v.origine === 'ore' ? '<span class="seg b">ingresso non registrato</span>' : '')
         + (v.origine === 'giro' ? '<span class="seg w">trovato al giro</span>' : '')
         + (v.fermo >= 2 ? '<span class="seg w">fermo</span>' : '')
         + (!giro && v.visto_oggi ? '<span class="seg g">visto oggi</span>' : '');
@@ -639,6 +639,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
         + '<div id="mod-mv-box"' + (soloCifre(v.targa) ? '' : ' hidden') + '><label for="mod-mv">Modello del veicolo</label><input id="mod-mv" type="text" maxlength="60" placeholder="Es. Trafic, Movano" value="' + (soloCifre(v.targa) ? esc(v.modello || '') : '') + '"></div>'
         + '<div><label for="mod-km">Km</label><input id="mod-km" type="text" inputmode="numeric" maxlength="7" value="' + esc(v.km || '') + '"></div>'
         + '<div><div class="lab">Lavori da fare, uno per riga</div><div id="mod-note"></div></div>'
+        + '<label class="spunta"><input id="mod-vend" type="checkbox"' + (v.vendita ? ' checked' : '') + '> <span>Veicolo in vendita (scheda sulla commessa Vendite)</span></label>'
         + '<div class="esito bad" id="mod-err" role="alert" hidden></div>'
         + '<div class="azioni"><button type="submit">Salva</button><button type="button" data-mod="">Annulla</button></div></form></li>';
       return '<li class="vei"><div class="vei-top"><div class="t"><div class="tg">' + esc(v.targa) + '</div>' + (segni ? '<div>' + segni + '</div>' : '') + righe + '</div></div><div class="azioni">' + azioni + '</div></li>';
@@ -675,6 +676,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     b.disabled = false;
     if (!r) return;
     if (!r.ok){ $('mod-err').textContent = r.errore || 'Non salvato.'; $('mod-err').hidden = false; return; }
+    const vEra = (dati.veicoli || []).find(x => x.id === f.dataset.modf), vend = $('mod-vend').checked;
+    if (vEra && vend !== !!vEra.vendita){ const m = await chiama('ing_vendita', { p_id: f.dataset.modf, p_vendita: vend }, true); if (!m || !m.ok){ $('mod-err').textContent = 'Il resto è salvato, il passaggio ' + (vend ? 'a Vendite' : 'a Officina') + ' no: ' + (m && m.errore || 'riprova.'); $('mod-err').hidden = false; return; } }
     const mv = soloCifre(targa) ? $('mod-mv').value.trim() : '';
     if (mv){ const m = await chiama('veicolo_modello', { p_targa: targa, p_modello: mv }, true); if (!m || !m.ok){ $('mod-err').textContent = 'Il resto è salvato, il modello no: ' + (m && m.errore || 'riprova.'); $('mod-err').hidden = false; return; } }
     modId = ''; toast('Ingresso di ' + targa + ' aggiornato.'); await carica(true); disegna();
@@ -770,6 +773,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       return { ok:true, pc_ok:true, auto:true, destinatario:'BLM', esito: x.past && s < 8 ? '' : x.esito, fase: x.past && s < 8 ? 'controllo' : s < (x.past ? 14 : 6) ? 'in_partenza' : 'inviato' }; }
     if (fn === 'ing_ordini'){ const t = (a.p_testo || '').toLowerCase(); return { ok:true, ordini: finto.ordini.filter(o => !t || (o.targa + ' ' + o.ricambi).toLowerCase().includes(t)) }; }
     const v = FINTI.find(x => x.id === (a && a.p_id));
+    if (fn === 'ing_vendita'){ if (v) v.vendita = a.p_vendita; return { ok:true }; }
     if (fn === 'veicolo_modello'){ const g = FINTI.find(x => x.targa === a.p_targa && !x._via); if (a.p_modello && g) g.modello = a.p_modello; return { ok:true, modello: a.p_modello || (g ? g.modello : '') }; }
     if (fn === 'ing_modifica'){ if (v){ v.targa = a.p_targa; v.km = a.p_km; v.problema = a.p_note; } return { ok:true }; }
     if (fn === 'ing_esce' || fn === 'ing_annulla'){ if (v) v._via = true; return { ok:true }; }

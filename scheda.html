@@ -391,7 +391,7 @@ button.btn-blocked:hover{background:var(--ok)}
            Determina il prefisso del suffisso nel numero scheda
            (Y=Ayvens, Arval e Alphabet; vendite: nessuno, -V quando si chiude) e i tipi ammessi.
            Le opzioni sono popolate da popolaTendinaDivisioni() dalla tabella `divisioni`. -->
-      <select id="divisioneScheda" class="hdr-xl-tipo hdr-xl-div" onchange="setDivisione(this.value)">
+      <select id="divisioneScheda" class="hdr-xl-tipo hdr-xl-div" title="Officina, Vendite o noleggiatore: si può cambiare anche dopo, si salva da solo" onchange="cambiaDivisione(this.value)">
         <option value="OFFICINA">Officina</option>
       </select>
       <!-- TIPO SCHEDA: le opzioni sono filtrate per divisione da popolaTendinaTipi() -->
@@ -1518,6 +1518,24 @@ function setDivisione(codice){
   if (nuova.codice !== 'OFFICINA') {
     toast(`Divisione ${nuova.etichetta} — ${FATT_LABEL[nuova.fatturazione]||''}`, 'info');
   }
+}
+
+// Cambio fatto a mano dalla tendina, anche a lavori iniziati (Gianluca, 29/12/2026): si salva da solo.
+// Una scheda chiusa resta chiusa se passa a Vendite (-V); negli altri casi, se il suffisso non vale più, si chiede.
+async function cambiaDivisione(codice){
+  const da = divCorrente(), a = DIVISIONI[codice] || DIVISIONI.OFFICINA, chiusa = !!SL.tipo;
+  const ammessi = Array.isArray(a.tipi_ammessi) && a.tipi_ammessi.length ? a.tipi_ammessi : [''];
+  const tieniChiusa = chiusa && a.codice === 'VENDITE';
+  if (chiusa && !tieniChiusa && !ammessi.includes(SL.tipo) && !confirm(`La scheda è chiusa (-${SL.tipo}). Passando a ${a.etichetta} si riapre e torna a ricevere ore e ricambi. Continuo?`)) { popolaTendinaDivisioni(); return; }
+  setDivisione(a.codice);
+  if (tieniChiusa) setTipoScheda('V');
+  const nome = String(SL.cliente.nome || '').trim(), c = document.getElementById('cNome');
+  if (a.codice === 'VENDITE' && !nome) SL.cliente.nome = 'VENDITE';
+  else if (da.codice === 'VENDITE' && !SL.cliente.id && nome === 'VENDITE') SL.cliente.nome = '';
+  if (c) c.value = SL.cliente.nome || '';
+  if (!SL.id) return;                                    // scheda nuova: si salva come sempre
+  clearTimeout(_salvaTimer);
+  try { await salvaBozzaSilente(); toast(`Scheda ${SL.numero} passata a ${a.etichetta}`, 'ok'); } catch(e){}
 }
 
 // Scelta dalla tendina dei suffissi
@@ -5394,7 +5412,7 @@ function selCliente(c){
 let _ncTipo = 'b2c', _ncDoppiOk = false, _ncPmkId = null, _ncPmkOk = false, _ncGiro = 0;
 const _nc = id => document.getElementById(id);
 function avvisoNuovoCliente(){
-  const a = _nc('ncAvviso'); if (a) a.style.display = !SL.cliente.id && String(SL.cliente.nome || '').trim() ? 'flex' : 'none';
+  const a = _nc('ncAvviso'); if (a) a.style.display = !SL.cliente.id && String(SL.cliente.nome || '').trim() && SL.cliente.nome !== 'VENDITE' ? 'flex' : 'none';
 }
 function ncTipo(t){
   _ncTipo = t; const az = t === 'b2b';
