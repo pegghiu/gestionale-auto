@@ -88,6 +88,35 @@ chrome.tabs.onUpdated.addListener(async function(tabId, info){
   await veiConsegna(j, j.attesa);
 });
 
+// Clienti in ProMEK per nome, codice fiscale o partita IVA: solo i dati che servono alla maschera del gestionale
+async function cliCerca(c){
+  var visti = {}, out = [], B = 'https://app.promekevolution.it/anagrafiche/api/clienti';
+  async function leggi(u){
+    var r = await fetch(u, { credentials:'include', headers:{ 'X-Requested-With':'XMLHttpRequest', 'Accept':'application/json' } });
+    if(!r.ok || r.redirected) throw new Error('ProMEK non collegato');
+    return r.json();
+  }
+  async function perNome(n){ var j = await leggi(B + '/autocomplete?' + new URLSearchParams([['fields[]','nominativo'],['nominativo',n],['escludi_archiviato','1']])); return (Array.isArray(j) ? j : []).map(function(i){ return i.cliente || i; }); }
+  function metti(k){
+    var a = k.indirizzo1 || {}; if(!k.id || visti[k.id]) return; visti[k.id] = 1;
+    out.push({ id:k.id, tipo: Number(k.tipi_anagrafiche_id) === 1 ? 'b2c' : 'b2b', ragione_sociale:k.ragione_sociale || '', cognome:k.cognome || '', nome:k.nome || '', cf:k.codice_fiscale || '', piva:k.partita_iva || '',
+      telefono:k.telefono || '', cellulare:k.cellulare || '', email:k.email || '', indirizzo:a.indirizzo || '', cap:a.cap || '', comune:a.localita || k.localita || '', provincia:a.provincia || '' });
+  }
+  // per codice l'elenco dà solo i dati brevi: quelli completi si prendono poi cercando il nome
+  async function perCodice(campo, v){
+    if(!v) return;
+    var j = await leggi(B + '?' + new URLSearchParams([['page','1'],[campo, v]])), righe = (j && Array.isArray(j.data) ? j.data : []).slice(0, 3);
+    for(var i = 0; i < righe.length; i++){
+      var r = righe[i], pieno = (await perNome(r.nominativo || r.ragione_sociale || r.cognome)).filter(function(k){ return k.id === r.id; })[0];
+      if(pieno && String(pieno[campo] || '').toUpperCase().trim() !== v) continue;        // corrispondenza solo parziale
+      metti(pieno || r);
+    }
+  }
+  await perCodice('codice_fiscale', c.cf); await perCodice('partita_iva', c.piva);
+  if(c.nominativo) (await perNome(c.nominativo)).forEach(metti);
+  return out.slice(0, 20);
+}
+
 chrome.runtime.onMessage.addListener(function(msg, sender, rispondi){
   if(!msg) return;
   // --- veicolo ---
@@ -120,6 +149,20 @@ chrome.runtime.onMessage.addListener(function(msg, sender, rispondi){
       if(msg.type === 'STO_FINE'){ await metti('sto_job', null); chrome.tabs.remove(j.tabId, function(){ void chrome.runtime.lastError; }); }
       rispondi({ ok:true });
     });
+    return true;
+  }
+  // --- cliente nuovo dalla scheda: prima si cerca in ProMEK (sola lettura), poi si apre l'inserimento già compilato ---
+  if(msg.type === 'CLI_CERCA' && msg.job){ cliCerca(msg.job).then(function(l){ rispondi({ ok:true, clienti:l }); }, function(e){ rispondi({ ok:false, errore:String(e && e.message || e) }); }); return true; }
+  if(msg.type === 'CLI_APRI' && msg.job && sender.tab){
+    chrome.tabs.create({ url: 'about:blank', index: sender.tab.index + 1, windowId: sender.tab.windowId }, async function(t){
+      if(chrome.runtime.lastError || !t){ rispondi({ ok:false }); return; }
+      await metti('cli_job', { cliente: msg.job, tabId: t.id, ts: Date.now() });
+      chrome.tabs.update(t.id, { url: 'https://app.promekevolution.it/anagrafiche/nuovo-cliente' }, function(){ rispondi({ ok:!chrome.runtime.lastError }); });
+    });
+    return true;
+  }
+  if(msg.type === 'CLI_JOB'){      // una volta sola: ricaricando la pagina non si ricompila
+    prendi('cli_job').then(async function(j){ var mio = j && sender.tab && j.tabId === sender.tab.id && Date.now() - j.ts < VEI_TEMPO; if(mio) await metti('cli_job', null); rispondi(mio ? j.cliente : null); });
     return true;
   }
   if(msg.type === 'VEI_JOB'){ veiJob(sender.tab).then(function(j){ rispondi(j ? { targa: j.targa, cliente: j.cliente } : null); }); return true; }

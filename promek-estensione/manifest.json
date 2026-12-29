@@ -1,15 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Paghera Auto - ProMEK e GCAT",
-  "version": "1.3.0",
-  "description": "Collega il gestionale Paghera Auto a ProMEK: apre la fattura o il documento non fiscale già compilato dalla scheda, riporta in scheda i dati dei veicoli dell'anagrafica ProMEK (e prepara l'inserimento di quelli nuovi), legge lo storico documenti di un veicolo e, per le richieste ricambi, cerca le pastiglie su GCAT. Non salva e non invia nulla su ProMEK.",
+  "version": "1.4.0",
+  "description": "Collega il gestionale Paghera Auto a ProMEK: apre la fattura o il documento non fiscale già compilato dalla scheda, riporta in scheda i dati dei veicoli dell'anagrafica ProMEK (e prepara l'inserimento di quelli nuovi), cerca e prepara i clienti nuovi, legge lo storico documenti di un veicolo e, per le richieste ricambi, cerca le pastiglie su GCAT. Non salva e non invia nulla su ProMEK.",
   "permissions": [
     "storage",
     "alarms",
     "tabs"
   ],
   "host_permissions": [
-    "https://iztrrgqkzsovorcmixum.supabase.co/*"
+    "https://iztrrgqkzsovorcmixum.supabase.co/*",
+    "https://app.promekevolution.it/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -110,6 +111,15 @@
       ],
       "js": [
         "storico-ponte.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://app.promekevolution.it/anagrafiche/nuovo-cliente"
+      ],
+      "js": [
+        "cliente-pagina.js"
       ],
       "run_at": "document_idle"
     }

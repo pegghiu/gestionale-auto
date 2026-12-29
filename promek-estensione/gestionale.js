@@ -17,6 +17,12 @@
       });
     } catch(e){ if(t === 'STO_APRI') window.postMessage({ source:'pmk-ext', type:'STO_ESITO', ok:false }, location.origin); if(t === 'VEI_APRI') window.postMessage({ source:'pmk-ext', type:'VEI_ESITO', ok:false }, location.origin); }
   });
+  // cliente nuovo: ricerca in ProMEK e apertura dell'inserimento
+  window.addEventListener('message', function(ev){
+    if(ev.source !== window || !ev.data || ev.data.source !== 'pmk-gestionale' || ['CLI_CERCA','CLI_APRI'].indexOf(ev.data.type) < 0) return;
+    var id = ev.data.id, fine = function(r){ window.postMessage({ source:'pmk-ext', type:'CLI_ESITO', id:id, r:r || { ok:false } }, location.origin); };
+    try { chrome.runtime.sendMessage({ type:ev.data.type, job:ev.data.job }, function(r){ fine(chrome.runtime.lastError ? null : r); }); } catch(e){ fine(null); }
+  });
   window.addEventListener('message', function(ev){
     if(ev.source !== window || !ev.data || ev.data.source !== 'pmk-gestionale' || ev.data.type !== 'PMK_SCRIVI') return;
     var id = ev.data.id;

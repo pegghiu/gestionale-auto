@@ -296,7 +296,7 @@ const FATT_LABEL = {
 async function caricaDivisioni(){
   try {
     const { data, error } = await _sb.from('divisioni')
-      .select('codice, prefisso, etichetta, fatturazione, colore, ordine')
+      .select('codice, prefisso, etichetta, fatturazione, colore, ordine, tipi_ammessi')
       .eq('attivo', true)
       .order('ordine', { ascending: true });
     if (error) throw error;
@@ -691,7 +691,21 @@ function promekScheda(id, e){
   const div = divDi(s);
   const avviso = div.fatturazione !== 'promek'
     ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : '';
-  PromekUI.apri(_sb, { id:s.id, numero:s.numero, targa:s.targa, cliente:s.cliente, totale:s.tot, avviso });
+  // Come dentro la scheda: alla scelta del documento si mette il suffisso (scontrino R, segue fattura SF, fattura F), quindi la scheda è chiusa
+  const prima = async (tipo, sub) => {
+    const voluto = tipo === 'fattura' ? 'F' : (sub === 'sf' ? 'SF' : 'R');
+    const { data:r, error } = await _sb.from('rapportini').select('numero_base, tipo').eq('id', s.id).single();
+    if (error) throw error;
+    const attuale = r.tipo || '', ammessi = Array.isArray(div.tipi_ammessi) ? div.tipi_ammessi : [];
+    const cambiabile = ['', 'CA', 'CAF', 'CP'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
+    if (!r.numero_base || !ammessi.includes(voluto) || !cambiabile || attuale === voluto) return;
+    const numero = r.numero_base + '-' + (div.prefisso || '') + voluto;
+    const { data:u, error:e2 } = await _sb.from('rapportini').update({ tipo:voluto, numero }).eq('id', s.id).eq('tipo', attuale).select('id');
+    if (e2) throw e2;
+    if (!u || !u.length) throw new Error('la scheda è stata cambiata nel frattempo');
+    s.tipo = voluto; s.numero = numero; renderKpi(); renderLista();
+  };
+  PromekUI.apri(_sb, { id:s.id, numero:s.numero, targa:s.targa, cliente:s.cliente, totale:s.tot, avviso, prima });
 }
 
 // Colore della riga in lista. La divisione vince sul suffisso:

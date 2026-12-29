@@ -1133,6 +1133,7 @@ button.btn-blocked:hover{background:var(--ok)}
       <div style="display:flex;gap:8px" role="group" aria-label="Tipo di cliente">
         <button type="button" class="btn btn-p btn-sm" id="ncB2c" onclick="ncTipo('b2c')">Privato</button>
         <button type="button" class="btn btn-s btn-sm" id="ncB2b" onclick="ncTipo('b2b')">Azienda</button>
+        <button type="button" class="btn btn-s btn-sm" id="ncCerca" style="margin-left:auto" onclick="ncCercaPromek()">Cerca in ProMEK</button>
       </div>
       <div class="g2" id="ncPriv">
         <div class="field"><label for="ncCognome">Cognome *</label><input type="text" id="ncCognome" maxlength="80"></div>
@@ -1158,6 +1159,7 @@ button.btn-blocked:hover{background:var(--ok)}
         <div class="field"><label for="ncSdi">Codice SDI</label><input type="text" id="ncSdi" maxlength="7" style="text-transform:uppercase"></div>
         <div class="field"><label for="ncPec">PEC</label><input type="text" id="ncPec" inputmode="email" maxlength="120"></div>
       </div>
+      <div id="ncPmk" style="font-size:13px;color:var(--text-m)"></div>
       <div id="ncDoppio" style="display:none;flex-direction:column;gap:8px"></div>
       <div id="ncErr" role="alert" style="display:none;font-size:14px;font-weight:600;color:var(--err)"></div>
       <button type="submit" style="display:none" tabindex="-1" aria-hidden="true"></button>
@@ -5376,7 +5378,7 @@ function selCliente(c){
 }
 
 // ── Nuovo cliente (29/12/2026): la maschera scrive in anagrafica e collega la scheda ──
-let _ncTipo = 'b2c', _ncDoppiOk = false;
+let _ncTipo = 'b2c', _ncDoppiOk = false, _ncPmkId = null, _ncPmkOk = false, _ncGiro = 0;
 const _nc = id => document.getElementById(id);
 function avvisoNuovoCliente(){
   const a = _nc('ncAvviso'); if (a) a.style.display = !SL.cliente.id && String(SL.cliente.nome || '').trim() ? 'flex' : 'none';
@@ -5388,7 +5390,8 @@ function ncTipo(t){
   _nc('ncPriv').style.display = az ? 'none' : ''; ['ncAz','ncPivaBox','ncFatt'].forEach(i => { _nc(i).style.display = az ? '' : 'none'; });
 }
 function nuovoCliente(testo){
-  _nc('ncForm').reset(); ncMsg(''); _nc('ncDoppio').style.display = 'none'; _ncDoppiOk = false;
+  _nc('ncForm').reset(); ncMsg(''); _nc('ncDoppio').style.display = 'none'; _ncDoppiOk = false; _ncPmkId = null; _ncPmkOk = false; _ncGiro++; ncPmkNota('');
+  _nc('ncCerca').style.display = extPromek() >= 1004000 ? '' : 'none';
   const u = String(testo || (SL.cliente.id ? '' : SL.cliente.nome) || '').replace(/\s+/g, ' ').trim().toUpperCase();
   let az = /(^|\s)(S\.?R\.?L\.?S?\.?|S\.?P\.?A\.?|S\.?N\.?C\.?|S\.?A\.?S\.?|SOC\.?|COOP\.?|DITTA|ONLUS|COMUNE)(\s|$)/.test(u);
   if (/^\d{11}$/.test(u)) { az = true; _nc('ncPiva').value = u; }
@@ -5397,6 +5400,43 @@ function nuovoCliente(testo){
   if (!SL.cliente.id && SL.cliente.tel) _nc(/^(\+?39)?\s*3/.test(SL.cliente.tel) ? 'ncCell' : 'ncTel').value = SL.cliente.tel;
   ncTipo(az ? 'b2b' : 'b2c'); chiudiMo('moCliente'); apriMo('moNuovoCli');
   _nc(az ? 'ncRag' : 'ncCognome').focus();
+  if (u && extPromek() >= 1004000) ncCercaPromek(true);      // magari in ProMEK c'è già: i dati arrivano da lì
+}
+// ── ProMEK: si cerca lì (sola lettura); se non c'è, dopo il salvataggio si apre il suo inserimento già compilato ──
+function extPromek(){ return (document.documentElement.getAttribute('data-pmk-ext') || '0').split('.').map(Number).reduce((a,n)=>a*1000+n,0); }
+function chiediPromek(type, job, attesa){
+  return new Promise(ok => {
+    const id = 'cli' + Date.now() + Math.random();
+    const via = r => { clearTimeout(t); window.removeEventListener('message', f); ok(r || { ok:false }); };
+    const f = ev => { if (ev.source === window && ev.data && ev.data.source === 'pmk-ext' && ev.data.type === 'CLI_ESITO' && ev.data.id === id) via(ev.data.r); };
+    const t = setTimeout(() => via(null), attesa || 10000);
+    window.addEventListener('message', f); window.postMessage({ source:'pmk-gestionale', type, id, job }, location.origin);
+  });
+}
+function ncPmkNota(t){ const e = _nc('ncPmk'); e.textContent = t; e.style.display = t ? '' : 'none'; }
+async function ncCercaPromek(daSolo){
+  const az = _ncTipo === 'b2b', v = i => _nc(i).value.replace(/\s+/g, ' ').trim().toUpperCase();
+  const job = { nominativo: az ? v('ncRag') : (v('ncCognome') + ' ' + v('ncNome')).trim(), cf: v('ncCf').replace(/\s/g, ''), piva: az ? v('ncPiva').replace(/\s/g, '').replace(/^IT/, '') : '' };
+  if ((job.nominativo + job.cf + job.piva).length < 3) { ncMsg('Scrivi almeno il cognome o la ragione sociale.', az ? 'ncRag' : 'ncCognome'); return; }
+  const giro = ++_ncGiro; ncMsg(''); ncPmkNota('Cerco in ProMEK…');
+  const r = await chiediPromek('CLI_CERCA', job);
+  if (giro !== _ncGiro) return;
+  if (!r.ok) { ncPmkNota('ProMEK non ha risposto: controlla di essere collegato a ProMEK su questo PC.'); return; }
+  if (!r.clienti.length) { ncPmkNota(daSolo === true ? 'In ProMEK non c\'è: scrivi i dati qui, poi si apre ProMEK già compilato.' : 'In ProMEK non c\'è nessuno con questi dati.'); return; }
+  ncPmkNota(''); ncMostraPromek(r.clienti);
+}
+function ncMostraPromek(l){
+  ncElenco('In ProMEK c\'è già:', l.slice(0, 8), 'Prendi i dati', ncPrendi, 'È un altro cliente', () => { _ncPmkOk = true; });
+  if (l.length > 8) ncPmkNota('Ne ho trovati ' + (l.length >= 20 ? 'almeno 20' : l.length) + ': scrivi anche il nome per restringere.');
+}
+function ncPrendi(c){
+  _ncPmkId = c.id; _nc('ncDoppio').style.display = 'none'; ncTipo(c.tipo);
+  const pul = x => String(x || '').trim(), U = x => pul(x).toUpperCase(), cf = U(c.cf).replace(/\s/g, ''), piva = U(c.piva).replace(/\s/g, '');
+  const m = { ncCognome:U(c.cognome), ncNome:U(c.nome), ncRag:U(c.ragione_sociale) || U([c.cognome, c.nome].filter(Boolean).join(' ')), ncCf: cfValido(cf) || pivaValida(cf) ? cf : '', ncPiva:piva, ncInd:U(c.indirizzo),
+    ncComune:U(c.comune), ncCap: /^\d{5}$/.test(pul(c.cap)) ? pul(c.cap) : '', ncProv: U(c.provincia).slice(0, 2), ncCell:pul(c.cellulare), ncTel:pul(c.telefono), ncMail: _avMailOk(c.email) ? pul(c.email) : '' };
+  Object.keys(m).forEach(i => { if (m[i]) _nc(i).value = m[i]; });
+  ncPmkNota('Dati presi da ProMEK: controlla e premi «Salva cliente».' + (c.tipo === 'b2b' ? ' Codice SDI e PEC restano da scrivere, se servono qui.' : ''));
+  _nc('ncSalva').focus();
 }
 function ncMsg(t, campo){ const e = _nc('ncErr'); e.textContent = t; e.style.display = t ? '' : 'none'; if (t && campo) _nc(campo).focus(); return false; }
 // Controlli di forma: servono a non scoprire l'errore quando si fattura
@@ -5440,23 +5480,37 @@ async function salvaNuovoCliente(){
       (await Promise.all(cerche)).forEach(r => { if (r.error) throw r.error; (r.data || []).forEach(x => { trovati[x.id] = x; }); });
       if (Object.keys(trovati).length) { ncMostraDoppi(Object.values(trovati)); return; }
     }
+    const ext = extPromek() >= 1004000;
+    if (ext && !_ncPmkId && !_ncPmkOk) {      // ultimo controllo in ProMEK: stesso codice fiscale, partita IVA o nome
+      const giro = ++_ncGiro; ncPmkNota('Controllo in ProMEK…');
+      const r = await chiediPromek('CLI_CERCA', { nominativo:nomeCliente(c), cf:c.cf, piva:c.piva });
+      if (giro !== _ncGiro) return;
+      const par = x => String(x || '').toUpperCase().split(/[^A-Z0-9À-Ú]+/).filter(Boolean).sort().join(' ');
+      const uguali = (r.ok ? r.clienti : []).filter(k => (c.cf && k.cf.toUpperCase() === c.cf) || (c.piva && k.piva === c.piva) || par(nomeCliente(k)) === par(nomeCliente(c)));
+      ncPmkNota('');
+      if (uguali.length) { ncMostraPromek(uguali); return; }
+    }
     const { data, error } = await _sb.from('clienti').insert(c).select(CAMPI_CLIENTE).single();
     if (error) throw error;
     chiudiMo('moNuovoCli'); selCliente(data);
+    if (_ncPmkId) return;                       // c'è già in ProMEK
+    const ap = ext ? await chiediPromek('CLI_APRI', { ...c, forza:_ncPmkOk }) : { ok:false };
+    if (!ap.ok) toast('Cliente salvato nel gestionale. Ricordati di inserirlo anche in ProMEK', 'info');
   } catch(e){ console.error('nuovo cliente:', e); ncMsg('Cliente non salvato: ' + (e.message || e)); }
   finally { b.disabled = false; }
 }
-function ncMostraDoppi(l){
+function ncMostraDoppi(l){ ncElenco('In anagrafica c\'è già:', l, 'Usa questo', c => { chiudiMo('moNuovoCli'); selCliente(c); }, 'È un altro cliente: salva come nuovo', () => { _ncDoppiOk = true; salvaNuovoCliente(); }); }
+function ncElenco(titolo, l, tasto, scelto, altro, altroFn){
   const box = _nc('ncDoppio'); box.textContent = ''; box.style.display = 'flex';
-  const t = document.createElement('div'); t.style.cssText = 'font-size:14px;font-weight:600'; t.textContent = 'In anagrafica c\'è già:'; box.appendChild(t);
+  const t = document.createElement('div'); t.style.cssText = 'font-size:14px;font-weight:600'; t.textContent = titolo; box.appendChild(t);
   l.forEach(c => {
     const r = document.createElement('div'); r.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);border-radius:var(--rs);font-size:14px';
     const s = document.createElement('span'); s.textContent = [nomeCliente(c), c.piva || c.cf, c.comune].filter(Boolean).join(' · ');
-    const u = document.createElement('button'); u.type = 'button'; u.className = 'btn btn-p btn-sm'; u.textContent = 'Usa questo'; u.onclick = () => { chiudiMo('moNuovoCli'); selCliente(c); };
+    const u = document.createElement('button'); u.type = 'button'; u.className = 'btn btn-p btn-sm'; u.style.flex = 'none'; u.textContent = tasto; u.onclick = () => scelto(c);
     r.appendChild(s); r.appendChild(u); box.appendChild(r);
   });
-  const n = document.createElement('button'); n.type = 'button'; n.className = 'btn btn-s btn-sm'; n.style.alignSelf = 'flex-start'; n.textContent = 'È un altro cliente: salva come nuovo';
-  n.onclick = () => { _ncDoppiOk = true; box.style.display = 'none'; salvaNuovoCliente(); }; box.appendChild(n);
+  const n = document.createElement('button'); n.type = 'button'; n.className = 'btn btn-s btn-sm'; n.style.alignSelf = 'flex-start'; n.textContent = altro;
+  n.onclick = () => { box.style.display = 'none'; altroFn(); }; box.appendChild(n);
   box.scrollIntoView({ block:'nearest' });
 }
 // Il veicolo della scheda è in anagrafica senza proprietario: prende il cliente scelto. Se ne ha già uno non si tocca.
