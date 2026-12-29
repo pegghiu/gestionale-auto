@@ -475,7 +475,10 @@ button.btn-blocked:hover{background:var(--ok)}
   <div class="card">
     <div class="ch">
       <span class="ct">Cliente</span>
-      <button class="btn btn-s btn-sm" onclick="apriMo('moCliente')">Cerca cliente</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-s btn-sm" onclick="apriMo('moCliente');document.getElementById('clienteSearch').focus()">Cerca cliente</button>
+        <button class="btn btn-s btn-sm" onclick="nuovoCliente()">+ Nuovo cliente</button>
+      </div>
     </div>
 
     <!-- VISTA EDIT: input editabili (mostrata se NESSUN cliente_id) -->
@@ -484,13 +487,17 @@ button.btn-blocked:hover{background:var(--ok)}
         <div class="field sp2">
           <label>Ragione sociale / Nome *</label>
           <input type="text" id="cNome" placeholder="Cerca o inserisci..."
-            oninput="SL.cliente.nome=this.value;dirty()">
+            oninput="SL.cliente.nome=this.value;dirty();avvisoNuovoCliente()">
         </div>
         <div class="field">
           <label>Telefono</label>
           <input type="text" id="cTel" placeholder="+39 030..."
             oninput="SL.cliente.tel=this.value;dirty()">
         </div>
+      </div>
+      <div id="ncAvviso" style="display:none;margin-top:10px;padding:10px 12px;border-radius:var(--rs);background:#FFF8E6;color:#7A5000;font-size:13px;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <span>Cliente scritto a mano: non è in anagrafica.</span>
+        <button class="btn btn-p btn-sm" onclick="nuovoCliente()">Inserisci i dati</button>
       </div>
       <!-- Bottone "Annulla modifica": visibile solo se c'è anagrafica a cui tornare -->
       <div id="clienteEditActions" style="display:none;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)">
@@ -1113,9 +1120,49 @@ button.btn-blocked:hover{background:var(--ok)}
           oninput="cercaCliente(this.value)">
       </div>
       <div id="clienteResults" style="display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto"></div>
-      <p style="font-size:12px;color:var(--text-m)">Non trovato? Inserisci direttamente i dati nella scheda.</p>
     </div>
-    <div class="mf"><button class="btn btn-s" onclick="chiudiMo('moCliente')">Chiudi</button></div>
+    <div class="mf"><button class="btn btn-p" onclick="nuovoCliente(document.getElementById('clienteSearch').value)">+ Nuovo cliente</button><button class="btn btn-s" onclick="chiudiMo('moCliente')">Chiudi</button></div>
+  </div>
+</div>
+
+<!-- ═══ MODAL NUOVO CLIENTE (29/12/2026) ═══════════════════ -->
+<div class="mo" id="moNuovoCli">
+  <div class="modal" style="width:min(640px,calc(100vw - 32px))">
+    <div class="mh"><span class="mt">Nuovo cliente</span><button class="btn btn-g btn-sm" onclick="chiudiMo('moNuovoCli')" aria-label="Chiudi">✕</button></div>
+    <form id="ncForm" class="mb" autocomplete="off" novalidate onsubmit="event.preventDefault();salvaNuovoCliente()">
+      <div style="display:flex;gap:8px" role="group" aria-label="Tipo di cliente">
+        <button type="button" class="btn btn-p btn-sm" id="ncB2c" onclick="ncTipo('b2c')">Privato</button>
+        <button type="button" class="btn btn-s btn-sm" id="ncB2b" onclick="ncTipo('b2b')">Azienda</button>
+      </div>
+      <div class="g2" id="ncPriv">
+        <div class="field"><label for="ncCognome">Cognome *</label><input type="text" id="ncCognome" maxlength="80"></div>
+        <div class="field"><label for="ncNome">Nome *</label><input type="text" id="ncNome" maxlength="80"></div>
+      </div>
+      <div class="field" id="ncAz"><label for="ncRag">Ragione sociale *</label><input type="text" id="ncRag" maxlength="160"></div>
+      <div class="g2">
+        <div class="field" id="ncPivaBox"><label for="ncPiva">Partita IVA</label><input type="text" id="ncPiva" maxlength="20"></div>
+        <div class="field"><label for="ncCf">Codice fiscale</label><input type="text" id="ncCf" maxlength="20" style="text-transform:uppercase"></div>
+      </div>
+      <div class="field"><label for="ncInd">Indirizzo e numero civico</label><input type="text" id="ncInd" maxlength="160"></div>
+      <div class="g3">
+        <div class="field"><label for="ncComune">Comune</label><input type="text" id="ncComune" maxlength="80"></div>
+        <div class="field"><label for="ncCap">CAP</label><input type="text" id="ncCap" inputmode="numeric" maxlength="10"></div>
+        <div class="field"><label for="ncProv">Provincia (sigla)</label><input type="text" id="ncProv" maxlength="2" style="text-transform:uppercase"></div>
+      </div>
+      <div class="g3">
+        <div class="field"><label for="ncCell">Cellulare</label><input type="text" id="ncCell" inputmode="tel" maxlength="20"></div>
+        <div class="field"><label for="ncTel">Telefono fisso</label><input type="text" id="ncTel" inputmode="tel" maxlength="20"></div>
+        <div class="field"><label for="ncMail">Mail</label><input type="text" id="ncMail" inputmode="email" maxlength="120"></div>
+      </div>
+      <div class="g2" id="ncFatt">
+        <div class="field"><label for="ncSdi">Codice SDI</label><input type="text" id="ncSdi" maxlength="7" style="text-transform:uppercase"></div>
+        <div class="field"><label for="ncPec">PEC</label><input type="text" id="ncPec" inputmode="email" maxlength="120"></div>
+      </div>
+      <div id="ncDoppio" style="display:none;flex-direction:column;gap:8px"></div>
+      <div id="ncErr" role="alert" style="display:none;font-size:14px;font-weight:600;color:var(--err)"></div>
+      <button type="submit" style="display:none" tabindex="-1" aria-hidden="true"></button>
+    </form>
+    <div class="mf"><button class="btn btn-s" onclick="chiudiMo('moNuovoCli')">Annulla</button><button class="btn btn-p" id="ncSalva" onclick="salvaNuovoCliente()">Salva cliente</button></div>
   </div>
 </div>
 
@@ -4805,15 +4852,11 @@ async function salvaBozza(){
 }
 
 async function chiudiScheda(){
+  // Dal 29/12/2026: stessa finestra di "Scrivi su ProMEK" (scontrino, segue fattura, fattura). Alla scelta la scheda
+  // si salva e prende il suffisso, quindi è chiusa. Prima portava a fattura.html, la vecchia pagina mai collegata.
   if(!validaPerChiusura()) return;
-  if(!confirm('Chiudere la scheda e passare alla fattura?')) return;
-  await salvaBozza();
-  setStato('pronta', document.getElementById('step3'));
-
-  // ─── Redirect a fattura ─────────────────────────────────
-  // window.location.href = `fattura.html?rapportino_id=${SL.id}`;
-  toast('Scheda chiusa — apertura modulo fattura...','ok');
-  setTimeout(()=>{ window.location.href = `fattura.html?rapportino_id=${SL.id||'demo'}`; }, 800);
+  if(!SL.id){ clearTimeout(_salvaTimer); try { await salvaBozzaSilente(); } catch(e){ return; } }
+  scriviSuPromek();
 }
 
 function buildPayload(){
@@ -5277,7 +5320,7 @@ async function cercaCliente(q){
 
 function renderClienti(lista){
   const res = document.getElementById('clienteResults');
-  if(!lista.length){ res.innerHTML='<p style="font-size:13px;color:var(--text-m)">Nessun risultato</p>'; return; }
+  if(!lista.length){ res.innerHTML='<p style="font-size:14px;color:var(--text-m)">Nessun cliente trovato: premi «+ Nuovo cliente».</p>'; return; }
   res.innerHTML = lista.map(c=>{
     // Titolo: per i privati con nome/cognome → "COGNOME NOME", altrimenti ragione_sociale
     const isAzienda = c.tipo === 'b2b';
@@ -5327,8 +5370,103 @@ function selCliente(c){
   // Se ho selezionato un cliente con dati ricchi, mostro la vista ProMEK
   renderClienteAnagrafica();
   dirty();
+  collegaVeicoloSenzaCliente();
   // Scheda già esistente: il collegamento si salva subito, senza dover premere Salva
   if (SL.id) salvaDebounced('✓ Cliente collegato alla scheda');
+}
+
+// ── Nuovo cliente (29/12/2026): la maschera scrive in anagrafica e collega la scheda ──
+let _ncTipo = 'b2c', _ncDoppiOk = false;
+const _nc = id => document.getElementById(id);
+function avvisoNuovoCliente(){
+  const a = _nc('ncAvviso'); if (a) a.style.display = !SL.cliente.id && String(SL.cliente.nome || '').trim() ? 'flex' : 'none';
+}
+function ncTipo(t){
+  _ncTipo = t; const az = t === 'b2b';
+  _nc('ncB2c').className = 'btn btn-sm ' + (az ? 'btn-s' : 'btn-p'); _nc('ncB2b').className = 'btn btn-sm ' + (az ? 'btn-p' : 'btn-s');
+  _nc('ncB2c').setAttribute('aria-pressed', !az); _nc('ncB2b').setAttribute('aria-pressed', az);
+  _nc('ncPriv').style.display = az ? 'none' : ''; ['ncAz','ncPivaBox','ncFatt'].forEach(i => { _nc(i).style.display = az ? '' : 'none'; });
+}
+function nuovoCliente(testo){
+  _nc('ncForm').reset(); ncMsg(''); _nc('ncDoppio').style.display = 'none'; _ncDoppiOk = false;
+  const u = String(testo || (SL.cliente.id ? '' : SL.cliente.nome) || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  let az = /(^|\s)(S\.?R\.?L\.?S?\.?|S\.?P\.?A\.?|S\.?N\.?C\.?|S\.?A\.?S\.?|SOC\.?|COOP\.?|DITTA|ONLUS|COMUNE)(\s|$)/.test(u);
+  if (/^\d{11}$/.test(u)) { az = true; _nc('ncPiva').value = u; }
+  else if (/^[A-Z]{6}[A-Z0-9]{10}$/.test(u)) _nc('ncCf').value = u;
+  else if (u) { const p = u.split(' '); _nc('ncRag').value = u; _nc('ncNome').value = p.length > 1 ? p.pop() : ''; _nc('ncCognome').value = p.join(' '); }
+  if (!SL.cliente.id && SL.cliente.tel) _nc(/^(\+?39)?\s*3/.test(SL.cliente.tel) ? 'ncCell' : 'ncTel').value = SL.cliente.tel;
+  ncTipo(az ? 'b2b' : 'b2c'); chiudiMo('moCliente'); apriMo('moNuovoCli');
+  _nc(az ? 'ncRag' : 'ncCognome').focus();
+}
+function ncMsg(t, campo){ const e = _nc('ncErr'); e.textContent = t; e.style.display = t ? '' : 'none'; if (t && campo) _nc(campo).focus(); return false; }
+// Controlli di forma: servono a non scoprire l'errore quando si fattura
+function cfValido(cf){
+  if (!/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(cf)) return false;
+  const disp = [1,0,5,7,9,13,15,17,19,21,2,4,18,20,11,3,6,8,12,14,16,10,22,25,24,23]; let s = 0;
+  for (let i = 0; i < 15; i++) { const n = /\d/.test(cf[i]) ? +cf[i] : cf.charCodeAt(i) - 65; s += i % 2 ? n : disp[n]; }
+  return String.fromCharCode(65 + s % 26) === cf[15];
+}
+function pivaValida(p){
+  if (!/^\d{11}$/.test(p)) return false;
+  let s = 0; for (let i = 0; i < 10; i++) { let n = +p[i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } s += n; }
+  return (10 - s % 10) % 10 === +p[10];
+}
+async function salvaNuovoCliente(){
+  const b = _nc('ncSalva'); if (b.disabled) return;
+  const v = i => _nc(i).value.replace(/\s+/g, ' ').trim(), U = i => v(i).toUpperCase(), az = _ncTipo === 'b2b';
+  const c = { tipo:_ncTipo, ragione_sociale: az ? U('ncRag') : '', cognome: az ? null : U('ncCognome'), nome: az ? null : U('ncNome'),
+    piva: az ? U('ncPiva').replace(/\s/g, '').replace(/^IT(?=\d{11}$)/, '') || null : null, cf: U('ncCf').replace(/\s/g, '') || null,
+    indirizzo: U('ncInd') || null, comune: U('ncComune') || null, cap: v('ncCap') || null, provincia: U('ncProv') || null,
+    cellulare: v('ncCell').replace(/[^\d+]/g, '') || null, telefono: v('ncTel').replace(/[^\d+]/g, '') || null, email: v('ncMail').toLowerCase() || null,
+    codice_sdi: (az && U('ncSdi')) || '0000000', pec: (az && v('ncPec').toLowerCase()) || null, fonte: 'gestionale' };
+  ncMsg('');
+  if (az && !c.ragione_sociale) return ncMsg('Scrivi la ragione sociale.', 'ncRag');
+  if (!az && !c.cognome) return ncMsg('Scrivi il cognome.', 'ncCognome');
+  if (!az && !c.nome) return ncMsg('Scrivi il nome.', 'ncNome');
+  if (c.piva && !(pivaValida(c.piva) || /^(?!IT)[A-Z]{2}[A-Z0-9]{5,14}$/.test(c.piva))) return ncMsg('La partita IVA non è giusta: ricontrolla le cifre.', 'ncPiva');
+  if (c.cf && !(cfValido(c.cf) || (az && pivaValida(c.cf)))) return ncMsg('Il codice fiscale non è giusto: ricontrolla lettere e numeri.', 'ncCf');
+  if (c.cap && !/^\d{5}$/.test(c.cap)) return ncMsg('Il CAP ha 5 cifre.', 'ncCap');
+  if (c.email && !_avMailOk(c.email)) return ncMsg('La mail non è scritta giusta.', 'ncMail');
+  if (c.pec && !_avMailOk(c.pec)) return ncMsg('La PEC non è scritta giusta.', 'ncPec');
+  if (c.codice_sdi.length !== 7 && !(az && c.codice_sdi.length === 6)) return ncMsg('Il codice SDI ha 7 caratteri.', 'ncSdi');
+  b.disabled = true;
+  try {
+    if (!_ncDoppiOk) {      // c'è già? stesso codice fiscale, stessa partita IVA o stesso nome
+      const t = () => _sb.from('clienti').select(CAMPI_CLIENTE), l = x => x.replace(/[%_\\]/g, ' '), cerche = [];
+      if (c.cf) cerche.push(t().ilike('cf', c.cf).limit(5));
+      if (c.piva) cerche.push(t().eq('piva', c.piva).limit(5));
+      cerche.push(az ? t().ilike('ragione_sociale', l(c.ragione_sociale)).limit(5) : t().ilike('cognome', l(c.cognome)).ilike('nome', l(c.nome)).limit(5));
+      const trovati = {};
+      (await Promise.all(cerche)).forEach(r => { if (r.error) throw r.error; (r.data || []).forEach(x => { trovati[x.id] = x; }); });
+      if (Object.keys(trovati).length) { ncMostraDoppi(Object.values(trovati)); return; }
+    }
+    const { data, error } = await _sb.from('clienti').insert(c).select(CAMPI_CLIENTE).single();
+    if (error) throw error;
+    chiudiMo('moNuovoCli'); selCliente(data);
+  } catch(e){ console.error('nuovo cliente:', e); ncMsg('Cliente non salvato: ' + (e.message || e)); }
+  finally { b.disabled = false; }
+}
+function ncMostraDoppi(l){
+  const box = _nc('ncDoppio'); box.textContent = ''; box.style.display = 'flex';
+  const t = document.createElement('div'); t.style.cssText = 'font-size:14px;font-weight:600'; t.textContent = 'In anagrafica c\'è già:'; box.appendChild(t);
+  l.forEach(c => {
+    const r = document.createElement('div'); r.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);border-radius:var(--rs);font-size:14px';
+    const s = document.createElement('span'); s.textContent = [nomeCliente(c), c.piva || c.cf, c.comune].filter(Boolean).join(' · ');
+    const u = document.createElement('button'); u.type = 'button'; u.className = 'btn btn-p btn-sm'; u.textContent = 'Usa questo'; u.onclick = () => { chiudiMo('moNuovoCli'); selCliente(c); };
+    r.appendChild(s); r.appendChild(u); box.appendChild(r);
+  });
+  const n = document.createElement('button'); n.type = 'button'; n.className = 'btn btn-s btn-sm'; n.style.alignSelf = 'flex-start'; n.textContent = 'È un altro cliente: salva come nuovo';
+  n.onclick = () => { _ncDoppiOk = true; box.style.display = 'none'; salvaNuovoCliente(); }; box.appendChild(n);
+  box.scrollIntoView({ block:'nearest' });
+}
+// Il veicolo della scheda è in anagrafica senza proprietario: prende il cliente scelto. Se ne ha già uno non si tocca.
+async function collegaVeicoloSenzaCliente(){
+  const v = SL._anagVeicolo, id = SL.cliente.id;
+  if (!v || !id || v.cliente_id || String(v.targa || '').toUpperCase() !== _targaPulita()) return;
+  try {
+    const { error } = await _sb.from('veicoli_anagrafica').update({ cliente_id:id }).eq('targa', v.targa).is('cliente_id', null);
+    if (!error) v.cliente_id = id;
+  } catch(e){ console.warn('proprietario veicolo:', e); }
 }
 
 // ══════════════════════════════════════════════════════════
@@ -5540,6 +5678,7 @@ function renderClienteAnagrafica(){
   const edit   = document.getElementById('clienteEdit');
   const editActs = document.getElementById('clienteEditActions');
   const c      = SL._anagCliente;
+  avvisoNuovoCliente();
   if (!c) {
     if (view) view.style.display = 'none';
     if (acts) acts.style.display = 'none';
