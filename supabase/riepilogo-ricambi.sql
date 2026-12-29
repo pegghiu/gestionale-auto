@@ -60,7 +60,8 @@ begin
       for j in 0 .. jsonb_array_length(ric) - 1 loop
         x := ric->j;
         if x->>'tipo_riga' = 'testo' then continue; end if;
-        if (cod <> '' and upper(trim(coalesce(x->>'codice', ''))) = upper(cod))
+        if (cod <> '' and upper(trim(coalesce(x->>'codice', ''))) = upper(cod)
+              and (coalesce(x->>'descrizione', '') ~* 'addebito|contribut|trasporto') = (des ~* 'addebito|contribut|trasporto'))   -- la spesa di trasporto puo' avere lo stesso codice del pezzo
            or (cod = '' and coalesce(x->>'codice', '') = '' and lower(trim(coalesce(x->>'descrizione', ''))) = lower(des)) then i := j; exit; end if;
       end loop;
       if i is not null then

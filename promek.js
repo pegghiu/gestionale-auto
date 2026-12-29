@@ -71,7 +71,7 @@
           if(el.tipo !== 'ricambio' || el.reso_confermato === true) return;
           var q = parseFloat(el.qty)||0, p = parseFloat(el.prezzo)||0; if(q <= 0) return;
           var cod = (el.codice||'').trim(), des = (el.descrizione||'').trim();
-          var k = cod || ('desc:' + des.toLowerCase());
+          var k = cod ? cod + (/addebito|contribut|trasporto/i.test(des) ? '|spesa' : '') : ('desc:' + des.toLowerCase());
           if(mappa[k]){ mappa[k].qty += q; if(p > mappa[k].prezzo) mappa[k].prezzo = p; }
           else mappa[k] = { codice:cod, descrizione:des, qty:q, prezzo:r2(p), sconto:0, iva:el.iva_pct };
         });

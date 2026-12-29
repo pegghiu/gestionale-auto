@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261228t"></script>
+<script src="promek.js?v=20261229b"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -2993,6 +2993,8 @@ function categoriaRicambio(descrizione, codice){
 //   - quantità DEL FORM (litri effettivamente versati dal dipendente)
 //   - flag .fuso=true per evidenziare l'automatismo nella UI
 // I rapportini originali NON vengono toccati.
+// Spese del fornitore (trasporto batterie, eco-contributo): a volte hanno lo STESSO codice del pezzo, ma sono un'altra riga (29/12/2026)
+function eSpesa(d){ return /addebito|contribut|trasporto/i.test(String(d||'')); }
 function generaRiepilogoDaRapportini(){
   const mappa = {};
   let mdOreTotali = 0;
@@ -3016,7 +3018,7 @@ function generaRiepilogoDaRapportini(){
       const prezzo = parseFloat(el.prezzo)||0;
       if (qty <= 0) return;
 
-      const chiave = codice || ('desc:'+desc.toLowerCase());
+      const chiave = codice ? codice + (eSpesa(desc) ? '|spesa' : '') : ('desc:'+desc.toLowerCase());
       if (mappa[chiave]) {
         mappa[chiave].qty += qty;
         if (prezzo > mappa[chiave].prezzo) mappa[chiave].prezzo = prezzo;
@@ -3172,7 +3174,7 @@ function _rigaNelRiepilogo(el){
   const rip = SL.riepilogo_override;
   if (!rip || !Array.isArray(rip.ricambi)) return null;
   const c = String(el.codice||'').trim().toUpperCase(), d = String(el.descrizione||'').trim().toLowerCase();
-  return rip.ricambi.find(x => x.tipo_riga !== 'testo' && (c ? String(x.codice||'').trim().toUpperCase() === c
+  return rip.ricambi.find(x => x.tipo_riga !== 'testo' && (c ? String(x.codice||'').trim().toUpperCase() === c && eSpesa(x.descrizione) === eSpesa(d)
       : (!x.codice && String(x.descrizione||'').trim().toLowerCase() === d)))
     || (c.startsWith('LIQ_OLIO') ? rip.ricambi.find(x => x.fuso) : null) || null;
 }
