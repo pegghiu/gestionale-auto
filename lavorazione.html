@@ -151,6 +151,16 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     <section class="card">
       <h2>Ricambi</h2>
       <div id="ricambi" style="display:flex;flex-direction:column;gap:8px"></div>
+      <button class="pieno scuro" id="ord-btn" type="button">Ordina ricambi</button>
+      <form id="ordina" hidden autocomplete="off" novalidate style="display:flex;flex-direction:column;gap:10px">
+        <div><label for="o-ric">Ricambi da ordinare</label><textarea id="o-ric" maxlength="500" placeholder="Es. pastiglie posteriori, braccetto ant. destro"></textarea></div>
+        <div id="o-dest-riga" hidden><label for="o-dest">A chi lo mando</label><select id="o-dest"></select></div>
+        <button class="pieno scuro" id="o-auto" type="submit" hidden>Manda dal PC dell'ufficio</button>
+        <div id="o-nota" class="aiuto" hidden></div>
+        <button class="link" id="o-wa" type="button">Mando io su WhatsApp</button>
+        <button class="link grigio" id="o-no" type="button">Annulla</button>
+      </form>
+      <div id="o-esito" class="esito" hidden style="white-space:pre-wrap"></div>
       <div class="affianco" id="ric-tasti">
         <a class="link" id="ric-mag" href="magazzino.html">Dal magazzino</a>
         <button class="link" id="ric-altro" type="button">Altro ricambio</button>
@@ -254,11 +264,12 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
         + (l.togli && !ferma ? '<button type="button" class="x" data-via="' + esc(l.id) + '">Togli</button>' : '') + '</li>').join('')
       : '<li class="empty">In accettazione non è stato scritto nessun lavoro.</li>';
     $('add').hidden = ferma;
-    $('ric-tasti').hidden = ferma || ufficio || !$('voce').hidden;
+    $('ric-tasti').hidden = ferma || ufficio || !$('voce').hidden || !$('ordina').hidden;
+    $('ord-btn').hidden = ferma || !$('ordina').hidden || !$('voce').hidden; if (ferma) $('ordina').hidden = true;
     $('ricambi').innerHTML = d.ricambi.length ? d.ricambi.map(r => '<div class="voce"><div>' + esc(r.descrizione || r.codice) + '<small>' + esc([r.descrizione ? r.codice : '', FONTE[r.fonte], r.quando].filter(Boolean).join(' · ')) + '</small></div><span class="qt">' + esc(num(r.qty)) + (r.um && r.um !== 'NR' ? ' ' + esc(r.um) : '') + '</span></div>').join('')
       : '<div class="aiuto">Nessun ricambio sulla scheda.</div>';
     $('ordini-box').hidden = !d.ordini.length;
-    $('ordini').innerHTML = d.ordini.map(o => '<div class="voce"><div>' + esc(o.ricambi) + '<small>' + esc(o.chi + ' · ' + o.quando) + '</small></div></div>').join('');
+    $('ordini').innerHTML = d.ordini.map(o => '<div class="voce"><div>' + esc(o.ricambi || 'Ricambi non scritti') + '<small>' + esc(o.chi + ' · ' + o.quando) + (o.auto && FASI[o.fase] ? ' · <span class="seg ' + FASI[o.fase][0] + '">' + FASI[o.fase][1] + (o.destinatario && o.fase !== 'non_serve' ? ' · ' + esc(o.destinatario) : '') + '</span>' : '') + '</small></div></div>').join('');
     $('ore-tot').textContent = Number(d.tot_ore) ? num(d.tot_ore) + ' h' : '';
     $('ore').innerHTML = d.ore.length ? d.ore.map(o => '<div class="voce"><div>' + esc(o.chi) + '<small>' + esc(o.quando + (o.note ? ' · ' + o.note : '')) + '</small></div></div>').join('') : '<div class="aiuto">Nessuna ora segnata.</div>';
     $('ric-mag').href = 'magazzino.html?targa=' + encodeURIComponent(d.targa) + '&da=lavorazione&l=' + encodeURIComponent(d.id || '');
@@ -289,8 +300,73 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('add-testo').value = ''; await carica(true);
   });
 
+  // ---------- ordine al ricambista anche dopo l'ingresso (Gianluca, 29/12/2026): stesse regole della pagina In officina ----------
+  const FASI = { controllo:['w', 'controllo magazzino'], in_partenza:['w', 'in partenza'], inviato:['g', 'inviato'], non_serve:['g', 'niente da ordinare'], non_inviato:['b', 'non partito'] };
+  let destinatari = [], pcOk = true, autoTimer = null;
+  const destScelto = () => destinatari.find(d => d.id === $('o-dest').value) || destinatari.find(d => d.predefinito) || destinatari[0] || null;
+  function intestazione(){
+    const d = dati;
+    return ['Paghera Auto', (d.targa.length === 17 || /^\d{4,8}$/.test(d.targa) ? 'Telaio ' : 'Targa ') + d.targa + (d.modello ? ' — ' + d.modello : ''),
+      d.telaio && d.telaio !== d.targa ? 'Telaio ' + d.telaio : '',
+      [d.motore ? 'Motore ' + d.motore : '', d.kw ? num(d.kw) + ' kW' : ''].filter(Boolean).join(' · '),
+      d.immatricolazione ? 'Immatricolazione ' + d.immatricolazione : ''].filter(Boolean).join('\n');
+  }
+  function apriOrdina(si){ $('ordina').hidden = !si; if (si) $('o-esito').hidden = true; disegna(); if (si){ $('o-ric').focus(); caricaDest(); } }
+  async function caricaDest(){
+    const r = await chiama('ing_destinatari', {}, true); if (!r || !r.destinatari) return;
+    const prima = $('o-dest').value; destinatari = r.destinatari; pcOk = !!r.pc_ok;
+    $('o-dest').innerHTML = destinatari.map(d => '<option value="' + esc(d.id) + '"' + ((prima ? d.id === prima : d.predefinito) ? ' selected' : '') + '>' + esc(d.nome) + '</option>').join('');
+    testiOrdina();
+  }
+  function testiOrdina(){
+    const d = destScelto(), c = !!d;
+    $('o-auto').hidden = !c; $('o-nota').hidden = !c; $('o-dest-riga').hidden = destinatari.length < 2;
+    if (!c) return;
+    $('o-auto').textContent = 'Manda a ' + d.nome + ' dal PC dell\'ufficio';
+    $('o-nota').textContent = pcOk ? 'Parte da solo dal WhatsApp dell\'officina. Se chiedi pastiglie, prima controllo il magazzino e quelle che ci sono non vengono ordinate.'
+      : 'Il PC dell\'ufficio adesso non risponde: la richiesta parte appena torna acceso. Se è urgente mandala tu con il tasto qui sotto.';
+  }
+  function ricambiScritti(){ const t = $('o-ric').value.trim(); if (t.length < 3){ toast('Scrivi quali ricambi servono.'); $('o-ric').focus(); return ''; } return t; }
+  $('ord-btn').addEventListener('click', () => apriOrdina(true));
+  $('o-no').addEventListener('click', () => apriOrdina(false));
+  $('o-dest').addEventListener('change', testiOrdina);
+  $('ordina').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const d = destScelto(); if (!d || $('o-auto').disabled) return;
+    const ric = ricambiScritti(); if (!ric) return;
+    $('o-auto').disabled = true;
+    const r = await chiama('ing_ordine_auto', { p_targa: dati.targa, p_ricambi: ric, p_foto: '', p_telaio: dati.telaio || '', p_modello: dati.modello || '', p_intestazione: intestazione(), p_dest: d.id });
+    $('o-auto').disabled = false; if (!r) return;
+    if (!r.ok){ toast(r.errore || 'Richiesta non registrata. Riprova.'); return; }
+    $('o-ric').value = ''; apriOrdina(false); seguiOrdine(r.id, d.nome); carica(true);
+  });
+  $('o-wa').addEventListener('click', async () => {
+    const ric = ricambiScritti(); if (!ric) return;
+    if (!DEMO) window.open('https://wa.me/?text=' + encodeURIComponent(intestazione() + '\n\nRicambi: ' + ric), '_blank');
+    const r = await chiama('ing_ordine', { p_targa: dati.targa, p_ricambi: ric, p_foto: '', p_telaio: dati.telaio || '', p_modello: dati.modello || '' });
+    if (!r) return;
+    if (!r.ok){ toast(r.errore || 'Richiesta non registrata.'); return; }
+    $('o-ric').value = ''; apriOrdina(false); carica(true); toast('Richiesta segnata. Il messaggio lo mandi tu da WhatsApp.');
+  });
+  function seguiOrdine(id, nome){
+    clearInterval(autoTimer);
+    const inizio = Date.now(), scrivi = (t, tipo) => { $('o-esito').textContent = t; $('o-esito').className = 'esito ' + tipo; $('o-esito').hidden = false; };
+    scrivi('Richiesta registrata: parte da sola verso ' + nome + '. Puoi tornare al lavoro.', 'ok');
+    const passo = async () => {
+      const s = await chiama('ing_ordine_stato', { p_id: id }, true); if (!s || !s.ok) return;
+      const e = s.esito ? s.esito + '\n' : '', mag = /IN MAGAZZINO/.test(s.esito || ''); let fine = true;
+      if (s.fase === 'controllo'){ fine = false; scrivi('Richiesta registrata. Sto controllando le pastiglie in magazzino: il messaggio a ' + nome + ' parte da solo.', 'ok'); }
+      else if (s.fase === 'in_partenza'){ fine = false; scrivi(e + 'Messaggio a ' + nome + ' in partenza dal PC dell\'ufficio.' + (s.pc_ok ? '' : ' Il PC adesso non risponde: parte appena torna acceso.'), mag ? 'new' : 'ok'); }
+      else if (s.fase === 'inviato') scrivi(e + 'Messaggio inviato a ' + nome + '.', mag ? 'new' : 'ok');
+      else if (s.fase === 'non_serve') scrivi(e + 'Non c\'era altro da ordinare: a ' + nome + ' non è partito nessun messaggio.', 'new');
+      else scrivi(e + 'ATTENZIONE: il messaggio a ' + nome + ' NON è partito' + (s.errore ? ' (' + s.errore + ')' : '') + '. Mandalo tu da WhatsApp.', 'bad');
+      if (fine || Date.now() - inizio > 600000){ clearInterval(autoTimer); carica(true); }
+    };
+    passo(); autoTimer = setInterval(passo, 4000);
+  }
+
   // ---------- ricambio senza codice o intervento ----------
-  function apriVoce(si){ $('voce').hidden = !si; $('ric-tasti').hidden = si; if (si){ $('v-desc').value = ''; $('v-prezzo').value = ''; tipoVoce('usato'); $('v-desc').focus(); } }
+  function apriVoce(si){ $('voce').hidden = !si; $('ric-tasti').hidden = si; $('ord-btn').hidden = si; if (si){ $('v-desc').value = ''; $('v-prezzo').value = ''; tipoVoce('usato'); $('v-desc').focus(); } }
   function tipoVoce(t){ voceTipo = t; document.querySelectorAll('[data-vt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vt === t)); $('v-desc').placeholder = t === 'intervento' ? 'Es. EGR off' : 'Es. specchietto usato'; }
   $('ric-altro').addEventListener('click', () => apriVoce(true));
   $('v-no').addEventListener('click', () => apriVoce(false));
@@ -335,6 +411,9 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (fn === 'lav_togli') F.lavori = F.lavori.filter(x => x !== l);
     if (fn === 'lav_aggiungi') F.lavori.push({ id:'n' + F.lavori.length, testo:a.p_testo, aggiunto:true, da:'Marco', fatto:false, togli:true });
     if (fn === 'mag_voce_libera'){ F.ricambi.unshift({ descrizione:a.p_descrizione.toUpperCase(), codice:'', qty:'1', um:'', quando:'04/01', fonte:'officina' }); return { ok:true, id:'v', senza_prezzo:!a.p_prezzo }; }
+    if (fn === 'ing_destinatari') return { ok:true, pc_ok:true, destinatari:[{ id:'d1', nome:'BLM', predefinito:true }, { id:'d2', nome:'Altro ricambista', predefinito:false }] };
+    if (fn === 'ing_ordine_auto' || fn === 'ing_ordine'){ const au = fn === 'ing_ordine_auto'; F.ultimoOrdine = a; F.ordini.unshift({ quando:'04/01', chi:'Marco', ricambi:a.p_ricambi, auto:au, fase:'inviato', destinatario:'BLM' }); return { ok:true, id:'o1' }; }
+    if (fn === 'ing_ordine_stato') return { ok:true, fase:'inviato', esito:'', pc_ok:true };
     if (fn === 'mag_voce_annulla') F.ricambi.shift();
     return { ok:true };
   }
