@@ -4440,7 +4440,7 @@ async function caricaScheda(id){
         if (rc.data) SL._anagCliente = rc.data;
       }
       if (SL._anagCliente && SL._anagCliente.id === SL.cliente.id) {
-        if (!SL.cliente.nome) SL.cliente.nome = nomeCliente(SL._anagCliente);
+        if (!SL.cliente.nome || /^vendit[ae]$/i.test(SL.cliente.nome.trim())) SL.cliente.nome = nomeCliente(SL._anagCliente);
         SL.cliente.tel = SL.cliente.tel ? String(SL.cliente.tel).replace(/[.,]0+$/, '') : telCliente(SL._anagCliente);
       }
     } catch(e){ console.warn('Cliente della scheda:', e); }
@@ -5381,6 +5381,22 @@ function renderClienti(lista){
 
 // Nome del cliente: ragione sociale per le aziende, cognome e nome per i privati
 // (in anagrafica i privati hanno la ragione sociale vuota)
+// "VENDITE" scritto al posto del cliente è un segnaposto: appena si trova il nome vero lascia il posto (Gianluca, 29/12/2026)
+function clienteSegnaposto(){ return !SL.cliente.id && /^\s*(vendite|vendita)?\s*$/i.test(String(SL.cliente.nome || '')); }
+const _paroleNome = x => String(x || '').toUpperCase().split(/[^A-Z0-9À-Ú]+/).filter(Boolean).sort().join(' ');
+// Il nome che arriva da ProMEK si collega al cliente in anagrafica solo se ce n'è uno e uno solo con lo stesso nome
+async function clienteDaNome(nome){
+  const p = _paroleNome(nome), w = String(nome || '').toUpperCase().split(/[^A-Z0-9À-Ú]+/).filter(x => x.length > 2);
+  if (!p || !w.length) return null;
+  try {
+    const trovati = new Map();
+    for (const x of w.slice(0, 3)) {
+      const { data } = await _sb.from('clienti').select(CAMPI_CLIENTE).or(`ragione_sociale.ilike.%${x}%,cognome.ilike.%${x}%`).limit(200);
+      (data || []).forEach(c => { if (_paroleNome(nomeCliente(c)) === p) trovati.set(c.id, c); });
+    }
+    return trovati.size === 1 ? [...trovati.values()][0] : null;
+  } catch(e){ console.warn('clienteDaNome:', e); return null; }
+}
 function nomeCliente(c){
   if (!c) return '';
   return String(c.ragione_sociale || '').trim() || [c.cognome, c.nome].map(x => String(x || '').trim()).filter(Boolean).join(' ');
@@ -5662,7 +5678,7 @@ function aggiornaTastoPromek(){
   const b = document.getElementById('veicoloPromek'); if (!b) return;
   const t = _targaPulita(), v = SL._anagVeicolo;
   const st = document.getElementById('veicoloStorico'); if (st) st.style.display = t.length >= 5 ? '' : 'none';
-  const completo = v && _targaPulita() === String(v.targa || '').toUpperCase() && /^promek/.test(v.fonte || '');
+  const completo = v && _targaPulita() === String(v.targa || '').toUpperCase() && /^promek/.test(v.fonte || '') && !clienteSegnaposto();   // manca il nome: si può riprendere
   b.style.display = t.length >= 5 && t.length <= 9 && !completo ? '' : 'none';
 }
 async function veicoloDaPromek(){
@@ -5697,7 +5713,13 @@ async function veicoloArrivato(p){
       SL._anagVeicolo = anag; SL.veicolo_id = anag.targa;
       if (!SL.modello) SL.modello = [anag.marca, anag.modello].filter(Boolean).join(' ');
       if (!SL.cliente.id && anag.clienti) { SL.cliente = { id:anag.clienti.id, nome:nomeCliente(anag.clienti), tel:telCliente(anag.clienti) }; SL._anagCliente = anag.clienti; }
-      if (!SL.cliente.nome && d.cliente) SL.cliente.nome = d.cliente;
+      if (clienteSegnaposto() && d.cliente) {
+        const cl = await clienteDaNome(d.cliente);
+        if (cl) {
+          SL.cliente = { id:cl.id, nome:nomeCliente(cl), tel:telCliente(cl) }; SL._anagCliente = cl;
+          if (!anag.cliente_id) { await _sb.from('veicoli_anagrafica').update({ cliente_id:cl.id }).eq('targa', targa).is('cliente_id', null); anag.cliente_id = cl.id; anag.clienti = cl; }
+        } else SL.cliente.nome = d.cliente;
+      }
       [['modello',SL.modello],['cNome',SL.cliente.nome],['cTel',SL.cliente.tel]].forEach(([i,v]) => { const e = document.getElementById(i); if (e) e.value = v || ''; });
       renderVeicoloAnagrafica(); renderClienteAnagrafica();
       SL._dirty = true; clearTimeout(_salvaTimer); await salvaBozzaSilente();
