@@ -191,12 +191,11 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
       <option value="CAF">-CAF Conclusa da fatturare</option>
       <option value="CP">-CP Pagata</option>
       <option value="G">-G Non pagata (garanzia / contestazione)</option>
-      <option value="V">-V In vendita o venduto</option>
+      <option value="V">Vendite (aperte e -V chiuse)</option>
       <option value="R">-R Scontrino</option>
       <option value="F">-F Fatturata</option>
       <option value="FF">-FF Fatturata altro</option>
       <option value="S">-S Preventivo</option>
-      <option value="C">-VC Vendite, lavori finiti</option>
       <option value="X">-X Flotta</option>
     </select>
     <select id="fTecnico" onchange="filtra()">
@@ -276,7 +275,6 @@ const TIPI = {
   'F':  { label:'-F',      col:'#1F7A35', bg:'#E6F5EB' },
   'FF': { label:'-FF',     col:'#706C65', bg:'#F0EDE8' },
   'G':  { label:'-G Non pagata', col:'#B82020', bg:'#FBE9E9' },   // garanzia o contestazione (29/12/2026)
-  'C':  { label:'Lavori finiti', col:'#534AB7', bg:'#EEEDFE' },
   'S':  { label:'-S',      col:'#534AB7', bg:'#EEEDFE' },
   'X':  { label:'-X',      col:'#0B6E7A', bg:'#DEF1F4' },
 };
@@ -289,7 +287,7 @@ const TIPI = {
 // con fallback locale se non raggiungibile.
 let DIVISIONI = {
   OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  colore:'#706C65', ordine:10 },
-  VENDITE:  { codice:'VENDITE',  prefisso:'V',  etichetta:'Vendite',  fatturazione:'interna', colore:'#534AB7', ordine:20 },
+  VENDITE:  { codice:'VENDITE',  prefisso:'',   etichetta:'Vendite',  fatturazione:'interna', colore:'#534AB7', ordine:20 },
   AYVENS:   { codice:'AYVENS',   prefisso:'Y',  etichetta:'Ayvens',   fatturazione:'promek',  colore:'#0B6E7A', ordine:30 },
   ARVAL:    { codice:'ARVAL',    prefisso:'Y',  etichetta:'Arval',    fatturazione:'portale', colore:'#854F0B', ordine:40 },
   ALPHABET: { codice:'ALPHABET', prefisso:'Y',  etichetta:'Alphabet', fatturazione:'portale', colore:'#1A4FAA', ordine:50 }
@@ -630,7 +628,7 @@ function filtra(){
       if(divDi(s).fatturazione === 'interna' || (s.divisione||'OFFICINA') === 'OFFICINA') return false;
     } else if(divis && (s.divisione||'OFFICINA') !== divis) return false;
     if(tipo==='aperta' && s.tipo!=='') return false;
-    if(tipo==='V'){ if((s.divisione||'OFFICINA')!=='VENDITE' && s.tipo!=='V') return false; }   // -V = divisione Vendite, aperte e finite
+    if(tipo==='V'){ if((s.divisione||'OFFICINA')!=='VENDITE' && s.tipo!=='V') return false; }   // tutta la divisione Vendite: aperte (senza sigla) e chiuse (-V)
     else if(tipo && tipo!=='aperta' && s.tipo!==tipo) return false;
     if(tecnico && s.tecnico!==tecnico) return false;
     if(q && ![s.numero,s.targa,s.modello,s.cliente,s.note,divDi(s).etichetta].join(' ').toLowerCase().includes(q)) return false;
@@ -685,8 +683,12 @@ function renderLista(){
         <div class="sc-cell">Azioni</div>
       </div>`;
     const blocco = (titolo, nota, l) => l.length ? `<h2 class="sez-lista">${titolo} (${l.length})<span>${nota}</span></h2>${testata}${l.map(s=>rigaScheda(s)).join('')}` : '';
-    lista.innerHTML = blocco('In officina', 'doppio clic su «Uscito» quando il veicolo va via', schede.filter(s => IN_OFFICINA[s.id]))
-                    + blocco('Consegnate', '', schede.filter(s => !IN_OFFICINA[s.id]));
+    // Vendite (Gianluca, 29/12/2026): in fondo a «In officina», e ci restano finché la scheda è aperta, anche se il veicolo è uscito o mai registrato
+    const vendita = s => divDi(s).codice === 'VENDITE';
+    const dentro  = s => IN_OFFICINA[s.id] || (vendita(s) && !s.tipo);
+    const inOff   = schede.filter(dentro);
+    lista.innerHTML = blocco('In officina', 'doppio clic su «Uscito» quando il veicolo va via', [...inOff.filter(s => !vendita(s)), ...inOff.filter(vendita)])
+                    + blocco('Consegnate', '', schede.filter(s => !dentro(s)));
   }
 
   const sezPrev = document.getElementById('sezPreventivi');
