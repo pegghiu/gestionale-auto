@@ -27,6 +27,10 @@
     return 'Manodopera ' + (/^[eè]/i.test(t) ? 'ed ' : 'e ') + t;
   }
 
+  // Revisione (Gianluca, 29/12/2026): 110 € IVA compresa = voce da 80 € + 30 € di manodopera. Qui i prezzi sono senza IVA.
+  var REVISIONE = { voce:65.57, manodopera:24.59 };
+  function eRevisione(d){ return /^\s*revisione(\s+(auto|veicolo|autoveicolo|autocarro|furgone|periodica|ministeriale))?\s*$/i.test(String(d || '')); }
+
   // Riga con sconto: percentuale così com'è; sconto in euro riportato sul prezzo unitario
   function conSconto(qty, prezzo, sconto, tipo){
     var s = Number(sconto)||0;
@@ -60,7 +64,7 @@
 
     var rip = s.riepilogo_override;
     var haRip = rip && Array.isArray(rip.ricambi);
-    var ricambi = [];
+    var ricambi = [], revExtra = 0;
     if(haRip){
       // stesso ordine fisso della scheda (olio, filtro olio, antipolline, gasolio, aria, candele, dischi e pastiglie ant./post., resto)
       var rango = function(el){
@@ -84,6 +88,8 @@
           var q = parseFloat(el.qty)||0, p = parseFloat(el.prezzo)||0; if(q <= 0) return;
           var cod = (el.codice||'').trim(), des = (el.descrizione||'').trim();
           var k = cod ? cod + (/addebito|contribut|trasporto/i.test(des) ? '|spesa' : '') : ('desc:' + des.toLowerCase());
+          // scheda mai aperta: la revisione segnata dai ragazzi vale il prezzo fisso, qualunque cosa abbiano scritto
+          if(/^INT-/i.test(cod) && eRevisione(des)){ p = REVISIONE.voce; revExtra = r2(revExtra + REVISIONE.manodopera); }
           if(mappa[k]){ mappa[k].qty += q; if(p > mappa[k].prezzo) mappa[k].prezzo = p; }
           else mappa[k] = { codice:cod, descrizione:des, qty:q, prezzo:r2(p), sconto:0, iva:el.iva_pct };
         });
@@ -98,6 +104,9 @@
     var mdScTipo = haRip && rip.manodopera_sconto_tipo === 'eur' ? 'eur' : 'pct';
     var descr = descrManodopera(haRip ? rip.manodopera_descrizione : '').slice(0, 200);
     var manodopera = [];
+    // ore arrivate a scheda chiusa sullo schermo: il database ha riscritto la manodopera senza quella della revisione
+    if(haRip && !rip.manodopera_mano && Math.abs(mdTot - euroTot) < 0.015) revExtra = r2(rip.ricambi.filter(function(x){ return x.revisione === true; }).length * REVISIONE.manodopera);
+    mdTot = r2(mdTot + revExtra);
     if(mdTot > 0){
       var scPct = 0;
       if(mdSc > 0 && mdScTipo === 'eur'){ mdTot = r2(Math.max(0, mdTot - mdSc)); }
@@ -225,5 +234,5 @@
     });
   }
 
-  window.PromekUI = { apri:apri, prepara:prepara, descrManodopera:descrManodopera, TIPI:TIPI };
+  window.PromekUI = { apri:apri, prepara:prepara, descrManodopera:descrManodopera, eRevisione:eRevisione, REVISIONE:REVISIONE, TIPI:TIPI };
 })();

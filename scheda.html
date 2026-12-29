@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261229c"></script>
+<script src="promek.js?v=20261229d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -757,6 +757,7 @@ button.btn-blocked:hover{background:var(--ok)}
       <div style="padding:10px 16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
         <button class="btn btn-s btn-sm" onmousedown="aggiungiRigaDaMouse(event)" onclick="if(!window._riepAggDaMouse) aggiungiRigaRiepilogo(); window._riepAggDaMouse=false">+ Aggiungi materiale</button>
         <button class="btn btn-s btn-sm" type="button" onmousedown="aggiungiTestoDaMouse(event)" onclick="if(!window._riepAggDaMouse) aggiungiRigaTesto(); window._riepAggDaMouse=false" title="Una riga di solo testo, senza quantità né prezzo" style="margin-left:8px">+ Riga di testo</button>
+        <button class="btn btn-s btn-sm" type="button" onclick="aggiungiRevisione()" title="Revisione: 80 € + 30 € di manodopera = 110 € IVA compresa" style="margin-left:8px">+ Revisione 110 €</button>
         <button class="btn btn-s btn-sm" type="button" onclick="prendiDalMagazzino()" title="Apre il magazzino con la targa di questa scheda: quello che prendi entra da solo nella scheda" style="margin-left:8px">📦 Prendi dal magazzino</button>
         <div style="font-size:11px;color:var(--text-m)" id="riepInfoOverride"></div>
       </div>
@@ -3154,7 +3155,32 @@ function allineaManodopera(){
   const rip = SL.riepilogo_override;
   if (!rip || !Array.isArray(rip.ricambi) || SL.tipo || rip.manodopera_mano) return;
   const s = _sommeOre();
-  rip.manodopera_ore = s.ore; rip.manodopera_totale = s.totale;
+  rip.manodopera_ore = s.ore; rip.manodopera_totale = Math.round((s.totale + _manodoperaRevisione(rip)) * 100) / 100;
+}
+// ── REVISIONE a prezzo fisso (Gianluca, 29/12/2026): 110 € IVA compresa = voce da 80 € + 30 € di manodopera ──
+// La riga porta il segno `revisione:true`: finché c'è, la sua manodopera si somma a quella delle ore.
+function _manodoperaRevisione(rip){ return ((rip && rip.ricambi) || []).filter(x => x.revisione === true).length * PromekUI.REVISIONE.manodopera; }
+function _segnaRevisione(el){
+  const rip = SL.riepilogo_override;
+  el.descrizione = 'REVISIONE'; el.qty = 1; el.prezzo = PromekUI.REVISIONE.voce; el.revisione = true;
+  if (rip.manodopera_mano) rip.manodopera_totale = Math.round(((parseFloat(rip.manodopera_totale)||0) + PromekUI.REVISIONE.manodopera) * 100) / 100;
+  else allineaManodopera();
+}
+// Revisione segnata dai ragazzi come intervento: prende da sola il prezzo fisso, una volta sola, a scheda aperta
+function regolaRevisione(){
+  const rip = SL.riepilogo_override;
+  if (!rip || !Array.isArray(rip.ricambi) || SL.tipo) return false;
+  const da = rip.ricambi.filter(x => x.revisione === undefined && /^INT-/i.test(x.codice||'') && PromekUI.eRevisione(x.descrizione));
+  da.forEach(_segnaRevisione);
+  return da.length > 0;
+}
+function aggiungiRevisione(){
+  if (!SL.riepilogo_override) SL.riepilogo_override = generaRiepilogoDaRapportini();
+  const rip = SL.riepilogo_override; if (!rip.ricambi) rip.ricambi = [];
+  if (rip.ricambi.some(x => x.revisione === true)) { toast('La revisione è già in conto', 'err'); return; }
+  const el = { codice:'', descrizione:'REVISIONE', qty:1, prezzo:0, sconto:0, sconto_tipo:'pct', categoria:'altro', mano:true };
+  rip.ricambi.push(el); _segnaRevisione(el);
+  _ridisegnaRiepilogo('✓ Revisione aggiunta: 80 € + 30 € di manodopera, IVA compresa');
 }
 function renderOreDopo(){
   const box = document.getElementById('riepOre');
@@ -3408,6 +3434,7 @@ function modScontoTotale(){
 
 // Renderizza la tabella riepilogo (chiamato da aggiornaTotali)
 function renderRiepilogo(){
+  if (regolaRevisione()) { SL._dirty = true; setTimeout(() => { aggiornaTotali(); if (SL.id) salvaDebounced('✓ Revisione a prezzo fisso: 110 € IVA compresa'); }, 0); }
   const body = document.getElementById('bodyRiepilogo');
   const info = document.getElementById('riepInfoOverride');
   if (!body) return;
@@ -3853,6 +3880,8 @@ function modRiepilogo(idx, campo, valore){
       }
     } else if (campo === 'descrizione') {
       el.descrizione = String(valore||'').trim();
+      // scritta a mano senza prezzo: prende il prezzo fisso
+      if (!SL.tipo && el.revisione !== true && !(parseFloat(el.prezzo) > 0) && PromekUI.eRevisione(el.descrizione)) { _segnaRevisione(el); toast('Revisione: 80 € + 30 € di manodopera, IVA compresa', 'ok'); }
     } else if (campo === 'qty') {
       const v = parseFloat(String(valore).replace(',','.'));
       el.qty = isNaN(v) ? 0 : Math.max(0, v);
@@ -3980,6 +4009,11 @@ function eliminaRigaRiepilogo(idx){
   const el = SL.riepilogo_override.ricambi[idx];
   if (!el) return;
   SL.riepilogo_override.ricambi.splice(idx, 1);
+  if (el.revisione === true) {   // con la revisione se ne va anche la sua manodopera
+    const rip = SL.riepilogo_override;
+    if (rip.manodopera_mano) rip.manodopera_totale = Math.max(0, Math.round(((parseFloat(rip.manodopera_totale)||0) - PromekUI.REVISIONE.manodopera) * 100) / 100);
+    else allineaManodopera();
+  }
   SL._dirty = true;
   renderRiepilogo();
   aggiornaTotali();
