@@ -1404,6 +1404,7 @@ const TIPI_SCHEDA = {
   'R':  { label:'-R',     desc:'Pagata con scontrino fiscale — chiusa con corrispettivo',            colore:'#1F7A35', bg:'#E6F5EB' },
   'F':  { label:'-F',     desc:'Fatturata — fattura emessa e collegata a questa scheda',             colore:'#1F7A35', bg:'#E6F5EB' },
   'FF': { label:'-FF',    desc:'Fatturata su altro veicolo — costi imputati a targa diversa',       colore:'#706C65', bg:'#F0EDE8' },
+  'L':  { label:'-L',     desc:'Non pagata: garanzia o contestazione — lavoro eseguito, non si incassa', colore:'#B82020', bg:'#FBE9E9' },
   'C':  { label:'-C',     desc:'Lavori finiti — veicolo in vendita, si può riaprire',                 colore:'#534AB7', bg:'#EEEDFE' },
   'S':  { label:'-S',     desc:'Preventivo — può diventare scheda definitiva',                      colore:'#534AB7', bg:'#EEEDFE' },
   'X':  { label:'-X',     desc:'Flotta — veicolo Arval / Ayvens / Alphabet, fatturazione dedicata (legacy: sostituito dal prefisso divisione)', colore:'#0B6E7A', bg:'#DEF1F4' },
@@ -1420,7 +1421,7 @@ const TIPI_SCHEDA = {
 //   - quali suffissi di stato (tipo) sono selezionabili
 // Fallback hardcoded se la tabella `divisioni` non è raggiungibile.
 let DIVISIONI = {
-  OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  tipi_ammessi:['','CA','CAF','CP','R','F','FF','S'], colore:'#706C65', ordine:10 },
+  OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  tipi_ammessi:['','CA','CAF','CP','R','SF','F','FF','L','S'], colore:'#706C65', ordine:10 },
   VENDITE:  { codice:'VENDITE',  prefisso:'V',  etichetta:'Vendite',  fatturazione:'interna', tipi_ammessi:['','C'],  colore:'#534AB7', ordine:20 },
   AYVENS:   { codice:'AYVENS',   prefisso:'L',  etichetta:'Ayvens',   fatturazione:'promek',  tipi_ammessi:['','F'],  colore:'#0B6E7A', ordine:30 },
   ARVAL:    { codice:'ARVAL',    prefisso:'A',  etichetta:'Arval',    fatturazione:'portale', tipi_ammessi:[''],      colore:'#854F0B', ordine:40 },
@@ -6071,7 +6072,7 @@ function scriviSuPromek(){
     const voluto = tipo === 'fattura' ? 'F' : (sub === 'sf' ? 'SF' : 'R');
     const ammessi = Array.isArray(div.tipi_ammessi) ? div.tipi_ammessi : [];
     const attuale = SL.tipo || '';
-    const cambiabile = ['', 'CA', 'CAF', 'CP'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
+    const cambiabile = ['', 'CA', 'CAF', 'CP', 'L'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
     if (ammessi.includes(voluto) && cambiabile && attuale !== voluto) { setTipoScheda(voluto); SL._dirty = true; }
     clearTimeout(_salvaTimer);
     await salvaBozzaSilente();

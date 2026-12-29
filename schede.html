@@ -190,6 +190,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
       <option value="CA">-CA Da pagare</option>
       <option value="CAF">-CAF Conclusa da fatturare</option>
       <option value="CP">-CP Pagata</option>
+      <option value="L">-L Non pagata (garanzia / contestazione)</option>
       <option value="V">-V Vendita</option>
       <option value="R">-R Scontrino</option>
       <option value="F">-F Fatturata</option>
@@ -274,6 +275,7 @@ const TIPI = {
   'R':  { label:'-R',      col:'#1F7A35', bg:'#E6F5EB' },
   'F':  { label:'-F',      col:'#1F7A35', bg:'#E6F5EB' },
   'FF': { label:'-FF',     col:'#706C65', bg:'#F0EDE8' },
+  'L':  { label:'-L Non pagata', col:'#B82020', bg:'#FBE9E9' },   // garanzia o contestazione (29/12/2026); da non confondere col prefisso L di Ayvens
   'C':  { label:'Lavori finiti', col:'#534AB7', bg:'#EEEDFE' },
   'S':  { label:'-S',      col:'#534AB7', bg:'#EEEDFE' },
   'X':  { label:'-X',      col:'#0B6E7A', bg:'#DEF1F4' },
@@ -731,7 +733,7 @@ function promekScheda(id, e){
     const { data:r, error } = await _sb.from('rapportini').select('numero_base, tipo').eq('id', s.id).single();
     if (error) throw error;
     const attuale = r.tipo || '', ammessi = Array.isArray(div.tipi_ammessi) ? div.tipi_ammessi : [];
-    const cambiabile = ['', 'CA', 'CAF', 'CP'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
+    const cambiabile = ['', 'CA', 'CAF', 'CP', 'L'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
     if (!r.numero_base || !ammessi.includes(voluto) || !cambiabile || attuale === voluto) return;
     const numero = r.numero_base + '-' + (div.prefisso || '') + voluto;
     const { data:u, error:e2 } = await _sb.from('rapportini').update({ tipo:voluto, numero }).eq('id', s.id).eq('tipo', attuale).select('id');
