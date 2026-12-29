@@ -112,6 +112,16 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
       <div id="tipi" class="chips" role="group" aria-label="Tipo di inserimento"></div>
       <div id="tipo-aiuto" class="aiuto" hidden></div>
     </div>
+    <div class="card">
+      <h2>Di che giorno?</h2>
+      <div id="giorni" class="chips" role="group" aria-label="Giorno delle ore">
+        <button type="button" data-g="oggi" aria-pressed="true">Oggi</button>
+        <button type="button" data-g="ieri" aria-pressed="false">Ieri</button>
+        <button type="button" data-g="altro" aria-pressed="false">Scegli data</button>
+      </div>
+      <div id="giorno-box" hidden><label for="giorno">Data</label><input id="giorno" type="date"></div>
+      <div id="giorno-avviso" class="esito new" hidden></div>
+    </div>
     <div class="card" id="card-veicolo">
       <h2>Veicolo</h2>
       <div>
@@ -258,7 +268,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       const pieno = norm($('targa').value) || $('note').value.trim() || righe.some(r => r.ore > 0);
       if (!pieno){ sessionStorage.removeItem(BOZZA); return; }
       sessionStorage.setItem(BOZZA, JSON.stringify({ quando: Date.now(), tipo, targa: $('targa').value, km: $('km').value, note: $('note').value, litri: $('litri').value,
-        olioAltro: $('olio-altro').value, olio, divisione, esito, daFare: $('da-fare').value, righe: righe.map(r => ({ nome: r.nome, ore: r.ore })), targaMag }));
+        olioAltro: $('olio-altro').value, olio, divisione, esito, delGiorno: quando, giorno: $('giorno').value, daFare: $('da-fare').value, righe: righe.map(r => ({ nome: r.nome, ore: r.ore })), targaMag }));
     } catch(e){}
   }
   function riprendiBozzaForm(){
@@ -275,6 +285,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       return;
     }
     tipo = TIPI[b.tipo] ? b.tipo : 'lavoro'; olio = b.olio || ''; divisione = b.divisione || 'OFFICINA'; esito = b.esito || ''; targaMag = b.targaMag || '';
+    quando = ['oggi','ieri','altro'].includes(b.delGiorno) ? b.delGiorno : 'oggi'; $('giorno').value = b.giorno || ''; disegnaGiorno();
     $('targa').value = b.targa || ''; $('km').value = b.km || ''; $('note').value = b.note || ''; $('litri').value = b.litri || ''; $('olio-altro').value = b.olioAltro || ''; $('da-fare').value = b.daFare || '';
     if (Array.isArray(b.righe) && b.righe.length) righe = b.righe.map(r => ({ id: rigaId++, nome: r.nome || '', ore: Number(r.ore) || 0 }));
     disegnaTipo(); disegnaVeicolo(); disegnaOre(); disegnaOlio(); disegnaEsito(); riepiloga(); cerca();
@@ -311,6 +322,27 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('div-box').hidden = !!s || t.length < 4;   // la commessa si sceglie solo per una scheda nuova
     $('divisioni').innerHTML = DIVISIONI.map(d => '<button type="button" data-d="'+d[0]+'" aria-pressed="'+(d[0]===divisione)+'">'+d[1]+'</button>').join('');
   }
+  // giorno delle ore: oggi, ieri o una data scelta (chi si dimentica le segna il giorno dopo)
+  let quando = 'oggi';
+  const iso = (indietro) => { const [a, m, g] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date()).split('-').map(Number); return new Date(Date.UTC(a, m - 1, g - (indietro || 0))).toISOString().slice(0, 10); };
+  const giornoScelto = () => quando === 'oggi' ? iso(0) : quando === 'ieri' ? iso(1) : $('giorno').value;
+  const giornoTxt = d => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  function disegnaGiorno(){
+    document.querySelectorAll('#giorni button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.g === quando)));
+    $('giorno-box').hidden = quando !== 'altro'; $('giorno').max = iso(0); $('giorno').min = iso(60);
+    const d = giornoScelto(), passato = d && d !== iso(0);
+    $('giorno-avviso').hidden = !passato; if (passato) $('giorno-avviso').textContent = 'Stai segnando le ore di ' + giornoTxt(d) + '.';
+    riepiloga();
+  }
+  function giornoValido(){
+    const d = giornoScelto();
+    if (!d){ toast('Scegli la data.'); $('giorno').focus(); return false; }
+    if (d > iso(0)){ toast('Non si possono segnare ore di un giorno futuro.'); $('giorno').focus(); return false; }
+    if (d < iso(60)){ toast('La data è troppo vecchia: avvisa l\'ufficio.'); $('giorno').focus(); return false; }
+    return true;
+  }
+  $('giorni').addEventListener('click', ev => { const b = ev.target.closest('button[data-g]'); if (!b) return; quando = b.dataset.g; if (quando === 'altro' && !$('giorno').value) $('giorno').value = iso(1); disegnaGiorno(); });
+  $('giorno').addEventListener('change', disegnaGiorno);
   // lavoro concluso o da concludere (solo per "Lavoro su veicolo")
   let esito = '';
   function disegnaEsito(){
@@ -347,11 +379,12 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   }
   function riepiloga(){
     const tot = righe.reduce((a,r) => a + (r.nome ? r.ore : 0), 0), t = norm($('targa').value);
-    if (!TIPI[tipo].veicolo){ $('riepilogo').innerHTML = '<b>'+TIPI[tipo].nome+'</b> · ' + (tot ? fmtH(tot)+' h' : 'nessuna ora'); return; }
-    $('riepilogo').innerHTML = t ? '<b>'+esc(t)+'</b> · ' + (tot ? fmtH(tot)+' h' : 'nessuna ora') : 'Scrivi la targa';
+    const gg = giornoScelto(), del = gg && gg !== iso(0) ? ' · ' + (quando === 'ieri' ? 'ieri' : giorno(gg)) : '';
+    if (!TIPI[tipo].veicolo){ $('riepilogo').innerHTML = '<b>'+TIPI[tipo].nome+'</b> · ' + (tot ? fmtH(tot)+' h' : 'nessuna ora') + del; return; }
+    $('riepilogo').innerHTML = t ? '<b>'+esc(t)+'</b> · ' + (tot ? fmtH(tot)+' h' : 'nessuna ora') + del : 'Scrivi la targa';
   }
   function disegnaOggi(){
-    const vive = oggi.filter(x => !x.annullato);
+    const vive = oggi.filter(x => !x.annullato && (!x.giorno || x.giorno === iso(0)));
     const mie = vive.reduce((a,x) => a + x.ore.filter(o => op && o.operatore === op.nome).reduce((b,o) => b + o.ore, 0), 0);
     const nv = new Set(vive.filter(x => x.targa).map(x => x.targa)).size;
     $('oggi-tot').innerHTML = vive.length ? 'Oggi hai segnato <b>'+fmtH(mie)+' h</b>' + (nv ? ' su '+nv+' veicol'+(nv===1?'o':'i') : '') : '';
@@ -360,12 +393,13 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       const det = [x.annullato ? 'ANNULLATO' : '', x.da && op && x.da !== op.nome ? 'inserito da '+x.da : '', x.ore.map(o => o.operatore+' '+fmtH(o.ore)+' h').join(', '), x.olio ? 'olio '+x.olio+(x.litri?' '+fmtH(x.litri)+' l':'') : '', x.note].filter(Boolean).join(' · ');
       const cosa = x.tipo === 'ferie' ? '<b>Ferie o permesso</b>' : x.tipo === 'varie' ? '<b>Varie</b>' : '<b>'+esc(x.targa)+'</b> scheda '+esc(x.numero);
       return '<li class="mv"'+(x.annullato?' style="opacity:.55"':'')+'><div class="d">'+fmtH(tot)+' h</div><div class="t">'+cosa+
-        '<div class="m">'+esc(x.ora)+(det ? ' · '+esc(det) : '')+'</div></div>'+(x.annullabile ? '<button type="button" data-a="'+esc(x.id)+'">Annulla</button>' : '')+'</li>';
+        '<div class="m">'+(x.giorno && x.giorno !== iso(0) ? '<b>ore del '+giorno(x.giorno)+'</b> · ' : '')+esc(x.ora)+(det ? ' · '+esc(det) : '')+'</div></div>'+(x.annullabile ? '<button type="button" data-a="'+esc(x.id)+'">Annulla</button>' : '')+'</li>';
     }).join('') || '<li class="empty">Oggi non hai ancora registrato ore.</li>';
   }
   function azzera(){
     $('targa').value = ''; $('km').value = ''; $('litri').value = ''; $('olio-altro').value = ''; $('note').value = '';
     esito = ''; $('da-fare').value = ''; disegnaEsito();
+    quando = 'oggi'; $('giorno').value = ''; disegnaGiorno();
     olio = ''; divisione = 'OFFICINA'; tipo = 'lavoro'; righe = [{id:rigaId++, nome: op && nomi.includes(op.nome) ? op.nome : '', ore: 0}];
     disegnaVeicolo(); disegnaOre(); disegnaOlio(); disegnaTipo();
   }
@@ -403,6 +437,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   $('vista-n').addEventListener('submit', async ev => {
     ev.preventDefault();
     if (sending || !op) return;
+    if (!giornoValido()) return;
     if (!TIPI[tipo].veicolo) return registraAltro();
     const targa = norm($('targa').value), km = Number($('km').value), s = trovata();
     if (targa.length < 4){ toast('Scrivi la targa del veicolo.'); $('targa').focus(); return; }
@@ -428,15 +463,15 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (!ore.length && !tipoOlio && !note && !window.confirm('Non hai segnato ore né lavori. Registro solo l\'ingresso di ' + targa + '?')) return;
     sending = true; $('ok').disabled = true;
     try {
-      const d = await chiama('int_registra', { p_targa: targa, p_divisione: s ? s.divisione : divisione, p_km: km, p_ore: ore, p_olio: tipoOlio, p_litri: litri, p_note: note, p_tipo: tipo });
+      const d = await chiama('int_registra', { p_targa: targa, p_divisione: s ? s.divisione : divisione, p_km: km, p_ore: ore, p_olio: tipoOlio, p_litri: litri, p_note: note, p_tipo: tipo, p_giorno: giornoScelto() });
       if (!d) return;
       if (!d.ok){ toast(d.errore || 'Non registrato.'); return; }
       ultimo = d.id; cercata = null; targaMag = targa;
       const conclusoOra = tipo === 'lavoro' && esito === 'si';
       if (tipo === 'lavoro' && esito) chiama('int_esito', { p_id: d.id, p_concluso: esito === 'si', p_da_fare: daFare }, true);
-      accoda({ id: d.id, codice: d.codice, quando: Date.now(), divisione: d.divisione || divisione, targa, km, ore, olio: tipoOlio, litri, note: d.note != null ? d.note : note });
+      accoda({ id: d.id, codice: d.codice, quando: Date.now(), divisione: d.divisione || divisione, targa, km, ore, olio: tipoOlio, litri, note: (d.note != null ? d.note : note) + (giornoScelto() !== iso(0) ? ' [ore del ' + giorno(giornoScelto()) + ']' : '') });
       const tot = ore.reduce((a,o) => a + o.ore, 0);
-      toast((tot ? fmtH(tot) + ' h registrate' : 'Registrato') + ' su ' + targa + ', scheda ' + d.numero + (d.nuova ? ' (nuova)' : '') + '.', true);
+      toast((tot ? fmtH(tot) + ' h registrate' : 'Registrato') + ' su ' + targa + ', scheda ' + d.numero + (d.nuova ? ' (nuova)' : '') + (giornoScelto() !== iso(0) ? ', ' + giornoTxt(giornoScelto()) : '') + '.', true);
       proponiAvviso(conclusoOra ? { id: d.id, targa } : null);
       azzera(); await carica(true); window.scrollTo({top:0, behavior:'smooth'});
     } finally { sending = false; $('ok').disabled = false; }
@@ -473,7 +508,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (tipo === 'varie' && note.length < 5){ toast('Scrivi il motivo: le voci varie vanno giustificate.'); $('note').focus(); return; }
     sending = true; $('ok').disabled = true;
     try {
-      const d = await chiama('int_registra_altro', { p_tipo: tipo, p_ore: ore, p_note: note });
+      const d = await chiama('int_registra_altro', { p_tipo: tipo, p_ore: ore, p_note: note, p_giorno: giornoScelto() });
       if (!d) return;
       if (!d.ok){ toast(d.errore || 'Non registrato.'); return; }
       ultimo = d.id;

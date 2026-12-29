@@ -1901,6 +1901,21 @@ async function pollEmailQueue(){
   }
 }
 
+// Contenuto del DDT, apribile in ogni elenco. Gli elenchi si ridisegnano ogni 45 secondi: ricordo quali sono aperti.
+const _ddtAperti = new Set();
+function righeDdt(d){
+  const righe = (d.ddt_estratto && d.ddt_estratto.righe) || d.righe || [];
+  if (!righe.length) return '<div style="font-size:13px;color:var(--text-m);margin-top:6px">Nessun ricambio letto in questo DDT.</div>';
+  const t = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const e = v => { const n = parseFloat(String(v==null?'':v).replace(',','.')); return n > 0 ? '€ ' + n.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2}) : '—'; };
+  const c = 'padding:4px 8px;border-bottom:1px solid var(--border);text-align:left', n = c.replace('left','right') + ';white-space:nowrap';
+  return `<details data-ddt="${t(d.id)}" ${_ddtAperti.has(String(d.id)) ? 'open' : ''} ontoggle="this.open?_ddtAperti.add(this.dataset.ddt):_ddtAperti.delete(this.dataset.ddt)" style="margin-top:8px">
+    <summary style="cursor:pointer;font-size:14px;font-weight:600;color:var(--accent-d);padding:4px 0">Vedi cosa c'è dentro (${righe.length})</summary>
+    <div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;margin-top:4px;background:#FFF;width:100%"><thead><tr><th style="${c}">Codice</th><th style="${c}">Descrizione</th><th style="${n}">Q.tà</th><th style="${n}">Listino</th><th style="${n}">Netto</th></tr></thead><tbody>
+    ${righe.map(r => `<tr><td style="${c};font-family:monospace">${t(r.codice||'—')}</td><td style="${c}">${t(r.descrizione)}</td><td style="${n}">${t(r.qty ?? r.qta ?? 1)}</td><td style="${n}">${e(r.prezzo_listino)}</td><td style="${n}">${e(r.prezzo_netto)}</td></tr>`).join('')}
+    </tbody></table></div></details>`;
+}
+
 function renderEmailQueue(){
   const card  = document.getElementById('cardEmailQueue');
   const list  = document.getElementById('emailQueueList');
@@ -1959,6 +1974,7 @@ function renderEmailQueue(){
           ${righePill}
         </div>
         ${errMsg}
+        ${righeDdt(d)}
       </div>
       <div class="eq-actions">
         ${d.errore
@@ -2082,6 +2098,7 @@ function renderOrfani(){
           ${numDdt ? `<span class="eq-pill">DDT ${numDdt}</span>` : ''}
           ${nRighe ? `<span class="eq-pill">${nRighe} righe · €${totRighe.toFixed(2)}</span>` : ''}
         </div>
+        ${righeDdt(d)}
       </div>
       <div class="eq-actions" style="gap:6px">
         <button class="btn btn-p btn-sm" title="Crea una nuova scheda bozza con questa targa e collega il DDT"
@@ -2302,7 +2319,7 @@ function renderSenzaTarga(){
           ${numDdt ? `<span class="eq-pill">DDT ${numDdt}</span>` : ''}
           <span class="eq-pill">${righe.length} righe · €${totVal.toFixed(2)}</span>
         </div>
-        ${anteprima}${altrePoche}
+        ${righeDdt(d)}
       </div>
       <div class="eq-actions" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">
         <div style="display:flex;align-items:center;gap:4px">

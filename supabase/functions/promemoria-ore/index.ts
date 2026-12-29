@@ -1,5 +1,5 @@
 // ========================================================================
-// promemoria-ore — v3
+// promemoria-ore — v4
 // Supabase Edge Function: notifiche sul telefono ("web push") ai ragazzi dell'officina
 // per ricordare di segnare le ore prima di andare a casa (maschera interventi.html).
 //
@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}))
     const action = String(body.action || 'promemoria').toLowerCase()
     const k = await chiavi(supabase)
-    if (action === 'avvia') return json({ ok: true, versione: 'v3' })
+    if (action === 'avvia') return json({ ok: true, versione: 'v4' })
 
     // ── notifica di prova chiesta dalla pagina ──────────────────────
     if (action === 'prova') {
@@ -95,7 +95,9 @@ Deno.serve(async (req) => {
       const ore = parseFloat(p.ore) || 0
       const n = await mandaATutti(supabase, p.iscrizioni, k, {
         title: 'Segna le ore di oggi',
-        body: (ore > 0 ? `Oggi hai segnato ${fmtH(ore)} h. ` : 'Oggi non hai ancora segnato ore. ') + 'Completale prima di andare a casa: lavori, ferie, varie.',
+        // v4 (29/12/2026): suggerisce le targhe dei veicoli in officina con la scheda aperta
+        body: (ore > 0 ? `Oggi hai segnato ${fmtH(ore)} h. ` : 'Oggi non hai ancora segnato ore. ') +
+          (p.targhe?.length ? `In officina: ${p.targhe.join(', ')}.` : 'Completale prima di andare a casa: lavori, ferie, varie.'),
         url: PAGINA, tag: 'promemoria-ore'
       })
       await supabase.from('push_inviati').upsert({ operatore: p.operatore, giorno, dispositivi: n })

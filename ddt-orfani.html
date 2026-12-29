@@ -450,7 +450,16 @@ function renderLista(){
     return;
   }
 
-  lista.innerHTML = items.map(d => {
+  // Due sezioni (Luca, 29/12/2026): gli arrivati da poco vanno risolti subito, possono essere di un lavoro non assegnato
+  const GIORNI_RECENTI = 7, limite = Date.now() - GIORNI_RECENTI * 86400000;
+  const recente = d => { const t = new Date(d.email_data || d.data_ddt).getTime(); return isNaN(t) || t >= limite; };
+  const sezione = (titolo, testo, elenco, colore) => `<div style="padding:12px 20px;background:${colore};border-bottom:1px solid var(--border)"><b style="font-size:15px">${titolo} (${elenco.length})</b><div style="font-size:13px;color:var(--text-m)">${testo}</div></div>`
+    + (elenco.length ? elenco.map(rigaOrfano).join('') : '<div style="padding:14px 20px;font-size:14px;color:var(--text-m)">Nessun DDT in questa sezione.</div>');
+  lista.innerHTML = sezione('Da risolvere', 'Arrivati negli ultimi ' + GIORNI_RECENTI + ' giorni: possono essere di un lavoro non ancora assegnato.', items.filter(recente), '#FFF3D6')
+    + sezione('Ordinati in anticipo', 'Arrivati da più di ' + GIORNI_RECENTI + ' giorni, in attesa del veicolo.', items.filter(d => !recente(d)), '#F3F1ED');
+}
+
+function rigaOrfano(d){
     const dataDdt = d.data_ddt ? fmtData(d.data_ddt) : '—';
     const numDdt  = d.numero_ddt ? `<span class="orf-pill">DDT ${escapeHtml(d.numero_ddt)}</span>` : '';
     const modello = d.modello ? `<span class="orf-pill" style="background:var(--accent-l);color:var(--accent-d)">${escapeHtml(d.modello)}</span>` : '';
@@ -486,7 +495,6 @@ function renderLista(){
         <button class="btn btn-s btn-sm" onclick="apriMagazzino('${d.id}')">🗄 Magazzino</button>
       </div>
     </div>`;
-  }).join('');
 }
 
 // ╔══════════════════════════════════════════════════════════╗

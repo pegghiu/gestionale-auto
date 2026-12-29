@@ -39,7 +39,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .btn-s:hover{background:var(--bg)}
 .btn-sm{padding:5px 10px;font-size:12px}
 
-.page{max-width:1200px;margin:0 auto;padding:20px 16px 60px}
+.page{max-width:none;margin:0 auto;padding:14px 20px 60px}
 
 /* FILTRI */
 .toolbar{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
@@ -56,9 +56,9 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 /* LISTA SCHEDE */
 .scheda-row{
   background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
-  box-shadow:var(--sh);margin-bottom:8px;
+  box-shadow:var(--sh);margin-bottom:3px;
   display:grid;
-  grid-template-columns: 100px 110px 1fr 110px 180px 180px 110px 80px;
+  grid-template-columns: 140px 180px minmax(170px,1.3fr) 118px minmax(150px,1fr) minmax(200px,2fr) 100px 124px;
   align-items:stretch;gap:0;
   cursor:pointer;transition:box-shadow .15s,transform .12s;
   text-decoration:none;color:inherit;overflow:hidden;
@@ -68,7 +68,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .sc-cell.note-cell{ align-items:flex-start; }
 .sc-cell.note-cell .note-text{
   font-size:11px; color:var(--text-m); line-height:1.35;
-  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
   overflow:hidden; max-width:100%;
 }
 .sc-numscheda-bold{ font-family:monospace; font-size:15px; font-weight:900; letter-spacing:.04em; white-space:nowrap; }
@@ -76,8 +76,8 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .scheda-row:not(.header) .sc-cliente{
   font-weight:500; font-size:14px;
   white-space:normal; overflow:hidden;
-  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;
-  line-height:1.25;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+  line-height:1.2;
 }
 .scheda-row:not(.header) .sc-targa{ font-size:16px; font-weight:900; }
 .scheda-row:not(.header) .sc-tot{ font-size:15px; font-weight:800; }
@@ -99,9 +99,13 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .legenda-colori{ display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-m); margin:0 0 10px 2px; }
 .legenda-colori span{ display:inline-flex; align-items:center; gap:6px; }
 .legenda-colori i{ width:14px; height:14px; border-radius:3px; border:1px solid rgba(0,0,0,.15); display:inline-block; }
-.sc-cell{padding:11px 14px;border-right:1px solid #F0EDE8}
+.sc-cell{padding:4px 10px;border-right:1px solid #F0EDE8}
+.sc-riga{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.sc-azioni{display:flex;gap:5px}
+.sc-azioni button{background:#FFF;border:1px solid var(--border);border-radius:4px;width:32px;height:28px;cursor:pointer;font-size:13px}
+.sc-azioni button.del{border-color:#FFBBBB;color:var(--err)}
 .sc-cell:last-child{border-right:none}
-.scheda-row.header .sc-cell{padding:9px 14px}
+.scheda-row.header .sc-cell{padding:6px 10px}
 
 .sc-num{font-family:monospace;font-size:12px;font-weight:700;letter-spacing:.04em}
 .sc-targa{font-weight:800;letter-spacing:.1em;font-size:15px}
@@ -152,6 +156,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
   </div>
   <div style="display:flex;gap:10px;align-items:center">
     <a id="btnNuovoPreventivo" href="scheda.html?modo=preventivo" class="btn btn-s" style="font-size:12px">+ Preventivo -S</a>
+    <a href="scheda.html?divisione=VENDITE" class="btn btn-s" style="font-size:12px">+ Veicolo in vendita</a>
     <a id="btnNuovaScheda" href="scheda.html" class="btn btn-p">+ Nuova scheda</a>
     <button class="btn-back" onclick="location.href='index.html'">← Menu</button>
   </div>
@@ -184,6 +189,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
       <option value="F">-F Fatturata</option>
       <option value="FF">-FF Fatturata altro</option>
       <option value="S">-S Preventivo</option>
+      <option value="C">-VC Vendite, lavori finiti</option>
       <option value="X">-X Flotta</option>
     </select>
     <select id="fTecnico" onchange="filtra()">
@@ -262,6 +268,7 @@ const TIPI = {
   'R':  { label:'-R',      col:'#1F7A35', bg:'#E6F5EB' },
   'F':  { label:'-F',      col:'#1F7A35', bg:'#E6F5EB' },
   'FF': { label:'-FF',     col:'#706C65', bg:'#F0EDE8' },
+  'C':  { label:'Lavori finiti', col:'#534AB7', bg:'#EEEDFE' },
   'S':  { label:'-S',      col:'#534AB7', bg:'#EEEDFE' },
   'X':  { label:'-X',      col:'#0B6E7A', bg:'#DEF1F4' },
 };
@@ -764,16 +771,12 @@ function rigaScheda(s){
 
   return `<a href="${urlScheda(`id=${s.id}`)}" class="scheda-row ${classeRiga(s)}">
     <div class="sc-cell">
-      <div class="sc-data-short">${fmtDataShort(s.dataAttivita || s.data)}</div>
-      ${ora ? `<div style="font-size:12px;color:var(--text-m);font-family:monospace;margin-top:2px">${ora}</div>` : ''}
-      ${s.dataFonte === 'ddt' ? '<div style="font-size:9px;color:var(--text-l);margin-top:1px">via DDT</div>' : ''}
-      ${!s.dataFonte ? '<div style="font-size:9px;color:var(--text-l);margin-top:1px">manuale</div>' : ''}
+      <div class="sc-riga" title="${s.dataFonte === 'ddt' ? 'data presa dal DDT' : !s.dataFonte ? 'data inserita a mano' : ''}"><span class="sc-data-short">${fmtDataShort(s.dataAttivita || s.data)}</span>
+      ${ora ? `<span style="font-size:12px;color:var(--text-m);font-family:monospace">${ora}</span>` : ''}</div>
     </div>
     <div class="sc-cell cell-num-scheda">
-      <div class="sc-numscheda-bold">${s.numero}</div>
-      <div style="margin-top:4px">
-        <span class="tipo-badge" style="background:${badgeBg};color:${badgeCol}" title="${badgeTit}">${badgeLbl}</span>
-      </div>
+      <div class="sc-riga"><span class="sc-numscheda-bold">${s.numero}</span>
+        <span class="tipo-badge" style="background:${badgeBg};color:${badgeCol}" title="${badgeTit}">${badgeLbl}</span></div>
     </div>
     <div class="sc-cell">
       <div class="sc-cliente">${s.cliente||'—'}</div>
@@ -790,14 +793,11 @@ function rigaScheda(s){
     <div class="sc-cell" style="align-items:flex-end">
       <div class="sc-tot">${s.tot>0?fmt(s.tot):'—'}</div>
     </div>
-    <div class="sc-cell" style="display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center" onclick="event.preventDefault()">
-      <button onclick="stampaScheda('${s.id}',event)"
-        style="background:none;border:1px solid var(--border);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:13px;width:100%" title="Stampa">🖨</button>
-      <button onclick="promekScheda('${s.id}',event)"
-        style="background:none;border:1px solid var(--border);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:13px;width:100%" title="Scrivi su ProMEK (fattura o documento non fiscale)">📤</button>
-      <button onclick="eliminaScheda('${s.id}',event)"
-        style="background:none;border:1px solid #FFBBBB;border-radius:4px;padding:4px 8px;cursor:pointer;font-size:13px;color:var(--err);width:100%" title="Elimina">🗑</button>
-    </div>
+    <div class="sc-cell" onclick="event.preventDefault()"><div class="sc-azioni">
+      <button onclick="stampaScheda('${s.id}',event)" title="Stampa" aria-label="Stampa">🖨</button>
+      <button onclick="promekScheda('${s.id}',event)" title="Scrivi su ProMEK (fattura o documento non fiscale)" aria-label="Scrivi su ProMEK">📤</button>
+      <button class="del" onclick="eliminaScheda('${s.id}',event)" title="Elimina" aria-label="Elimina">🗑</button>
+    </div></div>
   </a>`;
 }
 

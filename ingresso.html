@@ -565,6 +565,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   function mostraEsito(t, tipo){ const e = $('esito'); e.textContent = t; e.className = 'esito ' + (tipo || 'ok'); e.hidden = !t; }
 
   // ---------- lista ----------
+  let modId = '';   // ingresso in modifica
   function quando(v){ return v.giorni <= 0 ? 'da oggi' : v.giorni === 1 ? 'da ieri' : 'da ' + v.giorni + ' giorni'; }
   function oreTxt(n){ return String(Math.round((n || 0) * 100) / 100).replace('.', ','); }
   function disegna(){
@@ -604,12 +605,20 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
         const tq = encodeURIComponent(v.targa || '');
         azioni = '<a class="az pri" href="interventi.html?targa=' + tq + '">Segna ore</a>'
                + '<a class="az" href="magazzino.html?targa=' + tq + '&da=ingresso">Ricambi dal magazzino</a>'
+               + (v.chiusa ? '' : '<button type="button" data-mod="' + v.id + '">Modifica ingresso</button>')
                + '<details class="altro"><summary>Altro</summary><div class="azioni">'
                + '<button type="button" class="via" data-esce="' + v.id + '">Uscito</button>'
                + (ufficio && v.foto ? '<button type="button" data-foto="' + esc(v.foto) + '">Foto</button>' : '')
                + (v.mio || ufficio ? '<button type="button" data-annulla="' + v.id + '">Registrato per sbaglio</button>' : '')
                + '</div></details>';
       }
+      if (modId === v.id && !giro) return '<li class="vei"><form data-modf="' + v.id + '" autocomplete="off" novalidate style="display:flex;flex-direction:column;gap:10px">'
+        + '<b>Modifica ingresso di ' + esc(v.targa) + '</b>'
+        + '<div><label for="mod-targa">Targa</label><input id="mod-targa" type="text" maxlength="17" autocapitalize="characters" value="' + esc(v.targa) + '" style="text-transform:uppercase;font-weight:700"></div>'
+        + '<div><label for="mod-km">Km</label><input id="mod-km" type="text" inputmode="numeric" maxlength="7" value="' + esc(v.km || '') + '"></div>'
+        + '<div><label for="mod-note">Lavori richiesti</label><textarea id="mod-note" maxlength="500">' + esc(v.problema || '') + '</textarea></div>'
+        + '<div class="esito bad" id="mod-err" role="alert" hidden></div>'
+        + '<div class="azioni"><button type="submit">Salva</button><button type="button" data-mod="">Annulla</button></div></form></li>';
       return '<li class="vei"><div class="vei-top"><div class="t"><div class="tg">' + esc(v.targa) + '</div>' + (segni ? '<div>' + segni + '</div>' : '') + righe + '</div></div><div class="azioni">' + azioni + '</div></li>';
     }).join('') : '<li class="empty">Nessun veicolo registrato in officina.</li>';
 
@@ -629,8 +638,20 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     }
   }
 
+  $('lista').addEventListener('submit', async ev => {
+    const f = ev.target.closest('form[data-modf]'); if (!f) return;
+    ev.preventDefault();
+    const targa = $('mod-targa').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), km = Number($('mod-km').value.replace(/\D/g, '')) || null;
+    const b = f.querySelector('button[type=submit]'); b.disabled = true;
+    const r = await chiama('ing_modifica', { p_id: f.dataset.modf, p_targa: targa, p_km: km, p_note: $('mod-note').value.trim() });
+    b.disabled = false;
+    if (!r) return;
+    if (!r.ok){ $('mod-err').textContent = r.errore || 'Non salvato.'; $('mod-err').hidden = false; return; }
+    modId = ''; toast('Ingresso di ' + targa + ' aggiornato.'); await carica(true); disegna();
+  });
   $('lista').addEventListener('click', async ev => {
     const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.mod !== undefined){ modId = b.dataset.mod; disegna(); if (modId) $('mod-targa').focus(); return; }
     if (b.dataset.g){ giro[b.dataset.id] = giro[b.dataset.id] === b.dataset.g ? undefined : b.dataset.g; disegna(); return; }
     if (b.dataset.esce){
       const id = b.dataset.esce, v = (dati.veicoli || []).find(x => x.id === id);
@@ -719,6 +740,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       return { ok:true, pc_ok:true, auto:true, destinatario:'BLM', esito: x.past && s < 8 ? '' : x.esito, fase: x.past && s < 8 ? 'controllo' : s < (x.past ? 14 : 6) ? 'in_partenza' : 'inviato' }; }
     if (fn === 'ing_ordini'){ const t = (a.p_testo || '').toLowerCase(); return { ok:true, ordini: finto.ordini.filter(o => !t || (o.targa + ' ' + o.ricambi).toLowerCase().includes(t)) }; }
     const v = FINTI.find(x => x.id === (a && a.p_id));
+    if (fn === 'ing_modifica'){ if (v){ v.targa = a.p_targa; v.km = a.p_km; v.problema = a.p_note; } return { ok:true }; }
     if (fn === 'ing_esce' || fn === 'ing_annulla'){ if (v) v._via = true; return { ok:true }; }
     if (fn === 'ing_rientra'){ if (v) v._via = false; return { ok:true }; }
     if (fn === 'ing_giro'){ (a.p_usciti || []).forEach(id => { const x = FINTI.find(y => y.id === id); if (x) x._via = true; });
@@ -732,8 +754,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('demo').hidden = !DEMO;
     await accedi(); await carica(); caricaOrdini();
     if (location.hash === '#giro' && loaded && !(dati && dati.giro)){ giro = {}; disegna(); }
-    setInterval(() => { if (!document.hidden && !giro && $('passo2').hidden && $('passo-cerca').hidden) carica(true); }, 60000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && !giro && $('passo2').hidden) carica(true); });
+    setInterval(() => { if (!document.hidden && !giro && $('passo2').hidden && $('passo-cerca').hidden && !modId) carica(true); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !giro && !modId && $('passo2').hidden) carica(true); });
   })();
 })();
 </script>

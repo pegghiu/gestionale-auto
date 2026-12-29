@@ -398,6 +398,7 @@ button.btn-blocked:hover{background:var(--ok)}
       <select id="tipoScheda" class="hdr-xl-tipo" onchange="setTipoScheda(this.value)">
         <option value="">— tipo scheda —</option>
       </select>
+      <button type="button" class="btn btn-s" id="btnVendita" style="display:none" onclick="chiudiRiapriVendita()">✓ Lavori finiti</button>
       <div class="hdr-xl-tag" id="hTag" style="display:none">—</div>
       <div class="hdr-xl-dates">
         <div>
@@ -1287,6 +1288,7 @@ function init(){
 
   // Apertura da DDT confermata
   if(p.get('ddt_id')) caricaDaDDT(p.get('ddt_id'));
+  if(!p.get('id') && p.get('divisione') === 'VENDITE') setDivisione('VENDITE');
   if(p.get('targa'))  precompilaTarga(p.get('targa'));
   if(p.get('modello'))precompilaModello(p.get('modello'));
 
@@ -1347,6 +1349,7 @@ const TIPI_SCHEDA = {
   'R':  { label:'-R',     desc:'Pagata con scontrino fiscale — chiusa con corrispettivo',            colore:'#1F7A35', bg:'#E6F5EB' },
   'F':  { label:'-F',     desc:'Fatturata — fattura emessa e collegata a questa scheda',             colore:'#1F7A35', bg:'#E6F5EB' },
   'FF': { label:'-FF',    desc:'Fatturata su altro veicolo — costi imputati a targa diversa',       colore:'#706C65', bg:'#F0EDE8' },
+  'C':  { label:'-C',     desc:'Lavori finiti — veicolo in vendita, si può riaprire',                 colore:'#534AB7', bg:'#EEEDFE' },
   'S':  { label:'-S',     desc:'Preventivo — può diventare scheda definitiva',                      colore:'#534AB7', bg:'#EEEDFE' },
   'X':  { label:'-X',     desc:'Flotta — veicolo Arval / Ayvens / Alphabet, fatturazione dedicata (legacy: sostituito dal prefisso divisione)', colore:'#0B6E7A', bg:'#DEF1F4' },
 };
@@ -1363,7 +1366,7 @@ const TIPI_SCHEDA = {
 // Fallback hardcoded se la tabella `divisioni` non è raggiungibile.
 let DIVISIONI = {
   OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  tipi_ammessi:['','CA','CAF','CP','R','F','FF','S'], colore:'#706C65', ordine:10 },
-  VENDITE:  { codice:'VENDITE',  prefisso:'V',  etichetta:'Vendite',  fatturazione:'interna', tipi_ammessi:[''],      colore:'#534AB7', ordine:20 },
+  VENDITE:  { codice:'VENDITE',  prefisso:'V',  etichetta:'Vendite',  fatturazione:'interna', tipi_ammessi:['','C'],  colore:'#534AB7', ordine:20 },
   AYVENS:   { codice:'AYVENS',   prefisso:'L',  etichetta:'Ayvens',   fatturazione:'promek',  tipi_ammessi:['','F'],  colore:'#0B6E7A', ordine:30 },
   ARVAL:    { codice:'ARVAL',    prefisso:'A',  etichetta:'Arval',    fatturazione:'portale', tipi_ammessi:[''],      colore:'#854F0B', ordine:40 },
   ALPHABET: { codice:'ALPHABET', prefisso:'AL', etichetta:'Alphabet', fatturazione:'portale', tipi_ammessi:[''],      colore:'#1A4FAA', ordine:50 }
@@ -1498,6 +1501,16 @@ function setTipoScheda(tipo){
       : (t.desc || '');
   }
 
+  // Veicoli in vendita: un tasto solo per chiudere e riaprire
+  const bv = document.getElementById('btnVendita');
+  if (bv) {
+    const vend = divCorrente().codice === 'VENDITE';
+    bv.style.display = vend ? '' : 'none';
+    bv.textContent = tipo ? '↻ Riapri scheda' : '✓ Lavori finiti';
+    bv.title = tipo ? 'Riapre la scheda: torna a ricevere ore e ricambi' : 'Chiude la scheda: non riceve più ore e ricambi finché non la riapri';
+    if (selTipo && vend) selTipo.style.display = 'none';
+  }
+
   // Evidenzia il select tipoScheda nell'header quando ha un valore
   const sel = document.getElementById('tipoScheda');
   if(sel){
@@ -1506,6 +1519,18 @@ function setTipoScheda(tipo){
   }
 
   dirty();
+}
+
+async function chiudiRiapriVendita(){
+  if (divCorrente().codice !== 'VENDITE') return;
+  if (!SL.targa) { toast('Inserisci la targa','err'); return; }
+  const chiudo = !SL.tipo, b = document.getElementById('btnVendita');
+  b.disabled = true;
+  try {
+    setTipoScheda(chiudo ? 'C' : '');
+    await salvaBozza();
+    toast(chiudo ? '✓ Lavori finiti: la scheda è chiusa. Per aggiungere altro usa "Riapri scheda"' : '✓ Scheda riaperta: riceve di nuovo ore e ricambi', 'ok');
+  } finally { b.disabled = false; }
 }
 
 // ══════════════════════════════════════════════════════════
@@ -3345,7 +3370,7 @@ function renderRiepilogo(){
           <td colspan="${(mostraNetti ? 11 : 9) - 2}">
             <input type="text" value="${String(el.descrizione||'').replace(/"/g,'&quot;')}" data-riep-desc="${el._idx}" maxlength="300"
               placeholder="Scrivi qui il testo (compare anche in stampa)"
-              onchange="modRiepilogo(${el._idx},'descrizione',this.value)"
+              data-rc="${el._idx}|descrizione" onchange="modRiepilogo(${el._idx},'descrizione',this.value)"
               style="width:100%;padding:5px 8px;font-size:14px">
           </td>
           <td style="text-align:center;white-space:nowrap">
@@ -3441,27 +3466,27 @@ function renderRiepilogo(){
               autocomplete="off"
               oninput="autocompleteCodice(this,${el._idx})"
               onblur="setTimeout(()=>chiudiAutocomplete(this),200)"
-              onchange="modRiepilogo(${el._idx},'codice',this.value)"
+              data-rc="${el._idx}|codice" onchange="modRiepilogo(${el._idx},'codice',this.value)"
               style="width:100%;font-size:11px;font-family:monospace;padding:4px 6px"
               class="ac-input">
             <div class="ac-results" style="display:none"></div>
           </td>
           <td>
             <input type="text" value="${(el.descrizione||'').replace(/"/g,'&quot;')}" data-riep-desc="${el._idx}" placeholder="descrizione"
-              onchange="modRiepilogo(${el._idx},'descrizione',this.value)"
+              data-rc="${el._idx}|descrizione" onchange="modRiepilogo(${el._idx},'descrizione',this.value)"
               style="width:${el.fuso ? 'calc(100% - 95px)' : '100%'};padding:4px 6px">
             ${badgeFuso}
             ${proposteBatteria(el)}
           </td>
           <td style="text-align:right">
             <input type="number" step="0.01" min="0" value="${el.qty||''}" placeholder="q.tà"
-              onchange="modRiepilogo(${el._idx},'qty',this.value)"
+              data-rc="${el._idx}|qty" onchange="modRiepilogo(${el._idx},'qty',this.value)"
               style="width:60px;font-size:15px;padding:4px 6px;text-align:right">
           </td>
           <td style="text-align:right">
             <div style="display:inline-flex;align-items:center;gap:2px">
               <input type="number" step="0.01" min="0" value="${el.prezzo||''}" placeholder="prezzo"
-                onchange="modRiepilogo(${el._idx},'prezzo',this.value)"
+                data-rc="${el._idx}|prezzo" onchange="modRiepilogo(${el._idx},'prezzo',this.value)"
                 style="width:75px;font-size:15px;padding:4px 6px;text-align:right">
               <button type="button" class="btn-iva" title="Scorpora IVA 22% (prezzo / 1.22)"
                 onclick="scorporaIvaRiepilogo(${el._idx})">−IVA</button>
@@ -3472,7 +3497,7 @@ function renderRiepilogo(){
           <td style="text-align:right;font-size:15px;font-weight:600">${fmt(sub)}</td>
           <td style="text-align:right;white-space:nowrap">
             <input type="number" step="0.01" min="0" value="${scontoVal||''}" placeholder="0"
-              onchange="modRiepilogo(${el._idx},'sconto',this.value)"
+              data-rc="${el._idx}|sconto" onchange="modRiepilogo(${el._idx},'sconto',this.value)"
               style="width:48px;font-size:13px;padding:3px 4px;text-align:right" title="Sconto applicato">
             <select onchange="modRiepilogo(${el._idx},'sconto_tipo',this.value)"
               style="font-size:11px;padding:2px 1px;width:36px" title="Tipo sconto">
@@ -3515,19 +3540,19 @@ function renderRiepilogo(){
       <td style="font-size:15px;color:var(--text-l)">—</td>
       <td>
         <input type="text" value="${String(rip.manodopera_descrizione||'').replace(/"/g,'&quot;')}" placeholder="Manodopera totale — scrivi qui la descrizione del lavoro"
-          onchange="modRiepilogo('md','descrizione',this.value)" maxlength="200"
+          data-rc="md|descrizione" onchange="modRiepilogo('md','descrizione',this.value)" maxlength="200"
           style="width:calc(100% - 70px);padding:4px 6px;font-size:15px;font-weight:600">
         <span style="font-size:15px;color:var(--text-m);margin-left:6px">(${fmtH(mdOre)})</span>
       </td>
       <td style="text-align:right">
         <input type="number" step="0.5" min="0" value="${mdOre||''}" placeholder="0"
-          onchange="modRiepilogo('md','ore',this.value)"
+          data-rc="md|ore" onchange="modRiepilogo('md','ore',this.value)"
           style="width:60px;font-size:15px;padding:4px 6px;text-align:right" title="Ore totali">
       </td>
       <td style="text-align:right;font-size:15px;color:var(--text-m)">—</td>
       <td style="text-align:right">
         <input type="number" step="0.01" min="0" value="${md||''}" placeholder="0"
-          onchange="modRiepilogo('md','totale',this.value)"
+          data-rc="md|totale" onchange="modRiepilogo('md','totale',this.value)"
           style="width:85px;font-size:15px;padding:4px 6px;text-align:right;font-weight:700"
           title="Totale manodopera in euro">
       </td>
@@ -3535,7 +3560,7 @@ function renderRiepilogo(){
       ${mdCellaRicarico}
       <td style="text-align:right;white-space:nowrap">
         <input type="number" step="0.01" min="0" value="${mdSconto||''}" placeholder="0"
-          onchange="modRiepilogo('md','sconto',this.value)"
+          data-rc="md|sconto" onchange="modRiepilogo('md','sconto',this.value)"
           style="width:48px;font-size:13px;padding:3px 4px;text-align:right" title="Sconto manodopera">
         <select onchange="modRiepilogo('md','sconto_tipo',this.value)"
           style="font-size:11px;padding:2px 1px;width:36px" title="Tipo sconto">
@@ -3561,6 +3586,7 @@ function renderRiepilogo(){
   }
   renderForse();
   renderOreDopo();
+  if (window._riepFocus) setTimeout(riepVaiA, 0);
   aggiornaTastiRiepilogo();
 }
 
@@ -3815,6 +3841,30 @@ function aggiungiTestoDaMouse(ev){
 }
 // Il tasto reagisce già quando si preme (non al rilascio): prima, se si stava scrivendo in una casella,
 // il primo clic serviva solo a confermare la casella e la riga nuova compariva al secondo.
+// ── Passare da una casella all'altra (Tab o mouse) senza perdere il cursore ──
+// Ogni modifica ridisegna la tabella: ci si ricorda dove si stava andando e ci si torna dopo.
+function riepVaiA(){
+  const k = window._riepFocus; window._riepFocus = null;
+  if (!k) return;
+  const el = document.querySelector('#tblRiepilogo [data-rc="' + k + '"]');
+  if (el && el !== document.activeElement) { el.focus(); if (el.select) el.select(); }
+}
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Tab' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+  const el = ev.target.closest && ev.target.closest('#tblRiepilogo [data-rc]');
+  if (!el) return;
+  const campi = [...document.querySelectorAll('#tblRiepilogo [data-rc]')].filter(x => x.offsetParent && !x.disabled);
+  const dopo = campi[campi.indexOf(el) + (ev.shiftKey ? -1 : 1)];
+  if (!dopo) return;                       // primo o ultimo campo: Tab normale
+  ev.preventDefault();
+  window._riepFocus = dopo.dataset.rc;
+  el.blur();                               // se il valore è cambiato parte modRiepilogo, che ridisegna
+  setTimeout(riepVaiA, 0);
+}, true);
+document.addEventListener('mousedown', ev => {
+  const a = document.activeElement, el = ev.target.closest && ev.target.closest('#tblRiepilogo [data-rc]');
+  if (el && a && a !== el && a.dataset && a.dataset.rc) { window._riepFocus = el.dataset.rc; setTimeout(riepVaiA, 60); }
+}, true);
 function aggiungiRigaDaMouse(ev){
   if (ev.button !== 0) return;
   ev.preventDefault();
