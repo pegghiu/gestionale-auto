@@ -171,35 +171,44 @@ table.rg .c-x{width:36px;text-align:center}
   .mg-riga .ds{display:none}
 }
 
-/* ═══ STAMPA ═══ */
+/* ═══ STAMPA ═══ impaginazione sul modello del DDT di ProMEK */
 @media print{
-  @page{size:A4;margin:12mm}
-  body{background:#FFF;font-size:10.5pt}
+  @page{size:A4;margin:10mm 12mm}
+  html,body{background:#FFF;margin:0;padding:0;min-height:0}
   .hdr,.page,.toasts,.modal-bg{display:none !important}
-  #foglio{display:block}
+  #foglio{display:flex;flex-direction:column;width:186mm;height:275mm;overflow:hidden}
+  #foglio.lungo{display:block;height:auto;overflow:visible}
 }
-.f-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px}
-.f-logo{height:74px}
-.f-az{font-size:9.5pt;line-height:1.35;font-family:'Times New Roman',serif}
-table.f-t{width:100%;border-collapse:collapse;margin-bottom:10px}
-table.f-t td{border:1px solid #9a9690;padding:4px 8px;font-size:10pt;vertical-align:top}
+#foglio{font-family:Arial,Helvetica,sans-serif;font-size:9pt;line-height:1.3;color:#000}
+.f-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9mm;flex:none}
+.f-logo{height:24mm}
+.f-az{font-size:10pt;line-height:1.25;font-family:'Times New Roman',Times,serif;width:78mm}
+table.f-t{width:100%;border-collapse:collapse;margin-bottom:4mm;flex:none}
+table.f-t td{border:1px solid #777;padding:3px 7px;font-size:9pt;vertical-align:top}
 table.f-t tr.f-c td{text-align:center}
-.f-tit{text-align:center;font-size:10pt}
-.f-tit span{font-size:7.5pt;margin-left:8px}
-.f-alto{height:60px}
-.f-lbl{font-size:6.5pt;text-transform:uppercase;color:#333;margin-bottom:3px}
-.f-nome{font-size:11pt;font-weight:700;margin-bottom:6px}
-table.f-rg{width:100%;border-collapse:collapse;margin-bottom:10px}
-table.f-rg th{border:1px solid #9a9690;font-size:7pt;font-weight:400;text-transform:uppercase;padding:6px 7px;text-align:center}
-table.f-rg td{border-left:1px solid #9a9690;border-right:1px solid #9a9690;padding:4px 7px;font-size:10pt;vertical-align:top;line-height:1.6}
-table.f-rg tbody tr:last-child td{border-bottom:1px solid #9a9690;padding-bottom:26px}
+.f-tit{text-align:center;font-size:8.5pt;padding:5px 7px !important}
+.f-tit span{font-size:6.5pt;margin-left:10px}
+.f-alto{height:21mm}
+.f-lbl{font-size:5.5pt;text-transform:uppercase;color:#222;margin-bottom:2px}
+.f-nome{font-size:9.5pt;font-weight:700;margin:3px 0 9px}
+.f-corpo{flex:1 1 auto;min-height:0;margin-bottom:4mm;display:flex}
+table.f-rg{width:100%;height:100%;border-collapse:collapse;table-layout:fixed}
+table.f-rg th{border:1px solid #777;font-size:5.5pt;font-weight:400;text-transform:uppercase;padding:5px 5px;text-align:center}
+table.f-rg td{border-left:1px solid #777;border-right:1px solid #777;padding:2px 5px;font-size:7.5pt;line-height:1.45;vertical-align:top;overflow-wrap:anywhere}
+table.f-rg tbody tr:first-child td{padding-top:5px}
+table.f-rg tr.f-vuoto td{height:100%;border-bottom:1px solid #777}
 table.f-rg .r{text-align:right;white-space:nowrap}
 table.f-rg .c{text-align:center}
 table.f-rg tr{page-break-inside:avoid}
-.f-piede-t{page-break-inside:avoid}
-.f-note{white-space:pre-wrap;min-height:26px}
-.f-firma-c{background:#F4F4F4;height:44px}
-.f-piede{font-size:8pt;color:#666;text-align:center}
+#foglio.lungo table.f-rg{height:auto}
+#foglio.lungo table.f-rg tr.f-vuoto td{height:8mm}
+.f-piede-t{page-break-inside:avoid;margin-bottom:0 !important}
+.f-notec{height:13mm}
+.f-note{white-space:pre-wrap}
+.f-vett{height:27mm}
+.f-rit{height:9mm}
+.f-firma-c{background:#F2F2F2}
+.f-piede{font-size:7pt;color:#666;text-align:center;flex:none;margin-top:2mm}
 </style>
 </head>
 <body>
@@ -270,7 +279,20 @@ table.f-rg tr{page-break-inside:avoid}
         <label class="fld"><span class="fld-l">Comune</span><input id="dCitta" data-b></label>
         <label class="fld"><span class="fld-l">Prov.</span><input id="dProv" maxlength="2" data-b></label>
       </div>
-      <label class="fld"><span class="fld-l">Luogo di destinazione (solo se diverso dall'indirizzo)</span><input id="dDestinazione" data-b></label>
+      <label class="chk" style="margin-bottom:10px"><input type="checkbox" id="eDestDiv" data-b> La merce va consegnata a un'intestazione o a un indirizzo diverso</label>
+      <div id="boxDest2" hidden>
+        <div class="grid" style="margin-bottom:12px">
+          <label class="fld"><span class="fld-l">Luogo di destinazione — intestazione (nome o ragione sociale)</span><input id="d2Nome" data-b></label>
+        </div>
+        <div class="grid g-ind">
+          <label class="fld"><span class="fld-l">Indirizzo</span><input id="d2Ind" data-b></label>
+          <label class="fld"><span class="fld-l">CAP</span><input id="d2Cap" data-b></label>
+          <label class="fld"><span class="fld-l">Comune</span><input id="d2Citta" data-b></label>
+          <label class="fld"><span class="fld-l">Prov.</span><input id="d2Prov" maxlength="2" data-b></label>
+        </div>
+      </div>
+      <!-- Campo unico usato fino al 30/12/2026: nascosto, resta per i DDT già fatti -->
+      <label class="fld" hidden><span class="fld-l">Luogo di destinazione (solo se diverso dall'indirizzo)</span><input id="dDestinazione" data-b></label>
     </div>
 
     <div class="card">
@@ -511,6 +533,7 @@ function disegnaLista(){
 function nuovoDdt(){
   return { id:null, numero:null, stato:'bozza', data:oggi(), dest_tipo:'cliente', cliente_id:null,
     dest_nome:'', dest_indirizzo:'', dest_cap:'', dest_citta:'', dest_provincia:'', dest_piva:'', dest_cf:'', destinazione:'',
+    destinazione_nome:'', destinazione_indirizzo:'', destinazione_cap:'', destinazione_citta:'', destinazione_provincia:'',
     causale:'Vendita', trasporto_a_cura:'mittente', porto:'Assegnato', vettore:'', aspetto_beni:'A vista', n_colli:1, peso_kg:null,
     targa:'', note:'', mostra_prezzi:true, righe:[], fattura_rif:'' };
 }
@@ -544,6 +567,10 @@ function riempi(){
   $('dNome').value = D.dest_nome||''; $('dPiva').value = D.dest_piva||''; $('dCf').value = D.dest_cf||'';
   $('dInd').value = D.dest_indirizzo||''; $('dCap').value = D.dest_cap||''; $('dCitta').value = D.dest_citta||''; $('dProv').value = D.dest_provincia||'';
   $('dDestinazione').value = D.destinazione||'';
+  $('d2Nome').value = D.destinazione_nome||''; $('d2Ind').value = D.destinazione_indirizzo || D.destinazione || '';
+  $('d2Cap').value = D.destinazione_cap||''; $('d2Citta').value = D.destinazione_citta||''; $('d2Prov').value = D.destinazione_provincia||'';
+  $('eDestDiv').checked = !!(D.destinazione_nome || D.destinazione_indirizzo || D.destinazione_citta || D.destinazione);
+  $('boxDest2').hidden = !$('eDestDiv').checked;
   $('eData').value = D.data||oggi(); setCausale(D.causale); $('eTrasporto').value = D.trasporto_a_cura||'mittente'; $('ePorto').value = D.porto||'Assegnato';
   $('eVettore').value = D.vettore||''; $('eAspetto').value = D.aspetto_beni||''; $('eColli').value = D.n_colli==null?'':D.n_colli;
   $('ePeso').value = D.peso_kg==null?'':D.peso_kg; $('eTarga').value = D.targa||'';
@@ -589,7 +616,11 @@ function totali(){
 function leggi(){
   D.dest_nome = $('dNome').value.trim(); D.dest_piva = $('dPiva').value.trim(); D.dest_cf = $('dCf').value.trim();
   D.dest_indirizzo = $('dInd').value.trim(); D.dest_cap = $('dCap').value.trim(); D.dest_citta = $('dCitta').value.trim();
-  D.dest_provincia = $('dProv').value.trim().toUpperCase(); D.destinazione = $('dDestinazione').value.trim();
+  D.dest_provincia = $('dProv').value.trim().toUpperCase(); D.destinazione = '';
+  const dd = $('eDestDiv').checked;
+  D.destinazione_nome = dd ? $('d2Nome').value.trim() : ''; D.destinazione_indirizzo = dd ? $('d2Ind').value.trim() : '';
+  D.destinazione_cap = dd ? $('d2Cap').value.trim() : ''; D.destinazione_citta = dd ? $('d2Citta').value.trim() : '';
+  D.destinazione_provincia = dd ? $('d2Prov').value.trim().toUpperCase() : '';
   D.data = $('eData').value || oggi(); D.causale = $('eCausale').value || 'Vendita'; D.porto = $('ePorto').value || 'Assegnato';
   D.trasporto_a_cura = $('eTrasporto').value; D.vettore = $('eVettore').value.trim(); D.aspetto_beni = $('eAspetto').value.trim();
   D.n_colli = $('eColli').value === '' ? null : Math.max(0, parseInt($('eColli').value, 10) || 0);
@@ -606,7 +637,8 @@ async function salva(silenzioso){
       .map(r => Object.assign({}, r, { codice:(r.codice||'').trim(), descrizione:(r.descrizione||'').trim(), qty:num(r.qty), prezzo:r2(num(r.prezzo)), sconto:num(r.sconto), um:r.um||'NR' }));
     const rec = { data:D.data, dest_tipo:D.dest_tipo, cliente_id:D.cliente_id||null, dest_nome:D.dest_nome, dest_indirizzo:D.dest_indirizzo,
       dest_cap:D.dest_cap, dest_citta:D.dest_citta, dest_provincia:D.dest_provincia, dest_piva:D.dest_piva, dest_cf:D.dest_cf,
-      destinazione:D.destinazione, causale:D.causale, trasporto_a_cura:D.trasporto_a_cura, porto:D.porto, vettore:D.vettore, aspetto_beni:D.aspetto_beni,
+      destinazione:D.destinazione, destinazione_nome:D.destinazione_nome, destinazione_indirizzo:D.destinazione_indirizzo,
+      destinazione_cap:D.destinazione_cap, destinazione_citta:D.destinazione_citta, destinazione_provincia:D.destinazione_provincia, causale:D.causale, trasporto_a_cura:D.trasporto_a_cura, porto:D.porto, vettore:D.vettore, aspetto_beni:D.aspetto_beni,
       n_colli:D.n_colli, peso_kg:D.peso_kg, targa:D.targa, note:D.note, mostra_prezzi:D.mostra_prezzi, righe:righe,
       imponibile:imponibile(righe), fattura_rif:D.fattura_rif };
     if (D.id) res = await _sb.from('ddt_emessi').update(rec).eq('id', D.id).select().single();
@@ -891,6 +923,12 @@ function stampa(){
   const haSconto = pz && righe.some(r => num(r.sconto) > 0);
   const colli = (D.n_colli == null ? '—' : D.n_colli) + (D.peso_kg ? ' · ' + fmtQ(num(D.peso_kg)) + ' kg' : '');
   const pivaCf = [D.dest_piva, D.dest_cf].filter(Boolean).filter((v,i,a) => a.indexOf(v) === i).join(' - ');
+  const capCitta = (cap, citta, prov) => safe([cap, citta].filter(Boolean).join(' ')) + (prov ? ' (' + safe(prov) + ')' : '');
+  const haDest2 = D.destinazione_nome || D.destinazione_indirizzo || D.destinazione_citta || D.destinazione;
+  const nCol = pz ? 7 : 3;
+  // fino a una ventina di righe il foglio è a pagina intera come quello di ProMEK; oltre scorre su più pagine
+  const lungo = righe.length > 22 || righe.reduce((s2, r) => s2 + String(r.descrizione||'').length, 0) > 2200;
+  $('foglio').className = lungo ? 'lungo' : '';
   $('foglio').innerHTML = `
     <div class="f-head">
       <img class="f-logo" src="logo-paghera.jpg" alt="Paghera Auto">
@@ -898,33 +936,36 @@ function stampa(){
     </div>
     <table class="f-t">
       <tr><td colspan="6" class="f-tit"><b>DOCUMENTO DI TRASPORTO</b> <span>D.P.R. 472 del 14/08/1996</span>${D.stato === 'annullato' ? ' <b style="color:#B82020">— ANNULLATO</b>' : ''}</td></tr>
-      <tr><td colspan="3" class="f-alto"><div class="f-lbl">Luogo di destinazione</div>${D.destinazione ? safe(D.destinazione) : ''}</td>
+      <tr><td colspan="3" class="f-alto"><div class="f-lbl">Luogo di destinazione</div>
+            ${haDest2 ? (D.destinazione_nome ? '<div class="f-nome">'+safe(D.destinazione_nome)+'</div>' : '<div class="f-nome">&nbsp;</div>')
+              + '<div>'+safe(D.destinazione_indirizzo || D.destinazione || '')+'</div><div>'+capCitta(D.destinazione_cap, D.destinazione_citta, D.destinazione_provincia)+'</div>' : ''}</td>
           <td colspan="3" class="f-alto"><div class="f-lbl">Destinatario</div><div class="f-nome">${safe(D.dest_nome || '—')}</div>
-            ${D.dest_indirizzo ? '<div>'+safe(D.dest_indirizzo)+'</div>' : ''}
-            <div>${safe([D.dest_cap, D.dest_citta].filter(Boolean).join(' '))}${D.dest_provincia ? ' ('+safe(D.dest_provincia)+')' : ''}</div></td></tr>
-      <tr class="f-c"><td style="width:13%"><div class="f-lbl">Data</div>${fmtData(D.data)}</td>
-          <td style="width:13%"><div class="f-lbl">Numero</div><b>${D.numero ? safe(D.numero) : 'BOZZA'}</b></td>
-          <td style="width:30%"><div class="f-lbl">Partita IVA / Codice fiscale</div>${safe(pivaCf)}</td>
-          <td style="width:26%"><div class="f-lbl">Causale del trasporto</div>${safe(D.causale||'')}</td>
-          <td style="width:11%"><div class="f-lbl">Targa</div>${safe(D.targa||'')}</td>
-          <td style="width:7%"><div class="f-lbl">Pag</div>1</td></tr>
+            <div>${safe(D.dest_indirizzo||'')}</div>
+            <div>${capCitta(D.dest_cap, D.dest_citta, D.dest_provincia)}</div></td></tr>
+      <tr class="f-c"><td style="width:12%"><div class="f-lbl">Data</div>${fmtData(D.data)}</td>
+          <td style="width:12%"><div class="f-lbl">Numero</div>${D.numero ? safe(D.numero) : 'BOZZA'}</td>
+          <td style="width:34%"><div class="f-lbl">Partita IVA / Codice fiscale</div>${safe(pivaCf)}</td>
+          <td style="width:27%"><div class="f-lbl">Causale del trasporto</div>${safe(D.causale||'')}</td>
+          <td style="width:10%"><div class="f-lbl">Targa</div>${safe(D.targa||'')}</td>
+          <td style="width:5%"><div class="f-lbl">Pag</div>1</td></tr>
     </table>
-    <table class="f-rg"><thead><tr><th style="width:120px">Codice</th><th>Descrizione</th><th class="r" style="width:54px">Q.tà</th>
-      ${pz ? '<th class="r" style="width:74px">Prezzo</th><th class="r" style="width:54px">Sconto</th><th class="r" style="width:82px">Importo</th><th class="c" style="width:42px">IVA</th>' : ''}</tr></thead>
-      <tbody>${righe.length ? righe.map((r,i) => `<tr><td class="m">${safe(r.codice)}</td><td>${safe(r.descrizione)}${fineGruppoDdt(righe, i) ? '<br>'+safe(rifDdt(r)) : ''}</td><td class="r">${fmt(num(r.qty))}</td>
-        ${pz ? '<td class="r">'+fmt(num(r.prezzo))+'</td><td class="r">'+(num(r.sconto)?fmtQ(num(r.sconto))+'%':'')+'</td><td class="r">'+fmt(importoRiga(r))+'</td><td class="c">'+IVA+'%</td>' : ''}</tr>`).join('')
-        : '<tr><td colspan="7" class="c">Nessuna riga</td></tr>'}</tbody></table>
+    <div class="f-corpo"><table class="f-rg"><thead><tr><th style="width:16%">Codice</th><th>Descrizione</th><th style="width:7%">Q.tà</th>
+      ${pz ? '<th style="width:10%">Prezzo</th><th style="width:8%">Sconto</th><th style="width:11%">Importo</th><th style="width:5%">IVA</th>' : ''}</tr></thead>
+      <tbody>${righe.map((r,i) => `<tr><td>${safe(r.codice)}</td><td>${safe(r.descrizione)}${fineGruppoDdt(righe, i) ? '<br>'+safe(rifDdt(r)) : ''}</td><td class="r">${fmt(num(r.qty))}</td>
+        ${pz ? '<td class="r">'+fmt(num(r.prezzo))+'</td><td class="r">'+(num(r.sconto)?fmtQ(num(r.sconto))+'%':'')+'</td><td class="r">'+fmt(importoRiga(r))+'</td><td class="c">'+IVA+'%</td>' : ''}</tr>`).join('')}
+        <tr class="f-vuoto">${'<td></td>'.repeat(nCol)}</tr></tbody></table></div>
     <table class="f-t f-piede-t">
-      <tr><td colspan="6" class="f-alto"><div class="f-lbl">Note:</div><div class="f-note">${safe(D.note||'')}</div></td></tr>
+      <tr><td colspan="6" class="f-notec"><div class="f-lbl">Note:</div><div class="f-note">${safe(D.note||'')}</div></td></tr>
       <tr><td style="width:15%"><div class="f-lbl">Trasportatore</div>${safe((TRASPORTO_LBL[D.trasporto_a_cura]||'').toUpperCase())}</td>
           <td style="width:28%"><div class="f-lbl">Porto</div>${safe(D.porto||'')}</td>
           <td colspan="2" style="width:20%"><div class="f-lbl">Aspetto esteriore beni</div>${safe(D.aspetto_beni||'')}</td>
           <td style="width:18%"><div class="f-lbl">Imponibile</div>${pz ? fmt(imp)+' €' : ''}</td>
           <td style="width:19%"><div class="f-lbl">Totale D.D.T.</div><b>${pz ? fmt(r2(imp+iva))+' €' : ''}</b></td></tr>
-      <tr><td colspan="2" rowspan="2" class="f-alto"><div class="f-lbl">Vettore</div>${safe(D.vettore||'')}</td>
-          <td colspan="2"><div class="f-lbl">Data e ora ritiro</div>&nbsp;</td>
-          <td colspan="2" class="f-firma-c"><div class="f-lbl">Firma del conducente</div></td></tr>
-      <tr><td><div class="f-lbl">N° dei colli</div>${D.n_colli == null ? '' : D.n_colli}</td><td><div class="f-lbl">Peso colli</div>${D.peso_kg ? fmtQ(num(D.peso_kg))+' kg' : ''}</td>
+      <tr><td colspan="2" rowspan="3" class="f-vett"><div class="f-lbl">Vettore</div>${safe(D.vettore||'')}</td>
+          <td colspan="2" class="f-rit"><div class="f-lbl">Data ritiro</div></td>
+          <td colspan="2" rowspan="2" class="f-firma-c"><div class="f-lbl">Firma del conducente</div></td></tr>
+      <tr><td colspan="2" class="f-rit"><div class="f-lbl">Ora ritiro</div></td></tr>
+      <tr><td class="f-rit"><div class="f-lbl">N° dei colli</div>${D.n_colli == null ? '' : D.n_colli}</td><td class="f-rit"><div class="f-lbl">Peso colli</div>${D.peso_kg ? fmtQ(num(D.peso_kg))+' kg' : ''}</td>
           <td colspan="2" class="f-firma-c"><div class="f-lbl">Firma del destinatario</div></td></tr>
     </table>${D.numero ? '' : '<div class="f-piede">Bozza: non valida come documento di trasporto</div>'}`;
   document.title = 'DDT ' + (D.numero ? D.numero.replace(/\//g,'-') : 'bozza') + ' ' + (D.dest_nome||'');
@@ -966,6 +1007,7 @@ $('segTipo').addEventListener('click', ev => {
   else { D.dest_tipo = b.dataset.v; document.querySelectorAll('#segTipo button').forEach(x => x.classList.toggle('on', x === b)); }
   _sporco = true;
 });
+$('eDestDiv').addEventListener('change', () => { $('boxDest2').hidden = !$('eDestDiv').checked; if ($('eDestDiv').checked) $('d2Nome').focus(); });
 $('dNome').addEventListener('input', () => { D.cliente_id = null; cercaDest(); });
 $('suggDest').addEventListener('mousedown', ev => {
   const it = ev.target.closest('.sugg-it'); if (!it) return;

@@ -186,3 +186,11 @@ alter table public.ddt_emessi add constraint ddt_emessi_porto_check check (porto
 -- 30/12/2026 (3): il reso segnato dalla scheda porta la causale del DDT e il DDT emesso in cui è finito
 alter table public.resi_fornitore add column if not exists causale text;
 alter table public.resi_fornitore add column if not exists ddt_emesso_id uuid references public.ddt_emessi(id) on delete set null;
+
+-- 30/12/2026 (4): luogo di destinazione con intestazione e indirizzo diversi dal destinatario
+alter table public.ddt_emessi
+  add column if not exists destinazione_nome text,
+  add column if not exists destinazione_indirizzo text,
+  add column if not exists destinazione_cap text,
+  add column if not exists destinazione_citta text,
+  add column if not exists destinazione_provincia text;
