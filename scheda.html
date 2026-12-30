@@ -4639,6 +4639,7 @@ async function caricaScheda(id){
     setVal('noteCliente',      SL.note_cliente);
     setVal('cNome',            SL.cliente.nome);
     fattARender();
+    setTimeout(collegaClienteDaSolo, 2500);
     setVal('cTel',             SL.cliente.tel);
     setVal('oreRiconosciute',  SL.ore_riconosciute||'');
     setVal('motivazioneRett',  SL.motivazione_rettifica);
@@ -5727,6 +5728,61 @@ async function clienteDaNome(nome){
     return trovati.size === 1 ? [...trovati.values()][0] : null;
   } catch(e){ console.warn('clienteDaNome:', e); return null; }
 }
+// Cliente che in ProMEK c'è già ma nel gestionale no: si leggono i suoi dati da ProMEK (sola lettura) e si inserisce
+// in anagrafica senza passare dalla maschera. Solo se in ProMEK ce n'è uno e uno solo con quel nome; se nel gestionale
+// c'è già qualcuno con lo stesso codice fiscale o partita IVA si usa quello, e con omonimi non si crea nessun doppione.
+async function clienteDaPromek(nome){
+  try {
+    if (extPromek() < 1004000) return null;
+    const p = _paroleNome(nome); if (!p) return null;
+    const r = await chiediPromek('CLI_CERCA', { nominativo: String(nome).replace(/\s+/g, ' ').trim() }, 12000);
+    if (!r || !r.ok) return null;
+    const uguali = (r.clienti || []).filter(k => _paroleNome(nomeCliente(k)) === p);
+    if (uguali.length !== 1) return null;
+    const k = uguali[0], pul = x => String(x || '').replace(/\s+/g, ' ').trim(), U = x => pul(x).toUpperCase();
+    let cf = U(k.cf).replace(/\s/g, ''), piva = U(k.piva).replace(/\s/g, '').replace(/^IT(?=\d{11}$)/, '');
+    if (!(cfValido(cf) || pivaValida(cf))) cf = '';
+    if (!pivaValida(piva)) piva = '';
+    for (const [campo, v] of [['cf', cf], ['piva', piva]]) {
+      if (!v) continue;
+      const { data } = await _sb.from('clienti').select(CAMPI_CLIENTE).ilike(campo, v).limit(3);
+      if (data && data.length === 1) return data[0];
+      if (data && data.length > 1) return null;
+    }
+    // omonimi già in anagrafica (clienteDaNome non ha saputo scegliere): meglio la maschera che un doppione
+    const w = String(nome).toUpperCase().split(/[^A-Z0-9À-Ú]+/).filter(x => x.length > 2)[0];
+    if (w) {
+      const { data } = await _sb.from('clienti').select(CAMPI_CLIENTE).or(`ragione_sociale.ilike.%${w}%,cognome.ilike.%${w}%`).limit(300);
+      if ((data || []).some(c => _paroleNome(nomeCliente(c)) === p)) return null;
+    }
+    const az = k.tipo === 'b2b', cogn = U(k.cognome), nom = U(k.nome);
+    const c = { tipo: az ? 'b2b' : 'b2c', ragione_sociale: az || !cogn ? (U(k.ragione_sociale) || U(nomeCliente(k))) : '', cognome: az ? null : cogn || null, nome: az ? null : nom || null,
+      piva: piva || null, cf: cf || null, indirizzo: U(k.indirizzo) || null, comune: U(k.comune) || null, cap: /^\d{5}$/.test(pul(k.cap)) ? pul(k.cap) : null,
+      provincia: U(k.provincia).slice(0, 2) || null, cellulare: pul(k.cellulare).replace(/[^\d+]/g, '') || null, telefono: pul(k.telefono).replace(/[^\d+]/g, '') || null,
+      email: _avMailOk(pul(k.email)) ? pul(k.email).toLowerCase() : null, fonte: 'promek_scheda' };
+    const { data, error } = await _sb.from('clienti').insert(c).select(CAMPI_CLIENTE).single();
+    if (error) throw error;
+    setTimeout(() => toast('Cliente ' + nomeCliente(data) + ' inserito in anagrafica con i dati di ProMEK', 'ok'), 1200);
+    return data;
+  } catch(e){ console.warn('clienteDaPromek:', e); return null; }
+}
+// Scheda aperta con il cliente scritto solo come nome (non collegato all'anagrafica): si prova a collegarlo da soli,
+// prima dall'anagrafica del gestionale, poi da ProMEK. Scrive solo il collegamento del cliente, non salva il resto della scheda.
+let _collegaFatto = '';
+async function collegaClienteDaSolo(){
+  const nome = String(SL.cliente.nome || '').trim(), id = SL.id;
+  if (!id || SL.cliente.id || nome.length < 3 || clienteSegnaposto() || _collegaFatto === id + nome) return;
+  _collegaFatto = id + nome;
+  const cl = await clienteDaNome(nome) || await clienteDaPromek(nome);
+  if (!cl || SL.id !== id || SL.cliente.id || _paroleNome(SL.cliente.nome) !== _paroleNome(nome)) return;
+  const tel = SL.cliente.tel || telCliente(cl);
+  const { data, error } = await _sb.from('rapportini').update({ cliente_id: cl.id, cliente_nome: nomeCliente(cl), cliente_tel: tel || null }).eq('id', id).is('cliente_id', null).select('id');
+  if (error || !data || !data.length) return;
+  SL.cliente = { id: cl.id, nome: nomeCliente(cl), tel }; SL._anagCliente = cl;
+  [['cNome', SL.cliente.nome], ['cTel', SL.cliente.tel]].forEach(([i, v]) => { const e = document.getElementById(i); if (e) e.value = v || ''; });
+  renderClienteAnagrafica(); avvisoNuovoCliente(); collegaVeicoloSenzaCliente();
+  toast('Cliente ' + SL.cliente.nome + ' collegato all\'anagrafica', 'ok');
+}
 function nomeCliente(c){
   if (!c) return '';
   return String(c.ragione_sociale || '').trim() || [c.cognome, c.nome].map(x => String(x || '').trim()).filter(Boolean).join(' ');
@@ -6093,8 +6149,11 @@ async function veicoloArrivato(p){
       SL._anagVeicolo = anag; SL.veicolo_id = anag.targa;
       if (!SL.modello) SL.modello = [anag.marca, anag.modello].filter(Boolean).join(' ');
       if (!SL.cliente.id && anag.clienti) { SL.cliente = { id:anag.clienti.id, nome:nomeCliente(anag.clienti), tel:telCliente(anag.clienti) }; SL._anagCliente = anag.clienti; }
-      if (clienteSegnaposto() && d.cliente) {
-        const cl = await clienteDaNome(d.cliente);
+      // nome già scritto a mano uguale a quello di ProMEK: vale come segnaposto, il cliente va comunque collegato
+      const stessoNome = !SL.cliente.id && d.cliente && _paroleNome(SL.cliente.nome) === _paroleNome(d.cliente);
+      if ((clienteSegnaposto() || stessoNome) && d.cliente) {
+        // prima l'anagrafica del gestionale; se non c'è, i dati completi si prendono da ProMEK e il cliente si inserisce da solo (Gianluca, 30/12/2026)
+        const cl = await clienteDaNome(d.cliente) || await clienteDaPromek(d.cliente);
         if (cl) {
           SL.cliente = { id:cl.id, nome:nomeCliente(cl), tel:telCliente(cl) }; SL._anagCliente = cl;
           if (!anag.cliente_id) { await _sb.from('veicoli_anagrafica').update({ cliente_id:cl.id }).eq('targa', targa).is('cliente_id', null); anag.cliente_id = cl.id; anag.clienti = cl; }
