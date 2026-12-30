@@ -675,7 +675,7 @@ function renderKpi(){
 
 function renderLista(){
   // Ordine chiesto da Gianluca il 30/12/2026 (sostituisce quello del 29/12).
-  // «In officina»: prima le schede APERTE, poi le CHIUSE, in fondo le VENDITE; in ogni gruppo per data di ingresso del veicolo
+  // «In officina»: prima le schede APERTE, poi le CHIUSE, poi le VENDITE, in fondo il NOLEGGIO; in ogni gruppo per data di ingresso del veicolo
   //   (o, se non è passato dal registro ingressi, primo inserimento della scheda) e poi per numero.
   // «Consegnate»: per data di chiusura della scheda e poi per numero, senza distinguere officina e vendite.
   // Data e numero dal più recente al più vecchio. Del numero si confrontano anno e progressivo, non il testo; il suffisso non conta.
@@ -714,7 +714,9 @@ function renderLista(){
     const vendita = s => divDi(s).codice === 'VENDITE';
     const dentro  = s => IN_OFFICINA[s.id] || (vendita(s) && !s.tipo);
     const inOff   = schede.filter(dentro);
-    const gruppo  = s => vendita(s) ? 2 : (s.tipo ? 1 : 0);        // aperte, chiuse, vendite
+    // noleggio = le righe blu (noleggiatori: Arval, Ayvens, Alphabet…): in fondo a «In officina» (Gianluca, 30/12/2026)
+    const noleggio = s => classeRiga(s) === 'riga-noleggio';
+    const gruppo  = s => noleggio(s) ? 3 : vendita(s) ? 2 : (s.tipo ? 1 : 0);        // aperte, chiuse, vendite, noleggio
     const ordIn   = (a,b) => gruppo(a) - gruppo(b) || perData(dIngresso)(a,b);
     const rigaIn  = s => rigaScheda(s, { data: dIngresso(s), tit: IN_OFFICINA[s.id] ? 'data di ingresso del veicolo' : 'veicolo non passato dal registro ingressi: data di inserimento della scheda' });
     const rigaOut = s => rigaScheda(s, { data: dChiusura(s), tit: s.chiusaAt ? 'data di chiusura della scheda' : 'scheda senza data di chiusura: data della scheda' });
