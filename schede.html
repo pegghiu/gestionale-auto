@@ -151,6 +151,11 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .note-cell .sc-riga:first-child{width:100%;min-width:0}
 .sc-cell.note-cell .sc-riga .note-text{min-width:0;flex:1;white-space:normal}
 .sez-lista{font-size:16px;font-weight:700;margin:18px 0 8px} .sez-lista:first-child{margin-top:0} .sez-lista span{font-weight:400;font-size:13px;color:var(--text-m);margin-left:6px}
+/* DOCUMENTO PROMEK: iconcina accanto al numero scheda, con riquadro al passaggio del mouse */
+.doc-pk{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#fff;border:1px solid #3C9A56;font-size:11px;line-height:1;cursor:help;flex:none}
+#docPkPop{position:fixed;z-index:9999;display:none;background:#1F2937;color:#fff;padding:8px 12px;border-radius:8px;font-size:13px;line-height:1.45;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap}
+#docPkPop b{font-size:14px}
+#docPkPop small{display:block;opacity:.7;font-size:10px;letter-spacing:.06em;text-transform:uppercase}
 </style>
 </head>
 <body>
@@ -400,7 +405,9 @@ async function caricaDaSupabase(){
       tecnico: s.tecnico||'',
       tot:     s.totale||0,
       rap:     s.n_rapportini||0,
-      note:    s.problema||''
+      note:    s.problema||'',
+      docPromek: s.doc_promek||'',          // documento ProMEK (lo scrive il controllo serale)
+      docPromekData: s.doc_promek_data||''
     }));
 
     // ─── Backfill divisione ───
@@ -821,7 +828,7 @@ function rigaScheda(s){
     </div>
     <div class="sc-cell cell-num-scheda">
       <div class="sc-riga"><span class="sc-numscheda-bold">${s.numero}</span>
-        <span class="tipo-badge" style="background:${badgeBg};color:${badgeCol}" title="${badgeTit}">${badgeLbl}</span></div>
+        <span class="tipo-badge" style="background:${badgeBg};color:${badgeCol}" title="${badgeTit}">${badgeLbl}</span>${docPkIcona(s)}</div>
     </div>
     <div class="sc-cell">
       <div class="sc-cliente">${s.cliente||'—'}</div>
@@ -845,6 +852,30 @@ function rigaScheda(s){
     </div></div>
   </a>`;
 }
+
+// ─── Documento ProMEK sulla scheda ───
+// doc_promek / doc_promek_data li scrive il controllo serale (es. "DNF 541", "Fattura 362").
+function docPkEsc(x){ return String(x==null?'':x).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function docPkIcona(s){
+  if (!s.docPromek) return '';
+  const m = String(s.docPromekData||'').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const dt = m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+  return `<span class="doc-pk" data-doc="${docPkEsc(s.docPromek)}" data-data="${dt}" aria-label="Documento ProMEK ${docPkEsc(s.docPromek)}${dt ? ' del ' + dt : ''}" onmouseenter="docPkMostra(this)" onmouseleave="docPkNascondi()" onclick="event.preventDefault();event.stopPropagation();docPkMostra(this,true)">🧾</span>`;
+}
+function docPkMostra(el, tocco){
+  let p = document.getElementById('docPkPop');
+  if (!p) { p = document.createElement('div'); p.id = 'docPkPop'; document.body.appendChild(p); }
+  p.innerHTML = '<small>Documento ProMEK</small><b>' + docPkEsc(el.dataset.doc) + '</b>' + (el.dataset.data ? '<br>del ' + docPkEsc(el.dataset.data) : '');
+  p.style.display = 'block';
+  const r = el.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+  let x = r.left + r.width/2 - w/2, y = r.top - h - 8;
+  if (y < 4) y = r.bottom + 8;
+  x = Math.max(4, Math.min(x, window.innerWidth - w - 4));
+  p.style.left = x + 'px'; p.style.top = y + 'px';
+  if (tocco) { clearTimeout(docPkMostra._t); docPkMostra._t = setTimeout(docPkNascondi, 3000); }
+}
+function docPkNascondi(){ const p = document.getElementById('docPkPop'); if (p) p.style.display = 'none'; }
+window.addEventListener('scroll', docPkNascondi, true);
 
 function fmtData(d){
   if(!d) return '—';
