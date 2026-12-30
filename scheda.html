@@ -346,6 +346,13 @@ button.btn-blocked:hover{background:var(--ok)}
 .hdr-xl-right{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
 .hdr-xl-targa{background:var(--dark);color:#FFF;font-family:'Courier New',monospace;font-size:26px;font-weight:800;letter-spacing:.2em;padding:7px 18px;border-radius:6px;display:inline-block}
 .hdr-xl-targa.empty{background:var(--bg);color:var(--text-l);letter-spacing:.1em;font-size:14px;font-weight:600;padding:9px 18px}
+/* 30/12/2026 (chiesto da Gianluca): targa in alto a destra rossa in grassetto su fondo bianco;
+   targa nel riquadro Veicolo con lo stesso carattere, più grande, grassetto, nera */
+.hdr-xl-targa:not(.empty){background:#FFF;color:#C8102E;border:2px solid #C8102E;font-size:30px;font-weight:900;padding:5px 16px}
+.info-row-val.targa{font-family:'Courier New',monospace;font-size:22px;font-weight:800;letter-spacing:.14em;color:#000}
+.targa-input{font-family:'Courier New',monospace;font-size:22px;font-weight:800;color:#000}
+/* targhetta nell'intestazione del riquadro Veicolo: nascosta (doppione), l'elemento resta nella pagina */
+.targa-badge{display:none!important}
 .hdr-xl-veh{font-size:12px;color:var(--text-m);font-weight:600;max-width:280px;text-align:right}
 .hdr-xl-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}
 .hdr-xl-actions .badge{padding:5px 13px;font-size:11px}
@@ -1231,6 +1238,7 @@ button.btn-blocked:hover{background:var(--ok)}
         <label>Testo (si può modificare)</label>
         <textarea id="scTesto" rows="14" maxlength="6000" oninput="_scConta()" style="width:100%;font-family:inherit;font-size:14px;line-height:1.45;padding:10px;border:1px solid var(--border);border-radius:var(--rs);resize:vertical"></textarea>
       </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer"><input type="checkbox" id="scPdf" checked style="width:18px;height:18px"> Allega il PDF della scheda di lavoro (lo stesso foglio di "Stampa PDF")</label>
       <div id="scConta" style="font-size:12px;color:var(--text-m)"></div>
       <div id="scPc" style="font-size:12px;color:var(--text-m)"></div>
     </div>
@@ -5007,7 +5015,9 @@ function buildPayload(){
 // ══════════════════════════════════════════════════════════
 // STAMPA PDF
 // ══════════════════════════════════════════════════════════
-function stampa(){
+// 30/12/2026: la preparazione del foglio è separata dalla stampa, così lo stesso foglio diventa il PDF allegato a "Manda scheda"
+function stampa(){ if (_stampaPrepara()) setTimeout(()=>window.print(), 100); }
+function _stampaPrepara(){
   // Per la stampa NON è obbligatorio il tecnico (puoi stampare anche senza assegnarlo).
   // Restano obbligatori targa, modello e cliente.
   if(!SL.targa)        { toast('Inserisci la targa','err');             return; }
@@ -5136,7 +5146,7 @@ function stampa(){
   pStato.textContent = labelTipo ? (labelTipo + ' · ' + labelStato) : labelStato;
   // NB: NON sovrascriviamo più lo sfondo — il CSS .pdoc-badge-stato usa rosso Paghera
 
-  setTimeout(()=>window.print(), 100);
+  return true;
 }
 
 // Escape minimale per le descrizioni dei ricambi inserite via innerHTML
@@ -5401,6 +5411,56 @@ async function avvisaInvia(canale){
 // del pulsante "Avvisa cliente" (veicolo pronto).
 // ══════════════════════════════════════════════════════════
 const SC_MAX_WA = 1500, SC_MAX_MAIL = 6000;
+// PDF allegato (30/12/2026, chiesto da Gianluca): lo stesso foglio di "Stampa PDF", creato qui nella pagina e depositato
+// in wa_allegati; alla mail lo allega la funzione invia-avviso, al WhatsApp il programma del PC dell'ufficio.
+let _scPdfLib = null, _scAll = null;
+function _scCaricaPdfLib(){
+  if (window.html2pdf) return Promise.resolve();
+  return _scPdfLib || (_scPdfLib = new Promise((ok, ko) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+    s.onload = () => ok();
+    s.onerror = () => { _scPdfLib = null; ko(new Error('libreria PDF non raggiungibile')); };
+    document.head.appendChild(s);
+  }));
+}
+async function _scPdf(){
+  if (!_stampaPrepara()) throw new Error('mancano i dati per la stampa');
+  await _scCaricaPdfLib();
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-12000px;top:0;width:210mm;background:#FFF;z-index:-1';
+  const doc = document.getElementById('printDoc').cloneNode(true);
+  doc.style.cssText = "display:block;position:relative;box-sizing:border-box;width:210mm;min-height:296mm;margin:0;padding:12mm 14mm 50mm 14mm;font-family:'Helvetica Neue',Arial,sans-serif;font-size:10.5pt;line-height:1.4;background:#FFF;color:#1a1a1a";
+  box.appendChild(doc); document.body.appendChild(box);
+  try {
+    const img = doc.querySelector('img');
+    if (img && !img.complete) await new Promise(r => { img.onload = img.onerror = r; });
+    const pdf = await html2pdf().set({ margin:0, image:{ type:'jpeg', quality:0.9 }, html2canvas:{ scale:2, useCORS:true, backgroundColor:'#FFFFFF' }, jsPDF:{ unit:'mm', format:'a4', orientation:'portrait' } }).from(doc).toPdf().get('pdf');
+    const b64 = pdf.output('datauristring').split(',')[1] || '';
+    if (b64.length < 1000) throw new Error('PDF vuoto');
+    if (b64.length > 3900000) throw new Error('PDF troppo grande');
+    const nome = ('Scheda ' + String(SL.numero || '').replace(/[\/\\]/g, '-') + ' ' + (SL.targa || '')).replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 70) + '.pdf';
+    return { nome, base64: b64, pagine: pdf.internal.getNumberOfPages() };
+  } finally { box.remove(); }
+}
+// Crea il PDF (una volta sola per ogni apertura della finestra) e lo deposita: risponde il suo id, o null se la spunta è tolta
+async function _scAllegato(btn){
+  const cb = document.getElementById('scPdf');
+  if (!cb || !cb.checked) return null;
+  if (_scAll && _scAll.scheda === SL.id) return _scAll.id;
+  const era = btn.textContent; btn.textContent = 'Preparo il PDF…';
+  try {
+    const p = await _scPdf();
+    const id = window.crypto && crypto.randomUUID ? crypto.randomUUID() : null;
+    if (!id) throw new Error('questo browser non lo permette');
+    let chi = '';
+    try { const r = await _sb.auth.getUser(); chi = (r.data && r.data.user && r.data.user.email) || ''; } catch(e){}
+    const { error } = await _sb.from('wa_allegati').insert({ id: id, nome: p.nome, dati: p.base64, creato_da: chi || null });
+    if (error) throw error;
+    _scAll = { scheda: SL.id, id: id };
+    return id;
+  } finally { btn.textContent = era; }
+}
 function _scAperta(){ return !SL.tipo; }   // la scheda è chiusa quando ha il suffisso (R, F, SF, …)
 // Testo del riepilogo. maxRighe: quante righe di ricambi al massimo (le altre finiscono in una riga sola).
 function _scTesto(maxRighe){
@@ -5469,7 +5529,7 @@ async function _scUltimo(){
   if (!SL.id) return;
   const idScheda = SL.id;
   try {
-    const { data, error } = await _sb.from('wa_coda').select('canale, stato, created_at, inviato_at, errore, numero, email')
+    const { data, error } = await _sb.from('wa_coda').select('canale, stato, created_at, inviato_at, errore, numero, email, allegato_id')
       .eq('scheda_id', idScheda).eq('tipo', 'scheda').neq('stato', 'annullato').order('created_at', { ascending:false }).limit(1);
     if (error) throw error;
     const r = data && data[0];
@@ -5478,12 +5538,13 @@ async function _scUltimo(){
     const st = { inviato:'inviata', da_inviare:'in coda: parte dal PC dell\'ufficio', in_invio:'in partenza', errore:'NON partita' + (r.errore ? ' (' + r.errore + ')' : ''), scaduto:'NON partita: rimasta in coda più di 3 giorni', preparato:'preparata' }[r.stato] || r.stato;
     const ko = r.stato === 'errore' || r.stato === 'scaduto';
     u.style.background = ko ? '#FBE9E9' : '#E6F5EB'; u.style.color = ko ? '#B82020' : '#1F7A35';
-    u.textContent = 'Ultimo invio della scheda: ' + dove + ' · ' + fmtDataOra(r.inviato_at || r.created_at) + ' · ' + st;
+    u.textContent = 'Ultimo invio della scheda: ' + dove + ' · ' + fmtDataOra(r.inviato_at || r.created_at) + ' · ' + st + (r.allegato_id ? ' · con il PDF' : '');
     u.style.display = '';
   } catch(e){ console.warn('ultimo invio scheda:', e); }
 }
 async function mandaScheda(){
   if (!SL.id) { toast('Salva prima la scheda, poi mandala al cliente','err'); return; }
+  _scAll = null;
   let c = null;
   if (SL.cliente && SL.cliente.id) {
     if (SL._anagCliente && SL._anagCliente.id === SL.cliente.id) c = SL._anagCliente;
@@ -5522,15 +5583,18 @@ async function mandaSchedaInvia(canale){
       toast('Troppo lungo per WhatsApp: ho messo la versione corta. Controllala e premi di nuovo.','err'); return;
     }
     bw.disabled = true;
+    let allegatoId = null;
+    try { allegatoId = await _scAllegato(bw); }
+    catch(e) { console.error('scheda al cliente, PDF:', e); bw.disabled = false; toast('PDF non creato (' + (e.message||e) + '): togli la spunta per mandare solo il testo','err'); return; }
     try {
       let chi = '';
       try { const r = await _sb.auth.getUser(); chi = (r.data && r.data.user && r.data.user.email) || ''; } catch(e){}
       const { error } = await _sb.from('wa_coda').insert({
         tipo: 'scheda', scheda_id: SL.id, scheda_numero: SL.numero || null, targa: SL.targa || null,
-        cliente: (SL.cliente && SL.cliente.nome) || null, numero: cell, testo: testo, richiesto_da: chi || null
+        cliente: (SL.cliente && SL.cliente.nome) || null, numero: cell, testo: testo, richiesto_da: chi || null, allegato_id: allegatoId
       });
       if (error) throw error;
-      toast('Scheda in coda: parte dal WhatsApp dell\'ufficio','ok');
+      toast('Scheda in coda' + (allegatoId ? ' con il PDF' : '') + ': parte dal WhatsApp dell\'ufficio','ok');
       chiudiMo('moScheda');
     } catch(e) { console.error('scheda al cliente, WhatsApp:', e); bw.disabled = false; toast('Non messa in coda: ' + (e.message||e),'err'); }
     return;
@@ -5541,12 +5605,17 @@ async function mandaSchedaInvia(canale){
   const _av = SL._anagVeicolo || null;
   const modello = SL.modello || (_av ? [_av.marca, _av.modello].filter(Boolean).join(' ') : '');
   const oggetto = ('Riepilogo lavori ' + [modello, SL.targa].filter(Boolean).join(' ') + ' - Paghera Auto').replace(/\s+/g, ' ').slice(0, 150);
-  bm.disabled = true; const era = bm.textContent; bm.textContent = 'Invio…';
+  bm.disabled = true; const era = bm.textContent;
+  let allegatoId = null;
+  try { allegatoId = await _scAllegato(bm); }
+  catch(e) { console.error('scheda al cliente, PDF:', e); bm.disabled = false; toast('PDF non creato (' + (e.message||e) + '): togli la spunta per mandare solo il testo','err'); return; }
+  bm.textContent = 'Invio…';
   try {
-    const { data, error } = await _sb.functions.invoke('invia-avviso', { body: { canale:'mail', tipo:'scheda', scheda_id: SL.id, email: mail, oggetto, testo } });
+    const { data, error } = await _sb.functions.invoke('invia-avviso', { body: { canale:'mail', tipo:'scheda', scheda_id: SL.id, email: mail, oggetto, testo, allegato_id: allegatoId } });
     if (error) throw error;
     if (!data || !data.ok) throw new Error((data && data.errore) || 'mail non inviata');
-    toast('Scheda inviata per mail a ' + mail,'ok');
+    if (data.senza_allegato) toast('Mail inviata a ' + mail + ' ma SENZA il PDF allegato','err');
+    else toast('Scheda inviata per mail a ' + mail + (allegatoId ? ' con il PDF' : ''),'ok');
     chiudiMo('moScheda');
   } catch(e) { console.error('scheda al cliente, mail:', e); toast('Mail non partita: ' + (e.message||e),'err'); _scUltimo(); }
   bm.textContent = era; bm.disabled = false;
