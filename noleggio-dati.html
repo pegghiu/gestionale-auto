@@ -65,7 +65,7 @@ details summary{cursor:pointer;font-weight:600}
       <h2 id="saluto">Buongiorno</h2>
       <p id="cosa" class="sub"></p>
       <div id="pren" class="msg" style="background:#f4f1eb;font-weight:400" hidden></div>
-      <p>Per fare prima al ritiro, inserisca qui i suoi dati e le foto di <b>patente</b> e <b>carta d'identità</b>. Servono pochi minuti.</p>
+      <p>Per velocizzare il ritiro, inserisca qui i suoi dati e le foto di <b>patente</b> e <b>carta d'identità</b>. Servono pochi minuti.</p>
       <div class="msg ok" id="gia" hidden>Abbiamo già ricevuto i suoi dati. Se deve correggere qualcosa può compilare e inviare di nuovo.</div>
     </div>
     <div class="card" id="modBox" hidden>
@@ -127,6 +127,26 @@ details summary{cursor:pointer;font-weight:600}
   </form>
   <div class="card" id="grazie" hidden><h2>Grazie, dati ricevuti ✓</h2><p id="grazieMod" hidden></p><p>Al ritiro le basterà portare con sé patente e documento. A presto, Paghera Auto.</p></div>
 
+  <!-- ====== INVIO DEL LINK (ufficio) ====== -->
+  <div id="invio" hidden style="display:grid;gap:14px">
+    <div class="card"><h2 id="iTit">Link per il cliente</h2><p class="sub" id="iSub"></p>
+      <label>Messaggio<textarea id="iTesto" readonly rows="9" style="font:inherit;font-size:.9rem;padding:10px;border:1px solid #bbb;border-radius:8px;width:100%;background:#f7f6f3;resize:vertical"></textarea></label>
+      <p class="sub" id="iNum"></p>
+    </div>
+    <div class="card"><h2>Da dove lo mando?</h2>
+      <a class="btn" id="iWaEnrico" target="_blank" rel="noopener">Il mio WhatsApp</a>
+      <p class="sub">Parte dal WhatsApp di chi lo manda: si apre su questo dispositivo con il messaggio già scritto, premi tu Invio.</p>
+      <button class="btn sec" type="button" id="iWaOff">WhatsApp dell'officina</button>
+      <p class="sub" id="iOffNota">Parte da solo dal WhatsApp del PC dell'ufficio, con il numero dell'officina.</p>
+      <div class="msg" id="iMsg" hidden></div>
+    </div>
+    <div class="card"><h2>Altri modi</h2>
+      <div class="azioni"><a class="btn sec" id="iMail" target="_blank" rel="noopener">Mail</a><button class="btn sec" type="button" id="iCopiaLink">Copia link</button><button class="btn sec" type="button" id="iCopiaTesto">Copia messaggio</button></div>
+      <label>Link corto<input id="iLink" readonly></label>
+      <p class="sub" id="iCopiaMsg" hidden></p>
+    </div>
+  </div>
+
   <!-- ====== UFFICIO ====== -->
   <div id="ufficio" hidden style="display:grid;gap:14px">
     <div class="card"><h2 id="uTit">Dati del cliente</h2><p class="sub" id="uSub"></p><div class="msg" id="uStato"></div></div>
@@ -154,6 +174,40 @@ details summary{cursor:pointer;font-weight:600}
   var MAIUSC=['cf','natoProv','resProv','patente','patCat'];
   var FOTO=[['patente_fronte','Patente · fronte'],['patente_retro','Patente · retro'],['ci_fronte','Carta d\'identità · fronte'],['ci_retro','Carta d\'identità · retro']];
   var m=/^#([cu])=([A-Za-z0-9_-]+)\.([a-f0-9]{64})$/.exec(location.hash||'');
+  var mk=/^#k=([a-z0-9]{8})$/.exec(location.hash||'');
+  var mi=/^#i=([A-Za-z0-9_-]+)\.([a-f0-9]{64})\.([0-9]{0,15})\.([a-f0-9]{64})$/.exec(location.hash||'');
+  if(mk) m=['','c'];
+
+  // ---------------- invio del link: l'ufficio sceglie da dove mandarlo ----------------
+  if(mi){
+    var iTel=mi[3];
+    rpc('nol_prepara',{p_dati:mi[1],p_firma:mi[2]}).then(function(r){
+      if(!r||!r.ok){errore(r&&r.errore==='scaduto'?'Questa prenotazione è troppo vecchia per mandare il link: riaprila dal planner.':'Non sono riuscito a preparare il link: riaprilo dal planner.');return;}
+      $('#attesa').hidden=true;$('#invio').hidden=false;
+      $('#iTit').textContent='Link per '+(r.cliente||'il cliente');
+      $('#iSub').textContent='Noleggio'+(r.veicolo?' '+r.veicolo:'')+(r.dal?' dal '+itData(r.dal):'')+(r.al?' al '+itData(r.al):'')+(r.stato==='inviato'?' · il cliente ha già inviato i dati':'');
+      $('#iTesto').value=r.testo;$('#iLink').value=r.link;
+      $('#iNum').textContent=iTel?'Cellulare del cliente: +'+iTel:'Nella prenotazione manca un cellulare valido.';
+      $('#iWaEnrico').href='https://wa.me/'+iTel+'?text='+encodeURIComponent(r.testo);
+      $('#iMail').href='https://mail.google.com/mail/?authuser=officina.paghera@gmail.com&view=cm&fs=1&bcc='+encodeURIComponent('officina.paghera@gmail.com,amministrazione.paghera@gmail.com')+'&su='+encodeURIComponent('Paghera Auto - dati per il noleggio')+'&body='+encodeURIComponent(r.testo);
+      var off=$('#iWaOff'),nota=$('#iOffNota');
+      if(!iTel){off.disabled=true;nota.textContent='Per il WhatsApp dell\'officina serve il cellulare nella prenotazione. Con «Il mio WhatsApp» scegli tu il contatto.';}
+      else if(!r.pc_ultimo_contatto||Date.now()-Date.parse(r.pc_ultimo_contatto)>3*60000){nota.textContent='Attenzione: il PC dell\'ufficio non risulta collegato. Il messaggio resta in coda e parte quando il PC torna acceso e sbloccato.';}
+    }).catch(function(){errore('Non riesco a collegarmi. Controlla la connessione e riapri dal planner.');});
+    $('#iWaEnrico').addEventListener('click',function(){var b=$('#iMsg');b.hidden=false;b.className='msg ok';b.textContent='✓ WhatsApp aperto con il messaggio pronto: premi Invio lì.';});
+    $('#iWaOff').addEventListener('click',function(){
+      var off=$('#iWaOff'),b=$('#iMsg');off.disabled=true;b.hidden=false;b.className='msg';b.textContent='Un momento…';
+      rpc('nol_wa_officina',{p_dati:mi[1],p_firma:mi[2],p_numero:iTel,p_firma_wa:mi[4]}).then(function(r){
+        if(!r||!r.ok)throw new Error('coda');
+        b.className='msg ok';b.textContent=r.gia?'✓ Era già in coda: parte dal WhatsApp dell\'officina.':'✓ Messo in coda: parte da solo dal WhatsApp dell\'officina entro un minuto.';
+      }).catch(function(){off.disabled=false;b.className='msg ko';b.textContent='Non sono riuscito a metterlo in coda. Riprova, oppure usa «Il mio WhatsApp».';});
+    });
+    function copia(testo,ok){var msg=$('#iCopiaMsg');msg.hidden=false;
+      (navigator.clipboard?navigator.clipboard.writeText(testo):Promise.reject()).then(function(){msg.textContent=ok;},function(){msg.textContent='Copia non riuscita: seleziona il testo e premi Ctrl+C.';});}
+    $('#iCopiaLink').addEventListener('click',function(){copia($('#iLink').value,'✓ Link copiato.');});
+    $('#iCopiaTesto').addEventListener('click',function(){copia($('#iTesto').value,'✓ Messaggio copiato.');});
+    return;
+  }
   if(!m){errore('Il link non è completo. Riapra il link ricevuto da Paghera Auto oppure ci chiami allo 0376 639525.');return;}
 
   // ---------------- cliente ----------------
@@ -214,7 +268,7 @@ details summary{cursor:pointer;font-weight:600}
       info.hidden=false; valutaMod(); disegnaCal(); $('#cal').scrollLeft=sin;
     });
     $('#modDet').addEventListener('toggle',function(){ if($('#modDet').open){calPrima=true;disegnaCal();} });
-    rpc('nol_apri',{p_dati:m[2],p_firma:m[3]}).then(function(r){
+    (mk?rpc('nol_apri_codice',{p_codice:mk[1]}):rpc('nol_apri',{p_dati:m[2],p_firma:m[3]})).then(function(r){
       if(!r||!r.ok){errore(r&&r.errore==='scaduto'?'Questo link è scaduto. Ci chiami allo 0376 639525 e gliene mandiamo uno nuovo.':'Il link non è valido. Riapra il link ricevuto da Paghera Auto oppure ci chiami allo 0376 639525.');return;}
       token=r.token; $('#attesa').hidden=true; $('#cliente').hidden=false;
       $('#saluto').textContent='Buongiorno'+(r.cliente?' '+r.cliente:'');
