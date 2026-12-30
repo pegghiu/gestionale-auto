@@ -45,7 +45,7 @@
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 
   async function compila(job){
-    var avvisi = [];
+    var avvisi = [], intestatoA = '';
     var nome = job.tipo === 'fattura' ? 'Fattura' : (job.dnf_tipo === 'sf' ? 'Documento non fiscale (segue fattura)' : 'Documento non fiscale (scontrino)');
     var nol = job.origine === 'noleggio';
     var rif = (nol ? 'dal noleggio ' : 'dalla scheda ') + esc(job.numero);
@@ -106,11 +106,34 @@
       if(!agganciata && !nol) avvisi.push('Targa ' + (targa || '(mancante)') + ' non trovata nell’anagrafica ProMEK: scegli cliente e veicolo a mano' + (job.cliente ? ' (in scheda: ' + job.cliente + ')' : '') + '.');
       if($('#modal-scelta-veicolo:visible').length) avvisi.push('Il cliente ha più veicoli: scegli quello giusto nella finestra aperta.');
 
-      // 1b. Scheda da fatturare a un altro cliente: il veicolo porta il suo proprietario, il nominativo lo cambia chi guarda
+      // 1b. Scheda da fatturare a un altro cliente (Gianluca, 30/12/2026): il veicolo resta del suo proprietario e si usa
+      //     «Intesta documento ad altro nominativo» di ProMEK, con il cliente scelto per nome dall'anagrafica.
       if(job.fattura_a){
-        var nomePmk = String(fuori('head[nominativo]').val() || '').toUpperCase().replace(/\s+/g, ' ').trim();
-        if(nomePmk.indexOf(String(job.fattura_a).toUpperCase().replace(/\s+/g, ' ').trim()) !== 0)
-          avvisi.push('DA INTESTARE A ' + job.fattura_a + (job.cliente ? ' (il veicolo è di ' + job.cliente + ')' : '') + ': cambia il nominativo prima di salvare.');
+        var fa = String(job.fattura_a).toUpperCase().replace(/\s+/g, ' ').trim(), intestato = false, $fl = $();
+        var $ck = fuori('head[intesta_a]'), $in = fuori('head[intesta_nominativo]');
+        if($ck.length && $in.length && fa.length >= 3){
+          if(!$ck.prop('checked')) $ck.trigger('click');
+          await pausa(300);
+          if(!$in.prop('disabled')){
+            $in.val(fa).trigger('input');
+            try { $in.autocomplete('search', fa); } catch(e){}
+            for(var q2 = 0; q2 < 40; q2++){
+              await pausa(150);
+              try { $fl = $in.autocomplete('widget').find('li'); } catch(e){ $fl = $(); }
+              if($fl.length || (q2 > 8 && $.active === 0)) break;
+            }
+            var $fg = $fl.filter(function(){ var t = $(this).text().toUpperCase().replace(/\s+/g, ' ').trim(); return t === fa || t.indexOf(fa + ' - ') === 0; });
+            var $f1 = $fg.length === 1 ? $fg : ($fl.length === 1 ? $fl : $());
+            if($f1.length){
+              var $fc = $f1.find('a,div').first(); if(!$fc.length) $fc = $f1;
+              $fc.trigger('mouseenter').trigger('click');
+              await quieto(8000);
+              intestato = !!(fuori('head[intesta_anagrafiche_id]').val() || '');
+            } else { try { $in.autocomplete('close'); } catch(e){} }
+          }
+        }
+        if(!intestato) avvisi.push('DA INTESTARE A ' + job.fattura_a + ': non scelto in automatico' + ($fl.length > 1 ? ' (' + $fl.length + ' nomi simili)' : ' (non trovato nell’anagrafica ProMEK)') + '. Spunta «Intesta documento ad altro nominativo» e sceglilo a mano prima di salvare.');
+        else intestatoA = fuori('head[intesta_nominativo]').val() || job.fattura_a;
       }
 
       // 2. Km
@@ -187,7 +210,7 @@
       if(!uguale) avvisi.push('Totale diverso: ' + (nol ? 'planner ' : 'scheda ') + euro(atteso) + ', ProMEK ' + euro(tot) + '.');
       window.scrollTo(0, 0);
       barra('<b>' + nome + ': compilato ' + rif + '</b> — totale ' + euro(tot) +
-        (uguale ? (nol ? ' (uguale al planner)' : ' (uguale alla scheda)') : '') + (arrotondato ? ', arrotondato da ' + euro(pieno) : '') + '. Non è salvata: controlla e premi «Salva e continua».' +
+        (uguale ? (nol ? ' (uguale al planner)' : ' (uguale alla scheda)') : '') + (arrotondato ? ', arrotondato da ' + euro(pieno) : '') + '. ' + (intestatoA ? 'Intestato a <b>' + esc(intestatoA) + '</b>. ' : '') + 'Non è salvata: controlla e premi «Salva e continua».' +
         (avvisi.length ? '<br>⚠️ ' + avvisi.map(esc).join('<br>⚠️ ') : '') +
         ' <a href="#" id="pmk-chiudi" style="color:#FFF;margin-left:10px;text-decoration:underline">nascondi</a>',
         avvisi.length ? '#B82020' : '#1F7A35');

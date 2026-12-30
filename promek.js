@@ -207,7 +207,7 @@
           '<div style="font-size:14px"><b style="font-family:monospace;font-size:15px">' + esc(scheda.numero||'') + '</b>' +
             (scheda.targa ? ' · ' + esc(scheda.targa) : '') + (scheda.cliente ? ' · ' + esc(scheda.cliente) : '') +
             '<div style="margin-top:4px;font-weight:700">Totale scheda ' + euro(scheda.totale) + '</div></div>' +
-          (scheda.fatturaA ? '<div style="background:#FFF3C4;border:1px solid #E0B400;border-radius:6px;padding:10px 12px;font-size:14px">Da fatturare a: <b>' + esc(scheda.fatturaA) + '</b><br><span style="font-size:12px">In ProMEK il documento si apre sul cliente del veicolo: cambia tu il nominativo prima di salvare.</span></div>' : '') +
+          (scheda.fatturaA ? '<div style="background:#FFF3C4;border:1px solid #E0B400;border-radius:6px;padding:10px 12px;font-size:14px">Da fatturare a: <b>' + esc(scheda.fatturaA) + '</b><br><span style="font-size:12px">ProMEK lo mette in «Intesta documento ad altro nominativo»: controlla che sia quello giusto prima di salvare.</span></div>' : '') +
           (scheda.avviso ? '<div style="background:#FFF4E5;border:1px solid #F0C27A;border-radius:6px;padding:10px 12px;font-size:13px">' + esc(scheda.avviso) + '</div>' : '') +
           corpo +
         '</div>' +
