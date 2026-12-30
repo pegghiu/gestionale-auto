@@ -3572,6 +3572,8 @@ function pagSuffisso(){
   return '';
 }
 function pagApri(daSuffisso){
+  // aperto ma senza pagamenti: il tasto lo richiude (il riquadro resta nascosto finché è vuoto)
+  if (!daSuffisso && SL._pagAperto === true && !pagCalcola().lista.length) { SL._pagAperto = false; pagMostra(); return; }
   SL._pagAperto = true;
   pagMostra();
   const box = document.getElementById('rPagamenti'); if (box) box.scrollIntoView({ block:'center', behavior:'smooth' });
@@ -3613,7 +3615,7 @@ function pagTogli(i){
 function pagMostra(){
   const box = document.getElementById('rPagamenti'), b = document.getElementById('btnPagamenti');
   if (!box) return;
-  const p = pagCalcola(), vedi = p.lista.length > 0 || SL._pagAperto === true || SL.tipo === 'CAA';
+  const p = pagCalcola(), vedi = p.lista.length > 0 || SL._pagAperto === true;
   if (b) { b.style.background = p.lista.length ? '#CDEFD9' : ''; b.style.borderColor = p.lista.length ? '#2E8B57' : ''; }
   box.style.display = vedi ? '' : 'none';
   if (!vedi) return;
@@ -3654,16 +3656,30 @@ function pagStampa(){
     '</div></div>';
 }
 
+// Riquadro nascosto finché è vuoto (Gianluca, 30/12/2026): si apre con il tasto «Pagamento diviso», che lo richiude se è rimasto vuoto.
+function _divVuoto(rip){
+  return !(rip && ((rip.ricambi || []).some(el => el.vendite === true) || rip.manodopera_vendite === true || parseFloat(rip.diviso_tot) > 0));
+}
+function _divVisibile(){
+  const rip = SL.riepilogo_override;
+  return !!(rip && rip.diviso === true && (!_divVuoto(rip) || SL._divAperto === true));
+}
 function divisoTasto(su, idx){
   const rip = SL.riepilogo_override;
-  if (!rip || rip.diviso !== true) return '';
+  if (!_divVisibile()) return '';
   const k = idx === 'md' ? "'md'" : idx;
   return `<button type="button" onclick="divisoRiga(${k})" title="${su ? 'A carico di Vendite: clicca per rimetterla al cliente' : 'Metti questa riga a carico di Vendite'}" aria-pressed="${su}"
     style="font-size:11px;font-weight:800;padding:2px 6px;border-radius:4px;cursor:pointer;vertical-align:middle;border:1px solid #E0B400;${su ? 'background:#FFE94D;color:#5A3D00' : 'background:#FFF;color:#9A7B00'}">${su ? 'VENDITE' : 'V'}</button>`;
 }
 function divisoAccendi(){
   if (!SL.riepilogo_override) SL.riepilogo_override = generaRiepilogoDaRapportini();
-  if (SL.riepilogo_override.diviso === true) { const b = document.getElementById('rDiviso'); if (b) b.scrollIntoView({ block:'center', behavior:'smooth' }); return; }
+  const rip0 = SL.riepilogo_override;
+  if (rip0.diviso === true && !_divVuoto(rip0)) { const b = document.getElementById('rDiviso'); if (b) b.scrollIntoView({ block:'center', behavior:'smooth' }); return; }
+  if (rip0.diviso === true && SL._divAperto === true) {   // aperto ma vuoto: il tasto lo richiude
+    SL._divAperto = false; delete rip0.diviso; delete rip0.diviso_tot_tipo;
+    _ridisegnaRiepilogo(); return;
+  }
+  SL._divAperto = true;
   SL.riepilogo_override.diviso = true;
   _ridisegnaRiepilogo('✓ Pagamento diviso attivo: segna con V le righe a carico di Vendite');
 }
@@ -3676,12 +3692,14 @@ function divisoSpegni(){
 }
 function divisoRiga(idx){
   const rip = SL.riepilogo_override; if (!rip || rip.diviso !== true) return;
+  SL._divAperto = true;   // ci sta lavorando: resta aperto anche se torna vuoto
   if (idx === 'md') { if (rip.manodopera_vendite === true) delete rip.manodopera_vendite; else rip.manodopera_vendite = true; }
   else { const el = (rip.ricambi || [])[idx]; if (!el) return; if (el.vendite === true) delete el.vendite; else el.vendite = true; }
   _ridisegnaRiepilogo();
 }
 function divisoTotale(){
   const rip = SL.riepilogo_override; if (!rip || rip.diviso !== true) return;
+  SL._divAperto = true;   // ci sta lavorando: resta aperto anche se torna vuoto
   const v = parseFloat(String(document.getElementById('divTotVal').value).replace(',', '.'));
   rip.diviso_tot_tipo = document.getElementById('divTotTipo').value === 'pct' ? 'pct' : 'cliente';
   if (v > 0) rip.diviso_tot = rip.diviso_tot_tipo === 'pct' ? Math.min(100, v) : v; else delete rip.diviso_tot;
@@ -3689,11 +3707,12 @@ function divisoTotale(){
 }
 function divisoMostra(imp){
   const rip = SL.riepilogo_override, d = calcolaDiviso(rip, imp), box = document.getElementById('rDiviso'), b = document.getElementById('btnDiviso');
-  SL._diviso = d;
-  if (b) { b.style.background = d ? '#FFE94D' : ''; b.style.borderColor = d ? '#E0B400' : ''; }
+  const vedi = !!d && _divVisibile();
+  SL._diviso = (d && !_divVuoto(rip)) ? d : null;   // divisione accesa ma vuota: per stampa, ProMEK e pagamenti è come non divisa
+  if (b) { b.style.background = vedi ? '#FFE94D' : ''; b.style.borderColor = vedi ? '#E0B400' : ''; }
   if (!box) return;
-  box.style.display = d ? '' : 'none';
-  if (!d) return;
+  box.style.display = vedi ? '' : 'none';
+  if (!vedi) return;
   const inV = document.getElementById('divTotVal'), inT = document.getElementById('divTotTipo');
   if (document.activeElement !== inV) inV.value = parseFloat(rip.diviso_tot) > 0 ? rip.diviso_tot : '';
   inT.value = rip.diviso_tot_tipo === 'pct' ? 'pct' : 'cliente';
