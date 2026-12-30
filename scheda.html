@@ -71,6 +71,17 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 /* ── PAGE ────────────────────────────────────────────────── */
 .page{max-width:1200px;margin:0 auto;padding:22px 16px 100px;display:flex;flex-direction:column;gap:14px}
 
+/* 30/12/2026 (chiesto da Gianluca): pagina più larga; ricambi e manodopera con caratteri più grandi */
+.page{max-width:1680px}
+#tblRiepilogo td{font-size:17px!important}
+#tblRiepilogo td input[type=text],#tblRiepilogo td input[type=number]{font-size:17px!important;padding:6px 8px!important}
+#tblRiepilogo td input[style*="monospace"]{font-size:14px!important}
+#tblRiepilogo td select{font-size:14px!important;padding:5px 3px!important}
+#tblRiepilogo td input[data-rc$="|qty"],#tblRiepilogo td input[data-rc="md|ore"]{width:78px!important}
+#tblRiepilogo td input[data-rc$="|prezzo"],#tblRiepilogo td input[data-rc="md|totale"]{width:104px!important}
+#tblRiepilogo td input[data-rc$="|sconto"]{width:66px!important}
+#tblRiepilogo td select[title="Tipo sconto"]{width:46px!important}
+
 /* ── CARD ────────────────────────────────────────────────── */
 .card{background:var(--surface);border-radius:var(--r);border:1px solid var(--border);box-shadow:var(--sh);overflow:hidden}
 .ch{padding:11px 20px;border-bottom:1px solid var(--border);background:#F7F6F3;display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -1200,6 +1211,37 @@ button.btn-blocked:hover{background:var(--ok)}
   </div>
 </div>
 
+<!-- ═══ MODAL MANDA LA SCHEDA AL CLIENTE (30/12/2026) ═══════════════════ -->
+<div class="mo" id="moScheda">
+  <div class="modal" style="width:min(680px,calc(100vw - 32px))">
+    <div class="mh"><span class="mt">Manda la scheda di lavoro al cliente</span><button class="btn btn-g btn-sm" onclick="chiudiMo('moScheda')">✕</button></div>
+    <div class="mb">
+      <div style="font-size:14px">Cliente: <strong id="scChi"></strong></div>
+      <div id="scStato" style="font-size:13px;color:var(--text-m)"></div>
+      <div id="scUltimo" style="display:none;font-size:13px;padding:8px 12px;border-radius:var(--rs)"></div>
+      <div class="field">
+        <label>Cellulare del cliente (WhatsApp)</label>
+        <input type="text" inputmode="tel" id="scCell" placeholder="es. 335 1234567 (estero: con +prefisso)" oninput="_scConta()">
+      </div>
+      <div class="field">
+        <label>Mail del cliente</label>
+        <input type="text" inputmode="email" id="scMail" placeholder="es. nome@esempio.it" oninput="_scConta()">
+      </div>
+      <div class="field">
+        <label>Testo (si può modificare)</label>
+        <textarea id="scTesto" rows="14" maxlength="6000" oninput="_scConta()" style="width:100%;font-family:inherit;font-size:14px;line-height:1.45;padding:10px;border:1px solid var(--border);border-radius:var(--rs);resize:vertical"></textarea>
+      </div>
+      <div id="scConta" style="font-size:12px;color:var(--text-m)"></div>
+      <div id="scPc" style="font-size:12px;color:var(--text-m)"></div>
+    </div>
+    <div class="mf" style="flex-wrap:wrap">
+      <button class="btn btn-s" onclick="chiudiMo('moScheda')">Chiudi</button>
+      <button class="btn btn-s" id="scBtnMail" onclick="mandaSchedaInvia('mail')" title="La mail parte da officina.paghera@gmail.com">✉️ Manda per mail</button>
+      <button class="btn btn-ok" id="scBtnWa" onclick="mandaSchedaInvia('whatsapp')" title="Il messaggio parte dal WhatsApp del PC dell'ufficio, con il numero dell'officina">WhatsApp dell'officina</button>
+    </div>
+  </div>
+</div>
+
 <div class="toasts" id="toasts"></div>
 
 <!-- ═══ FOOTER BAR ════════════════════════════════════════════ -->
@@ -1211,6 +1253,7 @@ button.btn-blocked:hover{background:var(--ok)}
     <button class="btn btn-s" id="btnCreaDocFooter" onclick="creaDocumento()">📄 Crea documento</button>
     <button class="btn btn-s" id="btnPromekFooter" onclick="scriviSuPromek()" title="Apre ProMEK con la fattura o il documento non fiscale di questa scheda già compilato">📤 Scrivi su ProMEK</button>
     <button class="btn btn-s" id="btnAvvisaFooter" onclick="avvisaCliente()" title="Avvisa il cliente che il veicolo è pronto: WhatsApp, SMS o mail">📣 Avvisa cliente</button>
+    <button class="btn btn-s" id="btnMandaScheda" onclick="mandaScheda()" title="Manda al cliente il riepilogo di lavori, ricambi, manodopera e totale: WhatsApp dell'officina o mail. Si può fare a scheda aperta o chiusa">📨 Manda scheda</button>
     <button class="btn btn-s" onclick="stampa()">🖨 Stampa PDF</button>
     <button id="btnChiudiFattura" class="btn btn-ok btn-lg" onclick="chiudiScheda()">✓ Chiudi &amp; Fattura →</button>
   </div>
@@ -1546,6 +1589,13 @@ function scegliTipo(v){
 }
 
 function setTipoScheda(tipo){
+  // 30/12/2026 (Gianluca): quando la scheda si chiude la data diventa quella di oggi; il numero resta uguale.
+  // Lo fa anche il database (_chiusa_segna), così vale da qualsiasi punto si chiuda.
+  if (!SL._loading && !SL.tipo && tipo) {
+    const d = new Date(), oggiLoc = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    SL.data = oggiLoc;
+    const elD = document.getElementById('dataAp'); if (elD) elD.value = oggiLoc;
+  }
   SL.tipo = tipo;
   // Numero = numero_base + '-' + prefisso divisione + suffisso stato
   //   officina: 26/0041 · 26/0041-CAF
@@ -4632,6 +4682,10 @@ async function caricaScheda(id){
   if(new URLSearchParams(window.location.search).get('print')==='1'){
     setTimeout(()=>stampa(), 600);
   }
+  // aperta dalla lista schede con il pulsante "Manda la scheda al cliente"
+  if(new URLSearchParams(window.location.search).get('manda')==='1'){
+    setTimeout(()=>mandaScheda(), 700);
+  }
 }
 
 // ══════════════════════════════════════════════════════════
@@ -5142,7 +5196,7 @@ async function _waCarica(){
   try {
     const { data, error } = await _sb.from('wa_coda')
       .select('id, stato, created_at, inviato_at, errore, richiesto_da, solo_prepara')
-      .eq('scheda_id', idScheda).neq('stato', 'annullato')
+      .eq('scheda_id', idScheda).eq('tipo', 'pronto').neq('stato', 'annullato')
       .order('created_at', { ascending:false }).limit(1);
     if (error) throw error;
     if (SL.id !== idScheda) return;
@@ -5336,6 +5390,166 @@ async function avvisaInvia(canale){
     toast('Avviso aperto, ma non registrato sulla scheda: ' + (e.message||e),'err');
   }
   chiudiMo('moAvviso');
+}
+
+// ══════════════════════════════════════════════════════════
+// MANDA LA SCHEDA DI LAVORO AL CLIENTE (30/12/2026, chiesto da Gianluca)
+// Riepilogo di lavori, ricambi, manodopera e totale, a scheda aperta o chiusa.
+// WhatsApp: in coda (wa_coda, tipo 'scheda'), parte dal WhatsApp del PC dell'ufficio
+// con il numero dell'officina. Mail: parte da officina.paghera@gmail.com con la
+// funzione invia-avviso. Non segna la scheda come "cliente avvisato": quello resta
+// del pulsante "Avvisa cliente" (veicolo pronto).
+// ══════════════════════════════════════════════════════════
+const SC_MAX_WA = 1500, SC_MAX_MAIL = 6000;
+function _scAperta(){ return !SL.tipo; }   // la scheda è chiusa quando ha il suffisso (R, F, SF, …)
+// Testo del riepilogo. maxRighe: quante righe di ricambi al massimo (le altre finiscono in una riga sola).
+function _scTesto(maxRighe){
+  const eur = n => '€ ' + (Number(n)||0).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const num = n => String(Math.round((Number(n)||0)*100)/100).replace('.', ',');
+  const ora = new Date().getHours();
+  const saluto = ora < 13 ? 'Buongiorno' : (ora < 18 ? 'Buon pomeriggio' : 'Buonasera');
+  const _av = SL._anagVeicolo || null;
+  const modello = SL.modello || (_av ? [_av.marca, _av.modello].filter(Boolean).join(' ') : '');
+  const veicolo = [modello, SL.targa ? 'targa ' + SL.targa : ''].filter(Boolean).join(' ');
+  const aperta = _scAperta();
+  const rip = (SL.riepilogo_override && Array.isArray(SL.riepilogo_override.ricambi)) ? SL.riepilogo_override : generaRiepilogoDaRapportini();
+  const ricambi = ordinaRicambiTagliando(rip.ricambi || []);
+  const out = [];
+  out.push(saluto + ', le mandiamo il riepilogo dei lavori' + (veicolo ? ' sul suo veicolo ' + veicolo : '') + '.');
+  out.push('Scheda ' + (SL.numero || '') + (SL.km ? ' · ' + Number(SL.km).toLocaleString('it-IT') + ' km' : ''));
+  if (aperta) out.push('I lavori sono ancora in corso: voci e importi possono cambiare.');
+  const lavori = String(SL.problema || '').split(/[;\n]|,(?!\d)/).map(x => x.trim()).filter(Boolean);
+  if (lavori.length){ out.push(''); out.push('LAVORI'); lavori.forEach(l => out.push('- ' + l)); }
+  const righe = [], note = [];
+  ricambi.forEach(el => {
+    if (el.tipo_riga === 'testo'){ if (el.descrizione) note.push(String(el.descrizione).trim()); return; }
+    const qty = parseFloat(el.qty)||0, prezzo = parseFloat(el.prezzo)||0;
+    if (!el.descrizione && !qty) return;
+    righe.push({ t: num(qty) + ' x ' + String(el.descrizione || el.codice || 'ricambio').trim(), v: calcolaScontato(qty * prezzo, el.sconto, el.sconto_tipo) });
+  });
+  if (righe.length){
+    out.push(''); out.push('RICAMBI E MATERIALI');
+    const n = (maxRighe == null || maxRighe >= righe.length) ? righe.length : Math.max(0, maxRighe);
+    righe.slice(0, n).forEach(r => out.push('- ' + r.t + ': ' + eur(r.v)));
+    if (n < righe.length){
+      const resto = righe.slice(n);
+      out.push('- ' + (n ? 'altre ' : '') + resto.length + (resto.length === 1 ? ' voce' : ' voci') + ': ' + eur(resto.reduce((s, r) => s + r.v, 0)));
+    }
+  }
+  note.forEach(t => out.push('- ' + t));
+  const mdOre = parseFloat(rip.manodopera_ore)||0, mdEuro = parseFloat(rip.manodopera_totale)||0;
+  if (mdEuro > 0 || mdOre > 0){
+    out.push(''); out.push('MANODOPERA');
+    out.push('- ' + PromekUI.descrManodopera(rip.manodopera_descrizione) + (mdOre > 0 ? ' (' + num(mdOre) + ' ore)' : '') + ': ' + eur(calcolaScontato(mdEuro, rip.manodopera_sconto, rip.manodopera_sconto_tipo)));
+  }
+  out.push('');
+  const sc = SL._scontoTotale;
+  if (sc && sc.attivo) out.push(testoScontoTotale(sc) + ': ' + (sc.differenza > 0 ? '- ' : '+ ') + eur(Math.abs(sc.differenza)) + ' (IVA compresa)');
+  out.push('Imponibile ' + eur(SL._imp) + ' · IVA ' + eur(SL._iva));
+  out.push((aperta ? 'TOTALE A OGGI ' : 'TOTALE ') + eur(SL._tot) + ' IVA compresa');
+  out.push('Gli importi delle singole voci sono IVA esclusa.');
+  out.push(''); out.push('Paghera Auto · tel. 0376 639525');
+  return { testo: out.join('\n'), righe: righe.length };
+}
+// Versione che sta in un messaggio WhatsApp: toglie righe di ricambi finché ci sta
+function _scTestoCorto(){
+  let t = _scTesto(null);
+  for (let n = t.righe - 1; t.testo.length > SC_MAX_WA && n >= 0; n--) t = _scTesto(n);
+  return t.testo.slice(0, SC_MAX_WA);
+}
+function _scConta(){
+  const n = document.getElementById('scTesto').value.trim().length, el = document.getElementById('scConta');
+  el.style.color = n > SC_MAX_WA ? '#7A5000' : '';
+  el.textContent = n + ' caratteri' + (n > SC_MAX_WA ? ' · per WhatsApp è troppo lungo (massimo ' + SC_MAX_WA + '): premendo WhatsApp ti preparo la versione corta. Per mail va bene così.' : '');
+  document.getElementById('scBtnWa').disabled = !_avCell(document.getElementById('scCell').value);
+  document.getElementById('scBtnMail').disabled = !_avMailOk(document.getElementById('scMail').value);
+}
+async function _scUltimo(){
+  const u = document.getElementById('scUltimo'); u.style.display = 'none';
+  if (!SL.id) return;
+  const idScheda = SL.id;
+  try {
+    const { data, error } = await _sb.from('wa_coda').select('canale, stato, created_at, inviato_at, errore, numero, email')
+      .eq('scheda_id', idScheda).eq('tipo', 'scheda').neq('stato', 'annullato').order('created_at', { ascending:false }).limit(1);
+    if (error) throw error;
+    const r = data && data[0];
+    if (!r || SL.id !== idScheda) return;
+    const dove = r.canale === 'mail' ? 'mail a ' + (r.email || '') : 'WhatsApp al +' + (r.numero || '');
+    const st = { inviato:'inviata', da_inviare:'in coda: parte dal PC dell\'ufficio', in_invio:'in partenza', errore:'NON partita' + (r.errore ? ' (' + r.errore + ')' : ''), scaduto:'NON partita: rimasta in coda più di 3 giorni', preparato:'preparata' }[r.stato] || r.stato;
+    const ko = r.stato === 'errore' || r.stato === 'scaduto';
+    u.style.background = ko ? '#FBE9E9' : '#E6F5EB'; u.style.color = ko ? '#B82020' : '#1F7A35';
+    u.textContent = 'Ultimo invio della scheda: ' + dove + ' · ' + fmtDataOra(r.inviato_at || r.created_at) + ' · ' + st;
+    u.style.display = '';
+  } catch(e){ console.warn('ultimo invio scheda:', e); }
+}
+async function mandaScheda(){
+  if (!SL.id) { toast('Salva prima la scheda, poi mandala al cliente','err'); return; }
+  let c = null;
+  if (SL.cliente && SL.cliente.id) {
+    if (SL._anagCliente && SL._anagCliente.id === SL.cliente.id) c = SL._anagCliente;
+    else {
+      try { const { data } = await _sb.from('clienti').select('id, cellulare, telefono, email').eq('id', SL.cliente.id).maybeSingle(); c = data || null; }
+      catch(e){ console.warn('manda scheda, contatti:', e); }
+    }
+  } else c = SL._anagCliente;
+  c = c || {};
+  const cell = _avCell(c.cellulare) || _avCell(c.telefono, true) || _avCell(SL.cliente && SL.cliente.tel, true);
+  document.getElementById('scChi').textContent = (SL.cliente && SL.cliente.nome) || 'cliente non indicato';
+  document.getElementById('scStato').textContent = _scAperta() ? 'Scheda aperta: nel testo c\'è scritto che i lavori sono in corso e gli importi possono cambiare.' : 'Scheda chiusa: importi definitivi.';
+  document.getElementById('scCell').value = cell ? '+' + cell.slice(0,2) + ' ' + cell.slice(2) : '';
+  document.getElementById('scMail').value = _avMailOk(c.email) ? String(c.email).trim() : '';
+  document.getElementById('scTesto').value = _scTesto(null).testo.slice(0, SC_MAX_MAIL);
+  const pc = document.getElementById('scPc'); pc.textContent = ''; pc.style.color = '';
+  _scConta(); _scUltimo();
+  apriMo('moScheda');
+  try {
+    const { data } = await _sb.rpc('wa_stato');
+    const t = data && data.ultimo_contatto ? new Date(data.ultimo_contatto).getTime() : 0;
+    if (!(t && Date.now() - t < 3*60*1000)) { pc.style.color = '#B82020'; pc.textContent = 'Attenzione: il PC dell\'ufficio non è collegato' + (t ? ' dalle ' + fmtDataOra(new Date(t).toISOString()) : '') + '. Il WhatsApp resta in coda e parte quando il PC è acceso e sbloccato.'; }
+    else pc.textContent = 'WhatsApp: parte da solo dal PC dell\'ufficio, con il numero dell\'officina. Mail: parte da officina.paghera@gmail.com.';
+    if (data && data.mail_attiva === false) document.getElementById('scBtnMail').title = 'Invio mail non attivo';
+  } catch(e){ console.warn('stato PC WhatsApp:', e); }
+}
+async function mandaSchedaInvia(canale){
+  const ta = document.getElementById('scTesto'), testo = ta.value.trim();
+  if (!testo) { toast('Il messaggio è vuoto','err'); return; }
+  const bw = document.getElementById('scBtnWa'), bm = document.getElementById('scBtnMail');
+  if (canale === 'whatsapp') {
+    const cell = _avCell(document.getElementById('scCell').value);
+    if (!cell) { toast('Cellulare non valido','err'); return; }
+    if (testo.length > SC_MAX_WA) {
+      ta.value = _scTestoCorto(); _scConta();
+      toast('Troppo lungo per WhatsApp: ho messo la versione corta. Controllala e premi di nuovo.','err'); return;
+    }
+    bw.disabled = true;
+    try {
+      let chi = '';
+      try { const r = await _sb.auth.getUser(); chi = (r.data && r.data.user && r.data.user.email) || ''; } catch(e){}
+      const { error } = await _sb.from('wa_coda').insert({
+        tipo: 'scheda', scheda_id: SL.id, scheda_numero: SL.numero || null, targa: SL.targa || null,
+        cliente: (SL.cliente && SL.cliente.nome) || null, numero: cell, testo: testo, richiesto_da: chi || null
+      });
+      if (error) throw error;
+      toast('Scheda in coda: parte dal WhatsApp dell\'ufficio','ok');
+      chiudiMo('moScheda');
+    } catch(e) { console.error('scheda al cliente, WhatsApp:', e); bw.disabled = false; toast('Non messa in coda: ' + (e.message||e),'err'); }
+    return;
+  }
+  const mail = document.getElementById('scMail').value.trim();
+  if (!_avMailOk(mail)) { toast('Mail non valida','err'); return; }
+  if (testo.length > SC_MAX_MAIL) { toast('Testo troppo lungo: accorcialo (massimo ' + SC_MAX_MAIL + ' caratteri)','err'); return; }
+  const _av = SL._anagVeicolo || null;
+  const modello = SL.modello || (_av ? [_av.marca, _av.modello].filter(Boolean).join(' ') : '');
+  const oggetto = ('Riepilogo lavori ' + [modello, SL.targa].filter(Boolean).join(' ') + ' - Paghera Auto').replace(/\s+/g, ' ').slice(0, 150);
+  bm.disabled = true; const era = bm.textContent; bm.textContent = 'Invio…';
+  try {
+    const { data, error } = await _sb.functions.invoke('invia-avviso', { body: { canale:'mail', tipo:'scheda', scheda_id: SL.id, email: mail, oggetto, testo } });
+    if (error) throw error;
+    if (!data || !data.ok) throw new Error((data && data.errore) || 'mail non inviata');
+    toast('Scheda inviata per mail a ' + mail,'ok');
+    chiudiMo('moScheda');
+  } catch(e) { console.error('scheda al cliente, mail:', e); toast('Mail non partita: ' + (e.message||e),'err'); _scUltimo(); }
+  bm.textContent = era; bm.disabled = false;
 }
 
 function apriMo(id){ document.getElementById(id).classList.add('open'); }

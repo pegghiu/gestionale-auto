@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Storico veicolo — Paghera Auto</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1A1A1A">
+<link rel="apple-touch-icon" href="icona-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Storico del veicolo per l'officina (30/12/2026, chiesto da Davide): scritta o letta la targa, si vedono i lavori
+   fatti sul veicolo, i ricambi (senza prezzi) e le ore segnate da ognuno. Dati: funzione sto_veicolo (supabase/consegna-30-dicembre.sql).
+   Ci sono solo i lavori registrati nel gestionale (dal 28/12/2026). Lo storico completo con ProMEK è storico.html, per l'ufficio. */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --accent:#E85A00;--accent-d:#C04800;--dark:#1A1A1A;--surface:#FFF;--bg:#EDEBE6;
+  --border:#DEDAD4;--text:#1A1A1A;--text-m:#706C65;
+  --bad:#B82020;--bad-bg:#FDECEC;--ok:#1F7A35;--ok-bg:#E6F5EB;--warn:#7A5000;--warn-bg:#FFF8E6
+}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.4;min-height:100vh}
+[hidden]{display:none!important}
+.hdr{background:var(--dark);color:#FFF;min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;position:sticky;top:0;z-index:100}
+.brand{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.8);margin-right:12px;text-decoration:none}
+.hdr-title{font-size:15px;font-weight:600}
+.btn-back{background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.85);min-height:36px;padding:0 12px;border-radius:5px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
+.wrap{max-width:640px;margin:0 auto;padding:12px 16px 48px;display:flex;flex-direction:column;gap:12px}
+@media (min-width:900px){ .wrap{max-width:760px} }
+.demo{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:14px}
+label,.lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-m);font-weight:600;display:block;margin-bottom:6px}
+input{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;width:100%;min-height:52px;outline:none}
+input:focus{border-color:var(--accent)}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card h2{font-size:17px;font-weight:700;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.card h2 small{font-size:13px;font-weight:400;color:var(--text-m)}
+.cerca{display:flex;gap:8px}
+#targa{flex:1;min-width:0;font-size:24px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:tabular-nums;text-align:center}
+.cerca button{flex:none;min-height:52px;border:0;border-radius:10px;background:var(--accent);color:#FFF;font-size:16px;font-weight:700;padding:0 20px}
+.aiuto{color:var(--text-m);font-size:13px}
+.notice{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:12px 14px;font-size:15px}
+.testa .tg{font-weight:800;font-size:28px;letter-spacing:.06em;line-height:1.1;font-variant-numeric:tabular-nums}
+.testa .m{color:var(--text-m);font-size:14px;overflow-wrap:anywhere}
+.seg{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:6px;padding:2px 7px}
+.seg.w{background:var(--warn-bg);color:var(--warn)} .seg.g{background:var(--ok-bg);color:var(--ok)}
+.voce{border-bottom:1px solid var(--border);padding-bottom:8px;font-size:15px;overflow-wrap:anywhere}
+.voce:last-child{border-bottom:0;padding-bottom:0}
+.voce small{display:block;color:var(--text-m);font-size:13px}
+.voce b{font-variant-numeric:tabular-nums}
+.gruppo{display:flex;flex-direction:column;gap:8px}
+.persone{display:flex;flex-wrap:wrap;gap:6px}
+.persone span{background:var(--bg);border-radius:8px;padding:4px 10px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.persone span.tot{background:var(--dark);color:#FFF}
+.fatto{color:var(--ok);font-weight:700} .no{color:var(--text-m)}
+.link{min-height:48px;border:1px dashed var(--accent);background:var(--surface);color:var(--accent-d);border-radius:12px;font-size:15px;font-weight:600;padding:0 14px;display:flex;align-items:center;justify-content:center;text-decoration:none;width:100%}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div><a id="torna-menu" class="brand" href="officina.html">‹ Menu</a><span class="hdr-title">Storico veicolo</span></div>
+  <button id="utente" class="btn-back" type="button" hidden></button>
+</div>
+<div class="wrap">
+  <div id="demo" class="demo" hidden>Anteprima con dati di prova.</div>
+  <section class="card">
+    <form id="f" autocomplete="off" novalidate>
+      <label for="targa">Targa del veicolo (o cifre del telaio)</label>
+      <div class="cerca"><input id="targa" type="text" autocapitalize="characters" maxlength="17" placeholder="GJ816RZ"><button id="vai" type="submit">Cerca</button></div>
+    </form>
+    <div class="aiuto">Si vedono i lavori registrati nel gestionale dal 28/12/2026. Quelli di prima sono su ProMEK: chiedi in ufficio.</div>
+  </section>
+  <div id="stato" class="notice" role="status" hidden></div>
+  <div id="esito" hidden style="display:flex;flex-direction:column;gap:12px">
+    <section class="card testa" id="testa"></section>
+    <div id="schede" style="display:flex;flex-direction:column;gap:12px"></div>
+  </div>
+</div>
+
+<script src="operatore.js"></script>
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
+const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const num = n => String(Math.round((Number(n) || 0) * 100) / 100).replace('.', ',');
+  const pul = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let op = null, ufficio = false, giro = 0;
+
+  // ---------- accesso: i ragazzi con il loro nome, l'ufficio con il login del gestionale ----------
+  async function accedi(){
+    if (DEMO){ op = { token:'demo', nome:'Marco' }; }
+    else {
+      let s = null;
+      try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
+      if (s && !Operatore.attuale()){ ufficio = true; op = null; }
+      else { ufficio = false; op = await Operatore.richiedi(_sb); }
+    }
+    $('utente').textContent = ufficio ? 'Ufficio' : Operatore.etichetta(op.nome);
+    $('utente').hidden = false; $('utente').disabled = ufficio;
+    if (ufficio) $('torna-menu').href = 'index.html';
+  }
+  $('utente').addEventListener('click', async () => {
+    if (ufficio || DEMO) return;
+    if (!window.confirm('Esco e cambio utente su questo dispositivo?')) return;
+    await Operatore.esci(_sb); op = null; $('utente').hidden = true; await accedi();
+  });
+  async function chiama(fn, args){
+    if (DEMO) return finto(fn, args);
+    try {
+      const r = await _sb.rpc(fn, Object.assign({ p_token: ufficio ? null : op.token }, args));
+      if (r.error){
+        if (/SESSIONE_NON_VALIDA/.test(r.error.message || '')){
+          if (ufficio){ location.replace('login.html?next=' + encodeURIComponent('storico-officina.html' + location.search)); return null; }
+          Operatore.dimentica(); op = null; $('utente').hidden = true; await accedi(); return chiama(fn, args);
+        }
+        return null;
+      }
+      return r.data || {};
+    } catch(e){ return null; }
+  }
+  function stato(t){ $('stato').textContent = t; $('stato').hidden = !t; }
+
+  // ---------- ricerca ----------
+  async function cerca(t){
+    t = pul(t); $('targa').value = t; $('esito').hidden = true;
+    if (t.length < 4){ stato('Scrivi la targa (almeno 4 caratteri).'); return; }
+    const io = ++giro; stato('Cerco ' + t + '…'); $('vai').disabled = true;
+    const d = await chiama('sto_veicolo', { p_targa: t });
+    $('vai').disabled = false;
+    if (io !== giro) return;
+    if (!d || !d.ok){ stato((d && d.errore) || 'Storico non disponibile. Controlla la connessione e riprova.'); return; }
+    try { history.replaceState(null, '', 'storico-officina.html?targa=' + encodeURIComponent(t)); } catch(e){}
+    disegna(d);
+  }
+  function disegna(d){
+    const n = d.schede.length;
+    $('testa').innerHTML = '<div class="tg">' + esc(d.targa) + '</div>'
+      + (d.modello ? '<div class="m" style="font-size:16px;font-weight:700;color:var(--text)">' + esc(d.modello) + '</div>' : '')
+      + '<div class="m">' + (n ? (n === 1 ? '1 scheda' : n + ' schede') + ' nel gestionale' + (d.ore_tot > 0 ? ' · ' + num(d.ore_tot) + ' ore in tutto' : '') : 'Nessun lavoro registrato nel gestionale per questa targa.') + '</div>'
+      + (d.in_officina ? '<a class="link" style="margin-top:8px" href="lavorazione.html?id=' + encodeURIComponent(d.in_officina) + '">È in officina adesso: apri la scheda lavorazione</a>' : '');
+    $('schede').innerHTML = d.schede.map(s => {
+      const lav = (s.lavori || []).map(l => '<div class="voce">' + (l.fatto ? '<span class="fatto">✓</span> ' : '<span class="no">○</span> ') + esc(l.testo)
+        + '<small>' + (l.fatto ? 'fatto' + (l.da ? ' da ' + esc(l.da) : '') : 'non segnato come fatto') + (l.aggiunto ? ' · lavoro in più' : '') + '</small></div>').join('');
+      const giorni = (s.giorni || []).map(g => '<div class="voce"><b>' + esc(g.quando) + '</b> · ' + (g.ore || []).map(o => esc(o.chi) + ' ' + num(o.ore) + ' h').join(', ')
+        + (g.km ? ' · ' + Number(g.km).toLocaleString('it-IT') + ' km' : '') + (g.note ? '<small>' + esc(g.note) + '</small>' : '') + '</div>').join('');
+      const tot = (s.persone || []).reduce((a, p) => a + (Number(p.ore) || 0), 0);
+      const persone = (s.persone || []).map(p => '<span>' + esc(p.chi) + ' ' + num(p.ore) + ' h</span>').join('') + ((s.persone || []).length > 1 ? '<span class="tot">Totale ' + num(tot) + ' h</span>' : '');
+      const ric = (s.ricambi || []).map(r => '<div class="voce">' + esc(r.qty) + ' × ' + esc(r.descrizione || '') + '<small>' + [r.codice, r.quando].filter(Boolean).map(esc).join(' · ') + '</small></div>').join('');
+      return '<section class="card"><h2>Scheda ' + esc(s.numero) + ' <small>' + esc(s.data || '') + (s.km ? ' · ' + Number(s.km).toLocaleString('it-IT') + ' km' : '') + '</small>'
+        + '<span class="seg ' + (s.aperta ? 'w' : 'g') + '" style="margin-left:auto">' + (s.aperta ? 'aperta' : 'chiusa') + '</span></h2>'
+        + (s.richiesti && !lav ? '<div><div class="lab">Lavori richiesti</div><div style="overflow-wrap:anywhere">' + esc(s.richiesti) + '</div></div>' : '')
+        + (lav ? '<div><div class="lab">Lavori</div><div class="gruppo">' + lav + '</div></div>' : '')
+        + '<div><div class="lab">Ore segnate</div>' + (giorni ? '<div class="persone" style="margin-bottom:8px">' + persone + '</div><div class="gruppo">' + giorni + '</div>' : '<div class="aiuto">Nessuna ora segnata.</div>') + '</div>'
+        + (ric ? '<div><div class="lab">Ricambi</div><div class="gruppo">' + ric + '</div></div>' : '')
+        + '</section>';
+    }).join('');
+    stato(''); $('esito').hidden = false;
+  }
+  $('f').addEventListener('submit', ev => { ev.preventDefault(); cerca($('targa').value); });
+  $('targa').addEventListener('input', () => { const v = pul($('targa').value); if (v !== $('targa').value) $('targa').value = v; });
+
+  // ---------- dati di prova per l'anteprima ----------
+  function finto(fn, a){
+    if (a.p_targa === 'ZZ000ZZ') return { ok:true, targa:a.p_targa, modello:'', in_officina:null, ore_tot:0, schede:[] };
+    return { ok:true, targa:a.p_targa, modello:'PEUGEOT 208 1.4 HDi', in_officina:'1', ore_tot:6.5, schede:[
+      { numero:'27/0012', data:'04/01/2027', km:148200, aperta:true, richiesti:'tagliando, freni',
+        lavori:[{ testo:'Tagliando', fatto:true, da:'Davide' }, { testo:'Pastiglie freni posteriori', fatto:false }, { testo:'Bielletta barra', fatto:true, da:'Marco', aggiunto:true }],
+        giorni:[{ quando:'05/01/2027', km:148200, note:'Bielletta barra stabilizzatrice', ore:[{ chi:'Marco', ore:1 }] }, { quando:'04/01/2027', km:148200, note:'Tagliando — DA CONCLUDERE: pastiglie posteriori', ore:[{ chi:'Davide', ore:1.5 }, { chi:'Marco', ore:0.5 }] }],
+        persone:[{ chi:'Davide', ore:1.5 }, { chi:'Marco', ore:1.5 }],
+        ricambi:[{ descrizione:'OLIO MOTORE 5W-30', codice:'', qty:'4', quando:'04/01' }, { descrizione:'BIELLETTA STAB.ANT.DX/SX', codice:'SKF VKDS343001', qty:'1', quando:'05/01' }] },
+      { numero:'26/1140-R', data:'29/12/2026', km:146900, aperta:false, richiesti:'frizione', lavori:[],
+        giorni:[{ quando:'29/12/2026', km:146900, note:'Sostituzione kit frizione e volano', ore:[{ chi:'Ivan', ore:3.5 }] }], persone:[{ chi:'Ivan', ore:3.5 }],
+        ricambi:[{ descrizione:'KIT FRIZIONE', codice:'LUK 624 3477 09', qty:'1', quando:'29/12' }] } ] };
+  }
+
+  (async function(){
+    $('demo').hidden = !DEMO;
+    await accedi();
+    const t = pul(new URLSearchParams(location.search).get('targa'));
+    if (t) cerca(t); else $('targa').focus();
+  })();
+})();
+</script>
+<script src="richieste.js?v=20261227"></script>
+</body>
+</html>

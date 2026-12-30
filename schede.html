@@ -58,7 +58,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
   background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
   box-shadow:var(--sh);margin-bottom:3px;
   display:grid;
-  grid-template-columns: 140px 180px minmax(170px,1.3fr) 118px minmax(150px,1fr) minmax(200px,2fr) 100px 124px;
+  grid-template-columns: 140px 180px minmax(170px,1.3fr) 118px minmax(150px,1fr) minmax(200px,2fr) 100px 162px;
   align-items:stretch;gap:0;
   cursor:pointer;transition:box-shadow .15s,transform .12s;
   text-decoration:none;color:inherit;overflow:hidden;
@@ -616,6 +616,13 @@ async function eliminaScheda(id, e){
   toast(`Scheda ${s.numero} eliminata`, 'ok');
 }
 
+// 30/12/2026: apre la scheda con la finestra "Manda la scheda al cliente" già pronta (testo, numero e mail si controllano lì)
+function mandaSchedaLista(id, e){
+  e.preventDefault();
+  e.stopPropagation();
+  window.open(urlScheda(`id=${id}&manda=1`), '_blank');
+}
+
 function stampaScheda(id, e){
   e.preventDefault();
   e.stopPropagation();
@@ -848,6 +855,7 @@ function rigaScheda(s){
     </div>
     <div class="sc-cell" onclick="event.preventDefault()"><div class="sc-azioni">
       <button onclick="stampaScheda('${s.id}',event)" title="Stampa" aria-label="Stampa">🖨</button>
+      <button onclick="mandaSchedaLista('${s.id}',event)" title="Manda la scheda al cliente (WhatsApp dell'officina o mail)" aria-label="Manda la scheda al cliente">📨</button>
       <button onclick="promekScheda('${s.id}',event)" title="Scrivi su ProMEK (fattura o documento non fiscale)" aria-label="Scrivi su ProMEK">📤</button>
       <button class="del" onclick="eliminaScheda('${s.id}',event)" title="Elimina" aria-label="Elimina">🗑</button>
     </div></div>

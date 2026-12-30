@@ -66,6 +66,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
 .vei-top{display:flex;gap:10px;align-items:flex-start}
 .vei .t{flex:1;min-width:0}
 .vei .tg{font-weight:800;font-size:20px;letter-spacing:.05em;font-variant-numeric:tabular-nums}
+.vei .tg-mod{font-size:16px;font-weight:700;letter-spacing:0;margin-left:6px;overflow-wrap:anywhere}
 .vei .m{color:var(--text-m);font-size:13px;overflow-wrap:anywhere}
 .vei .m a{color:var(--accent-d);font-weight:600}
 .vei .azioni{display:flex;gap:8px;flex-wrap:wrap}
@@ -150,7 +151,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
         <label for="targa">Targa (o telaio, se non è targato) — controlla che sia giusta</label>
         <input id="targa" type="text" autocapitalize="characters" placeholder="GJ816RZ" maxlength="17">
       </div>
-      <div id="mod-vei-box" hidden><label for="mod-vei">Modello del veicolo</label><input id="mod-vei" type="text" maxlength="60" placeholder="Es. Trafic, Movano"><div class="aiuto">Con le sole cifre del telaio il modello non si trova da solo: scrivilo qui.</div></div>
+      <div id="mod-vei-box"><label for="mod-vei">Nome del veicolo (marca e modello)</label><input id="mod-vei" type="text" maxlength="60" placeholder="Es. Renault Trafic, Fiat Ducato"><div class="aiuto" id="mod-vei-aiuto">Se lo conosciamo già compare da solo: se manca o è sbagliato, scrivilo.</div></div>
       <div><label for="cliente">Cliente</label><input id="cliente" type="text" maxlength="120" placeholder="Se lo sai: cognome e nome o ditta"></div>
       <div><label for="km">Km</label><input id="km" type="text" inputmode="numeric" placeholder="84200" maxlength="7"></div>
       <div><div class="lab">Lavori da fare, uno per riga</div><div id="note-lista"></div></div>
@@ -348,7 +349,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('vendita').checked = x.tipo === 'telaio' && targa.length === 17;
     $('passo1').hidden = true; $('passo2').hidden = false; mostraEsito('');
     $('anteprima').hidden = !anteprima; if (anteprima) $('anteprima').src = anteprima;
-    $('targa').value = targa; $('mod-vei').value = ''; modCercato = ''; campoModello(); $('km').value = ''; lavEntra.imposta();
+    $('targa').value = targa; $('mod-vei').value = ''; modCercato = ''; modAuto = ''; campoModello(); $('km').value = ''; lavEntra.imposta();
     $('cliente').value = cli ? cli.nome : ''; $('passo-cerca').hidden = true;
     const l = $('letta');
     if (anteprima && targa){ l.className = 'esito ok'; l.hidden = false;
@@ -407,13 +408,17 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
 
   // Solo le ultime cifre del telaio: si apre il campo del modello (Gianluca, 29/12/2026)
   const soloCifre = t => /^\d{4,8}$/.test(t);
-  let modCercato = '', modTimer = 0;
+  // 30/12/2026 (chiesto da Davide): il nome del veicolo si vede e si scrive per tutti, non solo con le cifre del telaio
+  let modCercato = '', modTimer = 0, modAuto = '';
   function campoModello(){
     const t = $('targa').value, si = soloCifre(t);
-    $('mod-vei-box').hidden = !si; clearTimeout(modTimer);
-    if (!si){ $('mod-vei').value = ''; modCercato = ''; return; }
+    $('mod-vei-aiuto').textContent = si ? 'Con le sole cifre del telaio il modello non si trova da solo: scrivilo qui.' : 'Se lo conosciamo già compare da solo: se manca o è sbagliato, scrivilo.';
+    clearTimeout(modTimer);
     if (modCercato === t) return;
-    modTimer = setTimeout(async () => { modCercato = t; const r = await chiama('veicolo_modello', { p_targa: t }, true); if (r && r.ok && r.modello && $('targa').value === t && !$('mod-vei').value) $('mod-vei').value = r.modello; }, 400);
+    if (modAuto && $('mod-vei').value === modAuto) $('mod-vei').value = '';     // quello messo da noi valeva per la targa di prima
+    modAuto = ''; modCercato = '';
+    if (t.length < 5 && !si) return;
+    modTimer = setTimeout(async () => { modCercato = t; const r = await chiama('veicolo_modello', { p_targa: t }, true); if (r && r.ok && r.modello && $('targa').value === t && !$('mod-vei').value) $('mod-vei').value = modAuto = r.modello; }, 400);
   }
   $('targa').addEventListener('input', campoModello);
 
@@ -423,7 +428,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     const telaio = $('telaio').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (telaio && telaio.length !== 17){ mostraEsito('Il telaio deve avere 17 caratteri: ne hai scritti ' + telaio.length + '.', 'bad'); $('telaio').focus(); return; }
     if (targa.length < 4 && !telaio){ mostraEsito('Controlla la targa: non sembra completa.', 'bad'); $('targa').focus(); return; }
-    const modVei = soloCifre(targa) ? $('mod-vei').value.trim() : '';
+    const modVei = $('mod-vei').value.trim();
     if (soloCifre(targa) && modVei.length < 2){ campoModello(); mostraEsito('Scrivi il modello del veicolo: con le sole cifre del telaio non si capisce qual è.', 'bad'); $('mod-vei').focus(); return; }
     const kw = parseFloat($('kw').value.replace(',', '.'));
     const km = parseInt($('km').value, 10);
@@ -611,7 +616,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
         ? '<a href="scheda.html?id=' + encodeURIComponent(v.scheda_id) + '&t=' + Date.now() + '">scheda ' + esc(v.numero) + '</a>'
         : 'scheda ' + esc(v.numero || '?');
       const righe = [
-        [v.modello, v.cliente].filter(Boolean).map(esc).join(' · '),
+        esc(v.cliente || ''),
         scheda + ' · ' + quando(v) + ' (' + esc(v.entrato) + ', ' + esc(v.da) + ')',
         (v.ore > 0 ? oreTxt(v.ore) + ' h segnate, ultime il ' + esc(v.ultimo || '') : 'nessuna ora segnata') + (v.problema ? ' · ' + esc(v.problema) : '')
       ].filter(Boolean).map(x => '<div class="m">' + x + '</div>').join('');
@@ -628,6 +633,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
                + '<a class="az" href="magazzino.html?targa=' + tq + '&da=ingresso">Ricambi dal magazzino</a>'
                + (v.chiusa ? '' : '<button type="button" data-mod="' + v.id + '">Modifica ingresso</button>')
                + '<details class="altro"><summary>Altro</summary><div class="azioni">'
+               + '<a class="az" href="storico-officina.html?targa=' + tq + '">Storico del veicolo</a>'
                + '<button type="button" class="via" data-esce="' + v.id + '">Uscito</button>'
                + (ufficio && v.foto ? '<button type="button" data-foto="' + esc(v.foto) + '">Foto</button>' : '')
                + (v.mio || ufficio ? '<button type="button" data-annulla="' + v.id + '">Registrato per sbaglio</button>' : '')
@@ -636,13 +642,13 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       if (modId === v.id && !giro) return '<li class="vei"><form data-modf="' + v.id + '" autocomplete="off" novalidate style="display:flex;flex-direction:column;gap:10px">'
         + '<b>Modifica ingresso di ' + esc(v.targa) + '</b>'
         + '<div><label for="mod-targa">Targa</label><input id="mod-targa" type="text" maxlength="17" autocapitalize="characters" value="' + esc(v.targa) + '" style="text-transform:uppercase;font-weight:700"></div>'
-        + '<div id="mod-mv-box"' + (soloCifre(v.targa) ? '' : ' hidden') + '><label for="mod-mv">Modello del veicolo</label><input id="mod-mv" type="text" maxlength="60" placeholder="Es. Trafic, Movano" value="' + (soloCifre(v.targa) ? esc(v.modello || '') : '') + '"></div>'
+        + '<div id="mod-mv-box"><label for="mod-mv">Nome del veicolo (marca e modello)</label><input id="mod-mv" type="text" maxlength="60" placeholder="Es. Renault Trafic, Fiat Ducato" value="' + esc(v.modello || '') + '"></div>'
         + '<div><label for="mod-km">Km</label><input id="mod-km" type="text" inputmode="numeric" maxlength="7" value="' + esc(v.km || '') + '"></div>'
         + '<div><div class="lab">Lavori da fare, uno per riga</div><div id="mod-note"></div></div>'
         + '<label class="spunta"><input id="mod-vend" type="checkbox"' + (v.vendita ? ' checked' : '') + '> <span>Veicolo in vendita (scheda sulla commessa Vendite)</span></label>'
         + '<div class="esito bad" id="mod-err" role="alert" hidden></div>'
         + '<div class="azioni"><button type="submit">Salva</button><button type="button" data-mod="">Annulla</button></div></form></li>';
-      return '<li class="vei"><div class="vei-top"><div class="t"><div class="tg">' + esc(v.targa) + '</div>' + (segni ? '<div>' + segni + '</div>' : '') + righe + '</div></div><div class="azioni">' + azioni + '</div></li>';
+      return '<li class="vei"><div class="vei-top"><div class="t"><div class="tg">' + esc(v.targa) + (v.modello ? ' <span class="tg-mod">' + esc(v.modello) + '</span>' : '') + '</div>' + (segni ? '<div>' + segni + '</div>' : '') + righe + '</div></div><div class="azioni">' + azioni + '</div></li>';
     }).join('') : '<li class="empty">Nessun veicolo registrato in officina.</li>';
 
     // elenco dei lavori nel modulo "Modifica ingresso"
@@ -665,7 +671,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     }
   }
 
-  $('lista').addEventListener('input', ev => { if (ev.target.id === 'mod-targa') $('mod-mv-box').hidden = !soloCifre(ev.target.value.replace(/[^A-Za-z0-9]/g, '')); });
+
   $('lista').addEventListener('submit', async ev => {
     const f = ev.target.closest('form[data-modf]'); if (!f) return;
     ev.preventDefault();
@@ -678,8 +684,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (!r.ok){ $('mod-err').textContent = r.errore || 'Non salvato.'; $('mod-err').hidden = false; return; }
     const vEra = (dati.veicoli || []).find(x => x.id === f.dataset.modf), vend = $('mod-vend').checked;
     if (vEra && vend !== !!vEra.vendita){ const m = await chiama('ing_vendita', { p_id: f.dataset.modf, p_vendita: vend }, true); if (!m || !m.ok){ $('mod-err').textContent = 'Il resto è salvato, il passaggio ' + (vend ? 'a Vendite' : 'a Officina') + ' no: ' + (m && m.errore || 'riprova.'); $('mod-err').hidden = false; return; } }
-    const mv = soloCifre(targa) ? $('mod-mv').value.trim() : '';
-    if (mv){ const m = await chiama('veicolo_modello', { p_targa: targa, p_modello: mv }, true); if (!m || !m.ok){ $('mod-err').textContent = 'Il resto è salvato, il modello no: ' + (m && m.errore || 'riprova.'); $('mod-err').hidden = false; return; } }
+    const mv = $('mod-mv').value.trim();
+    if (mv && mv !== (vEra && vEra.modello || '')){ const m = await chiama('veicolo_modello', { p_targa: targa, p_modello: mv }, true); if (!m || !m.ok){ $('mod-err').textContent = 'Il resto è salvato, il modello no: ' + (m && m.errore || 'riprova.'); $('mod-err').hidden = false; return; } }
     modId = ''; toast('Ingresso di ' + targa + ' aggiornato.'); await carica(true); disegna();
   });
   $('lista').addEventListener('click', async ev => {

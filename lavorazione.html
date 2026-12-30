@@ -137,6 +137,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
   <div id="tutto" hidden style="display:flex;flex-direction:column;gap:12px">
     <section class="card testa" id="testa"></section>
     <div id="chiusa" class="notice" hidden>La scheda è chiusa: si può solo guardare. Per aggiungere qualcosa l'ufficio deve riaprirla.</div>
+    <a id="sto-link" class="link grigio" href="storico-officina.html">Storico del veicolo: lavori e ore di prima</a>
     <div id="resta" class="notice" hidden></div>
 
     <section class="card">
@@ -255,6 +256,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('testa').innerHTML = '<div class="tg">' + esc(d.targa) + '</div>'
       + [d.modello, 'Scheda ' + d.numero + (d.km ? ' · ' + Number(d.km).toLocaleString('it-IT') + ' km' : ''), d.entrato ? (d.uscito ? 'Già uscito. ' : '') + 'Entrato il ' + d.entrato + (d.entrato_da ? ' (' + d.entrato_da + ')' : '') : '']
         .filter(Boolean).map(x => '<div class="m">' + esc(x) + '</div>').join('');
+    $('sto-link').href = 'storico-officina.html?targa=' + encodeURIComponent(d.targa || '');
     $('resta').hidden = !d.resta; $('resta').textContent = d.resta ? 'Dall\'ultimo rapportino resta da fare: ' + d.resta : '';
     const tot = d.lavori.length, fatti = d.lavori.filter(l => l.fatto).length;
     $('conta').textContent = tot ? fatti + ' di ' + tot : ''; $('conta').className = 'conta' + (tot && fatti === tot ? ' ok' : '');
