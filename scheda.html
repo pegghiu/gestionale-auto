@@ -2417,6 +2417,10 @@ function toggleResoScheda(btn){
   document.getElementById('mr-prezzo').textContent  = (prezzo).toFixed(2);
   document.getElementById('mr-rap').textContent     = rapNumero;
   document.getElementById('mr-motivo').value        = 'difettoso';
+  // Predefiniti dei resi (30/12/2026): non conforme, destinatario, assegnato
+  document.getElementById('mr-causale').value       = 'Reso non conforme';
+  document.getElementById('mr-mezzo').value         = 'destinatario';
+  document.getElementById('mr-porto').value         = 'Assegnato';
   document.getElementById('mr-note').value          = '';
 
   // Popola operatori con default da localStorage
@@ -2433,6 +2437,10 @@ function toggleResoScheda(btn){
     if (ddt && _mrCtx) {
       _mrCtx.ddt_id = ddt.id;
       _mrCtx.ddt_numero = ddt.numero_ddt || ddt.email_oggetto || '';
+      _mrCtx.ddt_numero_bolla = ddt.ddt_estratto?.numero || '';
+      _mrCtx.ddt_data = String(ddt.ddt_estratto?.data || ddt.email_data || '').slice(0,10);
+      _mrCtx.ddt_riga = ddt._riga;
+      _mrCtx.costo_netto = ddt._costo_netto || 0;
       _mrCtx.fornitore_nome = ddt.fornitore_nome || ddt.ddt_estratto?.fornitore || '';
       document.getElementById('mr-ddt-info').style.display = '';
       document.getElementById('mr-ddt-num').textContent = _mrCtx.ddt_numero;
@@ -2464,22 +2472,27 @@ async function _cercaDdtOrigine(codice){
       .limit(50);
     if (error || !data) return null;
 
-    // Scorri i DDT più recenti e trova quello con righe.codice === codice
+    // Scorri i DDT più recenti e trova quello con righe.codice === codice;
+    // se più bolle hanno lo stesso codice, vale quella della targa di questa scheda
     const cTarget = codice.trim().toUpperCase();
+    const targa = String((typeof SL !== 'undefined' && SL.targa) || '').toUpperCase();
+    let trovato = null;
     for (const d of data) {
       const righe = d.ddt_estratto?.righe || [];
-      const match = righe.find(r =>
-        String(r.codice||'').trim().toUpperCase() === cTarget
-      );
-      if (match) {
-        return {
-          ...d,
-          numero_ddt: d.ddt_estratto?.numero_ddt || '',
-          fornitore_nome: d.ddt_estratto?.fornitore || ''
-        };
-      }
+      const i = righe.findIndex(r => String(r.codice||'').trim().toUpperCase() === cTarget);
+      if (i < 0) continue;
+      const cand = {
+        ...d,
+        numero_ddt: d.ddt_estratto?.numero || '',
+        fornitore_nome: d.ddt_estratto?.fornitore || '',
+        _riga: i,
+        _costo_netto: parseFloat(righe[i].prezzo_netto) || 0
+      };
+      const stessaTarga = targa && String(d.targa_estratta || d.ddt_estratto?.targa || '').toUpperCase() === targa;
+      if (stessaTarga) return cand;
+      if (!trovato) trovato = cand;
     }
-    return null;
+    return trovato;
   } catch(e){
     console.warn('_cercaDdtOrigine:', e);
     return null;
@@ -2490,7 +2503,11 @@ async function _cercaDdtOrigine(codice){
 async function confermaModalReso(){
   if (!_mrCtx) { chiudiModalReso(); return; }
 
-  const motivo    = document.getElementById('mr-motivo').value;
+  const causale   = document.getElementById('mr-causale').value || 'Reso non conforme';
+  const mezzo     = document.getElementById('mr-mezzo').value || 'destinatario';
+  const porto     = document.getElementById('mr-porto').value || 'Assegnato';
+  // il vecchio "motivo" (usato dalla pagina Resi) si ricava dalla causale
+  const motivo    = causale === 'Reso difettoso' ? 'difettoso' : causale === 'Reso non conforme' ? 'sbagliato' : 'altro';
   const note      = document.getElementById('mr-note').value.trim();
   const operatore = document.getElementById('mr-operatore').value;
 
@@ -2540,21 +2557,34 @@ async function confermaModalReso(){
     costo_acquisto: ctx.prezzo || 0,    // prezzo della riga rapportino come da requisito
     importo_atteso: importo_atteso,
     motivo: motivo,
+    causale: causale,
     note: note || null,
     stato: 'da_rendere',
     segnalato_da: operatore || null
   };
 
+  let resoId = null;
   try {
-    const { error: insErr } = await _sb
+    const { data: insData, error: insErr } = await _sb
       .from('resi_fornitore')
-      .insert(insertPayload);
+      .insert(insertPayload)
+      .select('id')
+      .single();
     if (insErr) throw insErr;
+    resoId = insData && insData.id;
   } catch(e){
     console.error('Insert resi_fornitore:', e);
     toast('Errore creazione reso — vedi console', 'err');
     return;
   }
+
+  // 3-bis) DDT di reso in bozza (pagina DDT emessi): il pezzo entra nella bozza aperta per lo stesso
+  // fornitore con le stesse scelte, oppure ne nasce una nuova. Il riferimento della bolla di origine
+  // lo stampa la pagina DDT emessi dai campi ddt_numero / ddt_data della riga.
+  let ddtResoOk = false;
+  try {
+    ddtResoOk = await _resoInDdtEmesso(ctx, { causale, mezzo, porto, numeroReso, resoId });
+  } catch(e){ console.error('DDT di reso:', e); }
 
   // 4) Rimuovi la riga dal rapportino (Opzione A — rapportino pulito)
   const rap = SL.rapportini.find(r => (r.numero||'') === ctx.rapNumero);
@@ -2608,7 +2638,51 @@ async function confermaModalReso(){
 
   // 7) Chiudi modal + toast finale
   chiudiModalReso();
-  toast(`🔄 Reso ${numeroReso} creato (€ ${importo_atteso.toFixed(2)})`, 'ok');
+  toast(`🔄 Reso ${numeroReso} creato (€ ${importo_atteso.toFixed(2)})` + (ddtResoOk ? ' — aggiunto al DDT di reso in bozza' : ''), 'ok');
+  if (!ddtResoOk) toast('Il DDT di reso non è stato preparato: fallo dalla pagina DDT emessi', 'err');
+}
+
+// Fornitori abituali per i resi (stessi dati della pagina DDT emessi)
+const _RESO_FORNITORI = [
+  { test:/b\.?\s?l\.?\s?m/i, v:{ dest_nome:'BLM SPA', dest_indirizzo:'VIA EINSTEIN 2', dest_cap:'46051', dest_citta:'SAN GIORGIO BIGARELLO', dest_provincia:'MN', dest_piva:'01602630202', dest_cf:'01602630202' } }
+];
+async function _resoInDdtEmesso(ctx, o){
+  const bolla = ctx.ddt_numero_bolla || '';
+  const txt = (ctx.fornitore_nome || '') + ' ' + (/^BL\//.test(bolla) ? 'BLM' : '');
+  const noto = _RESO_FORNITORI.find(f => f.test.test(txt));
+  const dest = noto ? noto.v : { dest_nome: (ctx.fornitore_nome && !/paghera/i.test(ctx.fornitore_nome)) ? ctx.fornitore_nome : '' };
+  const riga = {
+    codice: ctx.codice || '', descrizione: ctx.descrizione || '', qty: ctx.qty || 1, um: 'NR',
+    prezzo: Math.round(((ctx.costo_netto || ctx.prezzo || 0)) * 100) / 100, sconto: 0,   // valore del reso: costo netto della bolla, se trovata
+    reso_numero: o.numeroReso, scheda_numero: (typeof SL !== 'undefined' && SL.numero) || ''
+  };
+  if (ctx.ddt_id) { riga.ddt_id = ctx.ddt_id; riga.ddt_riga = ctx.ddt_riga; riga.ddt_numero = bolla; riga.ddt_data = ctx.ddt_data || ''; }
+  const imp = righe => Math.round(righe.reduce((s2, r) => s2 + (parseFloat(r.qty)||0) * (parseFloat(r.prezzo)||0) * (1 - (parseFloat(r.sconto)||0)/100), 0) * 100) / 100;
+
+  const { data: bozze, error: e1 } = await _sb.from('ddt_emessi').select('id,righe')
+    .eq('stato', 'bozza').eq('dest_tipo', 'fornitore').eq('dest_nome', dest.dest_nome)
+    .eq('causale', o.causale).eq('trasporto_a_cura', o.mezzo).eq('porto', o.porto)
+    .order('created_at', { ascending: false }).limit(1);
+  if (e1) throw e1;
+  let ddtId = null;
+  if (bozze && bozze.length) {
+    // le righe della stessa bolla restano vicine, così il riferimento compare una volta sola
+    const righe = (bozze[0].righe || []).slice();
+    let pos = -1;
+    righe.forEach((r, i) => { if (riga.ddt_id && r.ddt_id === riga.ddt_id) pos = i; });
+    if (pos >= 0) righe.splice(pos + 1, 0, riga); else righe.push(riga);
+    const { error: e2 } = await _sb.from('ddt_emessi').update({ righe: righe, imponibile: imp(righe) }).eq('id', bozze[0].id);
+    if (e2) throw e2;
+    ddtId = bozze[0].id;
+  } else {
+    const rec = Object.assign({ dest_tipo: 'fornitore', causale: o.causale, trasporto_a_cura: o.mezzo, porto: o.porto,
+      targa: String((typeof SL !== 'undefined' && SL.targa) || '').toUpperCase(), righe: [riga], imponibile: imp([riga]), creato_da: 'scheda' }, dest);
+    const { data: nuovo, error: e3 } = await _sb.from('ddt_emessi').insert(rec).select('id').single();
+    if (e3) throw e3;
+    ddtId = nuovo.id;
+  }
+  if (o.resoId && ddtId) await _sb.from('resi_fornitore').update({ ddt_emesso_id: ddtId }).eq('id', o.resoId);
+  return true;
 }
 
 // Chiudi modal con tasto ESC
@@ -6943,6 +7017,25 @@ init();
       <div style="display:flex;flex-direction:column;gap:10px">
 
         <label style="display:flex;flex-direction:column;gap:4px;font-size:12px">
+          <span style="color:var(--text-m);font-weight:600">Causale del reso</span>
+          <select id="mr-causale" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:13px">
+            <option>Reso</option><option>Reso non conforme</option><option>Reso difettoso</option><option>Reso in garanzia</option>
+            <option>Reso cauzione</option><option>Reso conto rotazione</option><option>Reso conto riparazione</option><option>Reso conto vendita</option>
+          </select>
+        </label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px">
+            <span style="color:var(--text-m);font-weight:600">Mezzo</span>
+            <select id="mr-mezzo" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:13px"><option value="destinatario">Destinatario</option><option value="mittente">Mittente</option><option value="vettore">Vettore</option></select>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px">
+            <span style="color:var(--text-m);font-weight:600">Porto</span>
+            <select id="mr-porto" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:13px"><option>Assegnato</option><option>Non assegnato</option></select>
+          </label>
+        </div>
+
+        <!-- Vecchio "Motivo del reso": nascosto dal 30/12/2026, lo ricava da solo la causale (serve ancora alla pagina Resi) -->
+        <label style="display:none;flex-direction:column;gap:4px;font-size:12px">
           <span style="color:var(--text-m);font-weight:600">Motivo del reso</span>
           <select id="mr-motivo" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:13px">
             <option value="difettoso">Difettoso</option>
@@ -6968,7 +7061,7 @@ init();
       </div>
 
       <div style="background:#FFF8E1;border:1px solid #FFD54F;border-radius:6px;padding:8px 10px;margin-top:14px;font-size:11px;color:#5D4037;line-height:1.5">
-        ⚠️ Confermando, il ricambio verrà <strong>rimosso</strong> dal rapportino e i totali ricalcolati. Il reso resterà tracciato nella pagina <strong>Resi</strong> finché il fornitore non emette la nota di credito.
+        ⚠️ Confermando, il ricambio verrà <strong>rimosso</strong> dal rapportino e i totali ricalcolati. Il reso resterà tracciato nella pagina <strong>Resi</strong> finché il fornitore non emette la nota di credito, e il pezzo entra in un <strong>DDT di reso in bozza</strong> (pagina DDT emessi) con il riferimento della bolla di origine.
       </div>
 
     </div>

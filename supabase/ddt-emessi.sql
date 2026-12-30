@@ -182,3 +182,7 @@ grant execute on function public.ddt_emesso_annulla(uuid) to authenticated;
 alter table public.ddt_emessi add column if not exists porto text not null default 'Assegnato';
 alter table public.ddt_emessi drop constraint if exists ddt_emessi_porto_check;
 alter table public.ddt_emessi add constraint ddt_emessi_porto_check check (porto in ('Assegnato','Non assegnato'));
+
+-- 30/12/2026 (3): il reso segnato dalla scheda porta la causale del DDT e il DDT emesso in cui è finito
+alter table public.resi_fornitore add column if not exists causale text;
+alter table public.resi_fornitore add column if not exists ddt_emesso_id uuid references public.ddt_emessi(id) on delete set null;
