@@ -55,8 +55,19 @@ details summary{cursor:pointer;font-weight:600}
     <div class="card">
       <h2 id="saluto">Buongiorno</h2>
       <p id="cosa" class="sub"></p>
+      <div id="pren" class="msg" style="background:#f4f1eb;font-weight:400" hidden></div>
       <p>Per fare prima al ritiro, inserisca qui i suoi dati e le foto di <b>patente</b> e <b>carta d'identità</b>. Servono pochi minuti.</p>
       <div class="msg ok" id="gia" hidden>Abbiamo già ricevuto i suoi dati. Se deve correggere qualcosa può compilare e inviare di nuovo.</div>
+    </div>
+    <div class="card" id="modBox" hidden>
+      <details id="modDet"><summary>Vuole cambiare date o orari?</summary>
+        <div style="display:grid;gap:10px;margin-top:10px">
+          <div class="row"><label>Ritiro (data)<input id="modDal" type="date"></label><label>Ora ritiro<input id="modOraDal" type="time"></label></div>
+          <div class="row"><label>Riconsegna (data)<input id="modAl" type="date"></label><label>Ora riconsegna<input id="modOraAl" type="time"></label></div>
+          <input type="hidden" id="modLibero">
+          <div class="msg" id="modMsg" hidden></div>
+        </div>
+      </details>
     </div>
     <div class="card">
       <h2>Chi guida</h2>
@@ -101,7 +112,7 @@ details summary{cursor:pointer;font-weight:600}
       <button class="btn" type="submit" id="invia">Invia i dati</button>
     </div>
   </form>
-  <div class="card" id="grazie" hidden><h2>Grazie, dati ricevuti ✓</h2><p>Al ritiro le basterà portare con sé patente e documento. A presto, Paghera Auto.</p></div>
+  <div class="card" id="grazie" hidden><h2>Grazie, dati ricevuti ✓</h2><p id="grazieMod" hidden></p><p>Al ritiro le basterà portare con sé patente e documento. A presto, Paghera Auto.</p></div>
 
   <!-- ====== UFFICIO ====== -->
   <div id="ufficio" hidden style="display:grid;gap:14px">
@@ -125,6 +136,7 @@ details summary{cursor:pointer;font-weight:600}
   var CAMPI=[['nome','Nome e cognome'],['tel','Telefono'],['email','Email'],['cf','Codice fiscale'],['natoIl','Nato il'],['natoA','Luogo di nascita'],['natoProv','Prov. nascita'],
     ['resVia','Via / piazza'],['resCivico','Numero'],['resComune','Comune'],['resCap','CAP'],['resProv','Provincia'],
     ['patente','Patente N°'],['patCat','Categoria'],['patenteDa','Rilasciata da'],['patenteData','Data rilascio'],['patenteScad','Valida fino al'],
+    ['modDal','Cambio richiesto: ritiro'],['modOraDal','Cambio richiesto: ora ritiro'],['modAl','Cambio richiesto: riconsegna'],['modOraAl','Cambio richiesto: ora riconsegna'],['modLibero','Veicolo libero in quelle date (quando è stato creato il link)'],
     ['azRagione','Ragione sociale'],['azPiva','Partita IVA'],['azSdi','SDI o PEC'],['azSede','Sede legale']];
   var MAIUSC=['cf','natoProv','resProv','patente','patCat'];
   var FOTO=[['patente_fronte','Patente · fronte'],['patente_retro','Patente · retro'],['ci_fronte','Carta d\'identità · fronte'],['ci_retro','Carta d\'identità · retro']];
@@ -133,13 +145,37 @@ details summary{cursor:pointer;font-weight:600}
 
   // ---------------- cliente ----------------
   if(m[1]==='c'){
-    var token=null, fatte={};
+    var token=null, fatte={}, pren=null;
+    var MODK=['modDal','modOraDal','modAl','modOraAl'];
+    function valutaMod(){
+      var box=$('#modMsg'); box.hidden=true; $('#modLibero').value='';
+      if(!pren) return null;
+      var v=MODK.map(function(k){return $('#'+k).value;});
+      if(v[0]===pren.dal&&v[1]===pren.od&&v[2]===pren.al&&v[3]===pren.oa) return null;
+      box.hidden=false; box.className='msg ko';
+      if(!v[0]||!v[1]||!v[2]||!v[3]){box.textContent='Indichi data e ora sia del ritiro sia della riconsegna.';return {err:box.textContent};}
+      var ini=v[0]+' '+v[1], fin=v[2]+' '+v[3], oggi=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+      if(v[0]<oggi){box.textContent='La data del ritiro è già passata.';return {err:box.textContent};}
+      if(fin<=ini){box.textContent='La riconsegna deve essere dopo il ritiro.';return {err:box.textContent};}
+      var occupato=(pren.occ||[]).some(function(o){return o&&o[0]<fin&&ini<o[1];});
+      $('#modLibero').value=occupato?'no':'si';
+      if(occupato){box.textContent='In quelle date il veicolo risulta già prenotato. Può inviare lo stesso: la modifica di date e orari verrà valutata in ufficio e la ricontatteremo.';}
+      else{box.className='msg ok';box.textContent='In quelle date il veicolo risulta libero: inviando i dati registriamo il cambio e glielo confermiamo.';}
+      return {libero:!occupato};
+    }
+    MODK.forEach(function(k){$('#'+k).addEventListener('change',valutaMod);});
     rpc('nol_apri',{p_dati:m[2],p_firma:m[3]}).then(function(r){
       if(!r||!r.ok){errore(r&&r.errore==='scaduto'?'Questo link è scaduto. Ci chiami allo 0376 639525 e gliene mandiamo uno nuovo.':'Il link non è valido. Riapra il link ricevuto da Paghera Auto oppure ci chiami allo 0376 639525.');return;}
       token=r.token; $('#attesa').hidden=true; $('#cliente').hidden=false;
       $('#saluto').textContent='Buongiorno'+(r.cliente?' '+r.cliente:'');
       $('#cosa').textContent='Noleggio'+(r.veicolo?' '+r.veicolo:'')+(r.dal?' dal '+itData(r.dal):'')+(r.al?' al '+itData(r.al):'');
       $('#gia').hidden=r.stato!=='inviato';
+      if(r.dal&&r.al){
+        pren={dal:String(r.dal).slice(0,10),al:String(r.al).slice(0,10),od:r.ora_dal||'',oa:r.ora_al||'',occ:Array.isArray(r.occ)?r.occ:[]};
+        var pb=$('#pren');pb.hidden=false;
+        pb.textContent='Prenotazione: ritiro '+itData(pren.dal)+(pren.od?' ore '+pren.od:'')+' · riconsegna '+itData(pren.al)+(pren.oa?' ore '+pren.oa:'')+'.';
+        $('#modDal').value=pren.dal;$('#modOraDal').value=pren.od;$('#modAl').value=pren.al;$('#modOraAl').value=pren.oa;$('#modBox').hidden=false;
+      }
     }).catch(function(){errore('Non riesco a collegarmi. Controlli la connessione e riapra il link.');});
     FOTO.forEach(function(f){
       var b=document.createElement('label');b.className='fo';b.id='fo_'+f[0];
@@ -167,6 +203,9 @@ details summary{cursor:pointer;font-weight:600}
       var dati={},manca=null;
       CAMPI.forEach(function(c){var el=$('#'+c[0]),v=(el.value||'').trim();if(MAIUSC.indexOf(c[0])>=0)v=v.toUpperCase();if(v)dati[c[0]]=v;if(!v&&el.required&&!manca)manca=[c[1],el];});
       if(manca){ko('Manca: '+manca[0]+'.',manca[1]);return;}
+      var mod=valutaMod();
+      if(mod&&mod.err){$('#modDet').open=true;ko(mod.err,$('#modDal'));return;}
+      if(!mod){MODK.concat(['modLibero']).forEach(function(k){delete dati[k];});}
       if(!/^[A-Z0-9]{16}$/.test(dati.cf)){ko('Il codice fiscale deve avere 16 caratteri.',$('#cf'));return;}
       var senza=FOTO.filter(function(f){return !fatte[f[0]];});
       if(senza.length){ko('Manca la foto: '+senza[0][1]+'.');$('#fo_'+senza[0][0]).scrollIntoView({block:'center'});return;}
@@ -175,6 +214,7 @@ details summary{cursor:pointer;font-weight:600}
       var b=$('#invia');b.disabled=true;b.textContent='Invio in corso…';
       rpc('nol_invia',{p_token:token,p_dati:dati}).then(function(r){
         if(!r||!r.ok)throw new Error('invio');
+        if(mod){var gm=$('#grazieMod');gm.hidden=false;gm.textContent=mod.libero?'Abbiamo registrato il cambio di date e orari: il veicolo risulta libero, glielo confermiamo noi.':'Abbiamo registrato la richiesta di cambio di date e orari: verrà valutata in ufficio e la ricontatteremo.';}
         $('#cliente').hidden=true;$('#grazie').hidden=false;window.scrollTo(0,0);
       }).catch(function(){b.disabled=false;b.textContent='Invia i dati';ko('Invio non riuscito. Controlli la connessione e riprovi.');});
     });

@@ -785,6 +785,7 @@ button.btn-blocked:hover{background:var(--ok)}
         <button class="btn btn-s btn-sm" type="button" onmousedown="aggiungiTestoDaMouse(event)" onclick="if(!window._riepAggDaMouse) aggiungiRigaTesto(); window._riepAggDaMouse=false" title="Una riga di solo testo, senza quantità né prezzo" style="margin-left:8px">+ Riga di testo</button>
         <button class="btn btn-s btn-sm" type="button" onclick="aggiungiRevisione()" title="Revisione: 80 € + 30 € di manodopera = 110 € IVA compresa" style="margin-left:8px">+ Revisione 110 €</button>
         <button class="btn btn-s btn-sm" type="button" onclick="prendiDalMagazzino()" title="Apre il magazzino con la targa di questa scheda: quello che prendi entra da solo nella scheda" style="margin-left:8px">📦 Prendi dal magazzino</button>
+        <button class="btn btn-s btn-sm" type="button" onclick="vsApri()" title="Vecchie schede e documenti di questo veicolo: scegli quali righe riportare in questa scheda" style="margin-left:8px">🗂 Da vecchia scheda</button>
         <div style="font-size:11px;color:var(--text-m)" id="riepInfoOverride"></div>
       </div>
     </div>
@@ -1149,6 +1150,19 @@ button.btn-blocked:hover{background:var(--ok)}
       <div id="clienteResults" style="display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto"></div>
     </div>
     <div class="mf"><button class="btn btn-p" id="moCliNuovo" onclick="nuovoCliente(document.getElementById('clienteSearch').value)">+ Nuovo cliente</button><button class="btn btn-p" id="moCliLibero" style="display:none" onclick="fattALibero()">Usa il nome scritto</button><button class="btn btn-s" onclick="chiudiMo('moCliente')">Chiudi</button></div>
+  </div>
+</div>
+
+<!-- ═══ MODAL STORICO DOCUMENTI: righe di una vecchia scheda da riportare in questa (30/12/2026) ═══ -->
+<div class="mo" id="moVecchia">
+  <div class="modal" style="width:min(980px,calc(100vw - 32px));max-height:90vh">
+    <div class="mh" style="background:#1F3864;color:#FFF;border-radius:var(--r) var(--r) 0 0"><span class="mt" id="vsTitolo" style="color:#FFF;text-transform:uppercase">Storico documenti</span><button class="btn btn-g btn-sm" style="color:#FFF" onclick="chiudiMo('moVecchia')" aria-label="Chiudi">✕</button></div>
+    <div class="mb">
+      <div id="vsTesta" style="display:flex;gap:28px;flex-wrap:wrap;font-size:14px;padding-bottom:10px;border-bottom:1px solid var(--border)"></div>
+      <div id="vsStato" style="font-size:13px;color:var(--text-m)"></div>
+      <div id="vsCorpo" style="overflow:auto"></div>
+    </div>
+    <div class="mf" id="vsPiede" style="justify-content:space-between"></div>
   </div>
 </div>
 
@@ -4057,6 +4071,116 @@ function aggiungiRigaDaMouse(ev){
   if (a && a !== document.body && typeof a.blur === 'function') a.blur();   // conferma la casella in corso
   aggiungiRigaRiepilogo();
 }
+// ─── DA VECCHIA SCHEDA (Gianluca, 30/12/2026): maschera come «Storico documenti» di ProMEK ───
+// Elenco dei documenti del veicolo (schede del gestionale + documenti di ProMEK letti dall'estensione, sola lettura),
+// «Vedi» apre il dettaglio con le righe e «Inserisci articoli nella scheda» le riporta nel riepilogo di questa scheda:
+// i ricambi come righe nuove, la manodopera sommata alla riga della manodopera.
+let _vsDocs = [], _vsGiro = 0, _vsDoc = null;
+const _vsEur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
+const _vsNum = n => (Number(n) || 0).toLocaleString('it-IT', { maximumFractionDigits:2 });
+function _vsStato(t, err){ const e = document.getElementById('vsStato'); e.textContent = t || ''; e.style.color = err ? 'var(--err)' : 'var(--text-m)'; }
+async function _vsGestionale(t){
+  const r = await _sb.from('rapportini').select('id, numero, tipo, data, km, cliente_nome, totale, targa').eq('targa', t).not('stato', 'in', '("prova","eliminata")').order('data', { ascending:false });
+  if (r.error) throw r.error;
+  const out = [];
+  for (const s of (r.data || []).filter(x => x.id !== SL.id)) {
+    const j = await PromekUI.prepara(_sb, s.id, 'dnf');
+    const riga = (x, q, man) => ({ codice: man ? 'MAN' : (x.codice || ''), descrizione: x.descrizione || (man ? 'Manodopera' : ''), qty:q, prezzo:Number(x.prezzo) || 0, sconto:Number(x.sconto) || 0, man:!!man });
+    out.push({ fonte:'Gestionale', tipo: s.tipo === 'S' ? 'Preventivo' : 'Scheda', numero:s.numero, iso:s.data, km:s.km, nominativo:s.cliente_nome || '', totale:Number(s.totale) || 0,
+      righe: j.ricambi.map(x => riga(x, x.qty, false)).concat(j.manodopera.map(x => riga(x, x.ore, true))) });
+  }
+  return out;
+}
+function _vsPromek(t, giro){
+  return new Promise((ok, ko) => {
+    if (extPromek() < 1003000) return ko(new Error('i documenti di ProMEK si leggono solo dal PC con il collegamento ProMEK (estensione Chrome)'));
+    let timer; const fine = (f, x) => { clearTimeout(timer); window.removeEventListener('message', ascolta); f(x); };
+    const riarma = s => { clearTimeout(timer); timer = setTimeout(() => fine(ko, new Error('ProMEK non ha risposto: controlla che sia collegato in questo Chrome')), s * 1000); };
+    function ascolta(ev){
+      const m = ev.data; if (ev.source !== window || !m || m.source !== 'pmk-ext') return;
+      if (giro !== _vsGiro) return fine(ko, new Error('annullato'));
+      if (m.type === 'STO_ESITO' && !m.ok) return fine(ko, new Error('il collegamento con ProMEK non ha risposto: ricarica la pagina'));
+      if (m.targa !== t) return;
+      if (m.type === 'STO_PASSO'){ riarma(45); _vsStato('Leggo da ProMEK: ' + m.dati.fatti + ' di ' + m.dati.totale + ' documenti…'); }
+      if (m.type === 'STO_FINE') m.dati && m.dati.ok ? fine(ok, m.dati.documenti) : fine(ko, new Error((m.dati && m.dati.errore) || 'lettura non riuscita'));
+    }
+    window.addEventListener('message', ascolta); riarma(45);
+    window.postMessage({ source:'pmk-gestionale', type:'STO_APRI', job:{ targa:t } }, location.origin);
+  });
+}
+function _vsDaPromek(d){
+  const m = String(d.data).match(/(\d{2})\/(\d{2})\/(\d{4})/), prev = /preventivo/i.test(d.tipo);
+  const righe = (d.righe || []).filter(r => !r.testo && (r.descrizione || r.codice)).map(r => {
+    const man = /^MAN$/i.test(String(r.codice || '').trim()) || (!r.codice && /^manodopera\b/i.test(r.descrizione || ''));
+    return { codice:String(r.codice || '').trim(), descrizione:String(r.descrizione || '').trim(), qty:Number(r.qty) || 0, prezzo:Number(r.prezzo) || 0, sconto:parseFloat(String(r.sconto || '').replace(',', '.')) || 0, man };
+  });
+  return { fonte:'ProMEK', tipo: prev ? 'Scheda' : /dnf/i.test(d.tipo) ? 'Documento non fiscale' : (d.tipo || 'Documento'), numero:String(d.numero || '').replace(/\s+/g, ''), iso: m ? m[3] + '-' + m[2] + '-' + m[1] : '',
+    km:d.km, nominativo:d.nominativo || '', righe, totale:(d.righe || []).reduce((a, r) => a + (r.totale || 0), 0), non_letto:d.non_letto };
+}
+async function vsApri(){
+  const t = _targaPulita();
+  if (t.length < 4) { toast('Scrivi prima la targa del veicolo','err'); return; }
+  const giro = ++_vsGiro; _vsDocs = []; _vsDoc = null;
+  apriMo('moVecchia'); vsElenco(); _vsStato('Cerco le schede del gestionale…');
+  try { const g = await _vsGestionale(t); if (giro !== _vsGiro) return; _vsDocs = g; vsElenco(); }
+  catch(e){ if (giro !== _vsGiro) return; _vsStato('Schede del gestionale non lette: ' + (e.message || e), true); }
+  _vsStato('Leggo i documenti di ProMEK (qualche secondo)…');
+  try {
+    const p = await _vsPromek(t, giro); if (giro !== _vsGiro) return;
+    _vsDocs = _vsDocs.concat(p.map(_vsDaPromek)); _vsStato(_vsDocs.length ? '' : 'Per ' + t + ' non ci sono vecchie schede né documenti.');
+  } catch(e){ if (giro !== _vsGiro) return; _vsStato((_vsDocs.length ? 'Qui sotto solo le schede del gestionale: ' : 'Nessuna scheda nel gestionale e ') + (e.message || e) + '.', !_vsDocs.length); }
+  if (!_vsDoc) vsElenco();
+}
+function vsElenco(){
+  _vsDoc = null;
+  document.getElementById('vsTitolo').textContent = 'Storico documenti';
+  document.getElementById('vsTesta').innerHTML = '<span>Targa: <b>' + escapeHtml(_targaPulita()) + '</b></span>' + (SL.modello ? '<span>Modello: <b>' + escapeHtml(SL.modello) + '</b></span>' : '') + (SL.cliente.nome ? '<span>Nominativo: <b>' + escapeHtml(SL.cliente.nome) + '</b></span>' : '');
+  _vsDocs.sort((a, b) => String(b.iso).localeCompare(String(a.iso)));
+  const th = 'style="text-align:left;padding:8px 10px;border-bottom:2px solid var(--border);font-size:12px;color:var(--text-m);white-space:nowrap"', td = 'style="padding:8px 10px;border-bottom:1px solid var(--border);font-size:14px"';
+  document.getElementById('vsCorpo').innerHTML = !_vsDocs.length ? '' :
+    '<table style="width:100%;border-collapse:collapse"><thead><tr><th ' + th + '>Data</th><th ' + th + '>Documento</th><th ' + th + '>Nominativo</th><th ' + th + '>Km</th><th ' + th + '>Righe</th><th ' + th.replace('left','right') + '>Totale</th><th ' + th + '></th></tr></thead><tbody>'
+    + _vsDocs.map((d, i) => '<tr><td ' + td + '>' + escapeHtml(String(d.iso || '').split('-').reverse().join('/')) + '</td><td ' + td + '><b>' + escapeHtml(d.tipo + ' ' + d.numero) + '</b><br><span style="font-size:11px;color:var(--text-m)">' + escapeHtml(d.fonte) + '</span></td><td ' + td + '>' + escapeHtml(d.nominativo) + '</td><td ' + td + '>' + (Number(String(d.km || '').replace(/\D/g, '')) ? _vsNum(String(d.km).replace(/\D/g, '')) : '') + '</td><td ' + td + '>' + (d.non_letto ? 'non lette' : d.righe.length) + '</td><td ' + td.replace('padding', 'text-align:right;white-space:nowrap;padding') + '>' + _vsEur(d.totale) + '</td><td ' + td + '><button class="btn btn-p btn-sm" type="button" onclick="vsVedi(' + i + ')"' + (d.righe.length ? '' : ' disabled') + '>Vedi</button></td></tr>').join('')
+    + '</tbody></table>';
+  document.getElementById('vsPiede').innerHTML = '<span></span><button class="btn btn-s" type="button" onclick="chiudiMo(\'moVecchia\')">Chiudi</button>';
+}
+function vsVedi(i){
+  const d = _vsDocs[i]; if (!d) return; _vsDoc = d;
+  document.getElementById('vsTitolo').textContent = 'Dettaglio documento';
+  document.getElementById('vsTesta').innerHTML = '<span>' + escapeHtml(d.tipo + ' ' + d.numero) + ' del <b>' + escapeHtml(String(d.iso || '').split('-').reverse().join('/')) + '</b></span><span>Nominativo: <b>' + escapeHtml(d.nominativo || '—') + '</b></span><span>Targa: <b>' + escapeHtml(_targaPulita()) + '</b></span>' + (Number(String(d.km || '').replace(/\D/g, '')) ? '<span>Km: <b>' + _vsNum(String(d.km).replace(/\D/g, '')) + '</b></span>' : '');
+  const th = a => 'style="text-align:' + (a || 'left') + ';padding:8px 10px;border:1px solid var(--border);font-size:12px;color:var(--text-m);white-space:nowrap"', td = a => 'style="text-align:' + (a || 'left') + ';padding:8px 10px;border:1px solid var(--border);font-size:14px' + (a ? ';white-space:nowrap' : '') + '"';
+  document.getElementById('vsCorpo').innerHTML = '<table style="width:100%;border-collapse:collapse"><thead><tr><th ' + th('center') + '><input type="checkbox" checked onchange="document.querySelectorAll(\'#vsCorpo input[data-vr]\').forEach(x=>x.checked=this.checked)" aria-label="Tutte le righe"></th><th ' + th() + '>Codice</th><th ' + th() + '>Descrizione</th><th ' + th('right') + '>Prezzo</th><th ' + th('right') + '>Q.tà</th><th ' + th('right') + '>Sconto</th><th ' + th('right') + '>Imponibile</th><th ' + th('right') + '>IVA</th><th ' + th('right') + '>Totale</th></tr></thead><tbody>'
+    + d.righe.map((r, k) => { const imp = r.qty * r.prezzo * (1 - (r.sconto || 0) / 100);
+        return '<tr' + (r.man ? ' style="background:#EEF4FB"' : '') + '><td ' + td('center') + '><input type="checkbox" data-vr="' + k + '" checked aria-label="Riporta ' + escapeHtml(r.descrizione) + '"></td><td ' + td() + '><b>' + escapeHtml(r.codice) + '</b></td><td ' + td() + '>' + escapeHtml(r.descrizione) + '</td><td ' + td('right') + '>' + _vsEur(r.prezzo) + '</td><td ' + td('right') + '>' + _vsNum(r.qty) + '</td><td ' + td('right') + '>' + (r.sconto ? _vsNum(r.sconto) + '%' : '') + '</td><td ' + td('right') + '>' + _vsEur(imp) + '</td><td ' + td('right') + '>22%</td><td ' + td('right') + '>' + _vsEur(imp * 1.22) + '</td></tr>'; }).join('')
+    + '</tbody></table>';
+  _vsStato('Togli la spunta alle righe che non servono. La manodopera viene sommata alla riga della manodopera di questa scheda.');
+  document.getElementById('vsPiede').innerHTML = '<button class="btn btn-s" type="button" onclick="vsElenco();_vsStato(\'\')">Indietro</button><button class="btn btn-p" type="button" onclick="vsInserisci()">Inserisci articoli nella scheda</button>';
+}
+function vsInserisci(){
+  const d = _vsDoc; if (!d) return;
+  const scelte = [...document.querySelectorAll('#vsCorpo input[data-vr]:checked')].map(x => d.righe[Number(x.dataset.vr)]).filter(Boolean);
+  if (!scelte.length) { toast('Scegli almeno una riga','err'); return; }
+  if (!SL.riepilogo_override) SL.riepilogo_override = generaRiepilogoDaRapportini();
+  const rip = SL.riepilogo_override; if (!rip.ricambi) rip.ricambi = [];
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  let nRic = 0, oreMan = 0, eurMan = 0;
+  scelte.forEach(r => {
+    if (r.man) { oreMan += r.qty; eurMan += r.qty * r.prezzo * (1 - (r.sconto || 0) / 100); return; }
+    rip.ricambi.push({ codice:r.codice, descrizione:r.descrizione, qty:r.qty, prezzo:r2(r.prezzo), sconto:r.sconto || 0, sconto_tipo:'pct', categoria:categoriaRicambio(r.descrizione, r.codice), mano:true });
+    nRic++;
+  });
+  if (oreMan > 0 || eurMan > 0) {      // come una correzione a mano della manodopera
+    const s = _sommeOre();
+    if (rip.manodopera_ore == null) rip.manodopera_ore = s.ore;
+    if (rip.manodopera_totale == null) rip.manodopera_totale = s.totale;
+    rip.manodopera_ore = r2((parseFloat(rip.manodopera_ore) || 0) + oreMan);
+    rip.manodopera_totale = r2((parseFloat(rip.manodopera_totale) || 0) + eurMan);
+    rip.manodopera_mano = true; rip.manodopera_vista = s;
+  }
+  chiudiMo('moVecchia'); _vsGiro++;
+  _ridisegnaRiepilogo('✓ Riportato da ' + d.tipo.toLowerCase() + ' ' + d.numero + ': ' + [nRic ? nRic + (nRic === 1 ? ' ricambio' : ' ricambi') : '', oreMan > 0 ? _vsNum(oreMan) + ' h di manodopera' : ''].filter(Boolean).join(' e '));
+  const tb = document.getElementById('tblRiepilogo'); if (tb) tb.scrollIntoView({ block:'center', behavior:'smooth' });
+}
+
 // Magazzino con la targa della scheda; al ritorno la scheda si ricarica per mostrare il ricambio preso
 function prendiDalMagazzino(){
   const t = String(SL.targa||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
