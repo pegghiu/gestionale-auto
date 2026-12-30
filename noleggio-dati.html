@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Paghera Auto · Dati per il noleggio</title>
+<style>
+:root{--ar:#E85A00;--ne:#1A1A1A;--cr:#EDEBE6;--li:#d6d2ca;--ok:#1F7A35;--ko:#B82020}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cr);color:var(--ne);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+header{background:var(--ne);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px}
+header b{font-size:1.15rem}header span{color:var(--ar);font-weight:700}
+main{max-width:640px;margin:0 auto;padding:16px 14px 60px;display:grid;gap:14px}
+.card{background:#fff;border:1px solid var(--li);border-radius:10px;padding:14px 16px;display:grid;gap:10px}
+h2{margin:0;font-size:1.05rem}
+p{margin:0}
+.sub{color:#555;font-size:.9rem}
+label{display:grid;gap:4px;font-size:.85rem;color:#444}
+input,select{font:inherit;padding:10px;border:1px solid #bbb;border-radius:8px;width:100%;background:#fff;min-width:0}
+input:focus{outline:2px solid var(--ar);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+@media(max-width:420px){.row{grid-template-columns:1fr}}
+.btn{font:inherit;font-weight:700;border:0;border-radius:8px;padding:13px 16px;background:var(--ar);color:#fff;cursor:pointer;text-align:center;text-decoration:none;display:inline-block}
+.btn.sec{background:#fff;color:var(--ne);border:1px solid #999;font-weight:600}
+.btn.ko{background:#fff;color:var(--ko);border:1px solid var(--ko)}
+.btn:disabled{opacity:.5}
+.foto{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fo{border:2px dashed #bbb;border-radius:10px;padding:10px;text-align:center;display:grid;gap:6px;cursor:pointer;font-size:.9rem;min-height:120px;align-content:center;position:relative}
+.fo.ok{border:2px solid var(--ok)}.fo.ko{border-color:var(--ko)}
+.fo img{max-width:100%;max-height:110px;border-radius:6px;justify-self:center}
+.fo input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.fo small{color:#555}
+.msg{padding:12px 14px;border-radius:8px;font-weight:600}
+.msg.ok{background:#e3f3e7;color:var(--ok)}.msg.ko{background:#fbe6e6;color:var(--ko)}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:.9rem;color:var(--ne)}
+.chk input{width:22px;height:22px;flex:none;margin-top:2px}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+td{padding:5px 6px;border-bottom:1px solid #eee;vertical-align:top}td:first-child{color:#555;width:42%}
+.gal{display:grid;grid-template-columns:1fr 1fr;gap:10px}.gal figure{margin:0;display:grid;gap:4px;font-size:.85rem}.gal img{width:100%;border:1px solid var(--li);border-radius:6px}
+.azioni{display:flex;flex-wrap:wrap;gap:8px}
+details summary{cursor:pointer;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><b>PAGHERA <span>AUTO</span></b><div style="font-size:.85rem;color:#ccc">Noleggio veicoli</div></header>
+<main>
+  <div class="card" id="attesa"><p>Un momento…</p></div>
+  <div class="msg ko" id="errore" hidden></div>
+
+  <!-- ====== CLIENTE ====== -->
+  <form id="cliente" hidden novalidate style="display:grid;gap:14px">
+    <div class="card">
+      <h2 id="saluto">Buongiorno</h2>
+      <p id="cosa" class="sub"></p>
+      <p>Per fare prima al ritiro, inserisca qui i suoi dati e le foto di <b>patente</b> e <b>carta d'identità</b>. Servono pochi minuti.</p>
+      <div class="msg ok" id="gia" hidden>Abbiamo già ricevuto i suoi dati. Se deve correggere qualcosa può compilare e inviare di nuovo.</div>
+    </div>
+    <div class="card">
+      <h2>Chi guida</h2>
+      <label>Nome e cognome<input id="nome" autocomplete="name" required></label>
+      <div class="row"><label>Telefono<input id="tel" type="tel" autocomplete="tel" required></label><label>Email<input id="email" type="email" autocomplete="email"></label></div>
+      <label>Codice fiscale<input id="cf" autocapitalize="characters" maxlength="16" style="text-transform:uppercase" required></label>
+      <div class="row"><label>Nato il<input id="natoIl" type="date" required></label><label>Luogo di nascita<input id="natoA" required></label></div>
+      <label>Provincia di nascita (sigla)<input id="natoProv" maxlength="2" style="text-transform:uppercase"></label>
+    </div>
+    <div class="card">
+      <h2>Residenza</h2>
+      <div class="row3"><label>Via / piazza<input id="resVia" autocomplete="address-line1" required></label><label>Numero<input id="resCivico"></label></div>
+      <div class="row3"><label>Comune<input id="resComune" autocomplete="address-level2" required></label><label>CAP<input id="resCap" inputmode="numeric" maxlength="5" autocomplete="postal-code"></label></div>
+      <label>Provincia (sigla)<input id="resProv" maxlength="2" style="text-transform:uppercase"></label>
+    </div>
+    <div class="card">
+      <h2>Patente</h2>
+      <div class="row3"><label>Numero patente<input id="patente" style="text-transform:uppercase" required></label><label>Categoria<input id="patCat" placeholder="B" maxlength="6" style="text-transform:uppercase"></label></div>
+      <label>Rilasciata da<input id="patenteDa" placeholder="es. MIT-UCO, MC-MN"></label>
+      <div class="row"><label>Data rilascio<input id="patenteData" type="date"></label><label>Valida fino al<input id="patenteScad" type="date" required></label></div>
+    </div>
+    <div class="card">
+      <details id="azBox"><summary>La fattura va intestata a un'azienda?</summary>
+        <div style="display:grid;gap:10px;margin-top:10px">
+          <label>Ragione sociale<input id="azRagione"></label>
+          <div class="row"><label>Partita IVA<input id="azPiva" inputmode="numeric"></label><label>Codice SDI o PEC<input id="azSdi"></label></div>
+          <label>Sede legale<input id="azSede" placeholder="Via, numero, comune (provincia)"></label>
+        </div>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Foto dei documenti</h2>
+      <p class="sub">Tocchi ogni riquadro e fotografi il documento ben illuminato, intero e leggibile.</p>
+      <div class="foto" id="foto"></div>
+    </div>
+    <div class="card">
+      <details><summary>Informativa sulla privacy</summary>
+        <p class="sub" style="margin-top:8px">Titolare del trattamento è Paghera Auto S.r.l., via Medole 81, 46043 Castiglione delle Stiviere (MN), P.IVA 02630620207, vendite.paghera@gmail.com. I dati e le immagini dei documenti servono solo a preparare e gestire il contratto di noleggio e gli obblighi di legge collegati (identificazione del conducente, fatturazione, eventuali verbali di violazione al codice della strada). Sono trattati dal personale incaricato e non sono ceduti a terzi, salvo i soggetti a cui la legge impone di comunicarli. Le copie caricate da questa pagina vengono cancellate da qui entro 30 giorni dall'invio; i dati del contratto sono conservati per il tempo previsto dalla legge. Può chiedere in ogni momento accesso, rettifica o cancellazione scrivendo al titolare, e può rivolgersi al Garante per la protezione dei dati personali.</p>
+      </details>
+      <label class="chk"><input type="checkbox" id="consenso"><span>Ho letto l'informativa e acconsento al trattamento dei miei dati e delle immagini dei documenti per il noleggio.</span></label>
+      <div class="msg ko" id="errForm" hidden></div>
+      <button class="btn" type="submit" id="invia">Invia i dati</button>
+    </div>
+  </form>
+  <div class="card" id="grazie" hidden><h2>Grazie, dati ricevuti ✓</h2><p>Al ritiro le basterà portare con sé patente e documento. A presto, Paghera Auto.</p></div>
+
+  <!-- ====== UFFICIO ====== -->
+  <div id="ufficio" hidden style="display:grid;gap:14px">
+    <div class="card"><h2 id="uTit">Dati del cliente</h2><p class="sub" id="uSub"></p><div class="msg" id="uStato"></div></div>
+    <div class="card" id="uDatiBox" hidden><h2>Dati inseriti</h2><table id="uDati"></table>
+      <div class="azioni"><button class="btn" type="button" id="uCopia">Copia dati per il planner</button></div>
+      <p class="sub" id="uCopiaMsg" hidden></p></div>
+    <div class="card" id="uFotoBox" hidden><h2>Documenti</h2><div class="gal" id="uFoto"></div><p class="sub">Scarica le foto e caricale nella prenotazione con «Carica documenti».</p></div>
+    <div class="card" id="uCancBox" hidden><p class="sub">Dati e foto spariscono da soli dopo 30 giorni. Puoi cancellarli subito quando li hai portati nel planner.</p>
+      <div class="azioni"><button class="btn ko" type="button" id="uCanc">Cancella dati e foto</button><button class="btn ko" type="button" id="uCancOk" hidden>Conferma: cancella per sempre</button></div></div>
+  </div>
+</main>
+<script>
+(function(){
+  var SB='https://iztrrgqkzsovorcmixum.supabase.co/rest/v1/rpc/';
+  var ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+  var $=function(q){return document.querySelector(q);};
+  function rpc(fn,body){return fetch(SB+fn,{method:'POST',headers:{'Content-Type':'application/json',apikey:ANON,Authorization:'Bearer '+ANON},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error('rete');return r.json();});}
+  function errore(t){$('#attesa').hidden=true;var e=$('#errore');e.hidden=false;e.textContent=t;}
+  function itData(d){return d?String(d).slice(0,10).split('-').reverse().join('/'):'';}
+  var CAMPI=[['nome','Nome e cognome'],['tel','Telefono'],['email','Email'],['cf','Codice fiscale'],['natoIl','Nato il'],['natoA','Luogo di nascita'],['natoProv','Prov. nascita'],
+    ['resVia','Via / piazza'],['resCivico','Numero'],['resComune','Comune'],['resCap','CAP'],['resProv','Provincia'],
+    ['patente','Patente N°'],['patCat','Categoria'],['patenteDa','Rilasciata da'],['patenteData','Data rilascio'],['patenteScad','Valida fino al'],
+    ['azRagione','Ragione sociale'],['azPiva','Partita IVA'],['azSdi','SDI o PEC'],['azSede','Sede legale']];
+  var MAIUSC=['cf','natoProv','resProv','patente','patCat'];
+  var FOTO=[['patente_fronte','Patente · fronte'],['patente_retro','Patente · retro'],['ci_fronte','Carta d\'identità · fronte'],['ci_retro','Carta d\'identità · retro']];
+  var m=/^#([cu])=([A-Za-z0-9_-]+)\.([a-f0-9]{64})$/.exec(location.hash||'');
+  if(!m){errore('Il link non è completo. Riapra il link ricevuto da Paghera Auto oppure ci chiami allo 0376 639525.');return;}
+
+  // ---------------- cliente ----------------
+  if(m[1]==='c'){
+    var token=null, fatte={};
+    rpc('nol_apri',{p_dati:m[2],p_firma:m[3]}).then(function(r){
+      if(!r||!r.ok){errore(r&&r.errore==='scaduto'?'Questo link è scaduto. Ci chiami allo 0376 639525 e gliene mandiamo uno nuovo.':'Il link non è valido. Riapra il link ricevuto da Paghera Auto oppure ci chiami allo 0376 639525.');return;}
+      token=r.token; $('#attesa').hidden=true; $('#cliente').hidden=false;
+      $('#saluto').textContent='Buongiorno'+(r.cliente?' '+r.cliente:'');
+      $('#cosa').textContent='Noleggio'+(r.veicolo?' '+r.veicolo:'')+(r.dal?' dal '+itData(r.dal):'')+(r.al?' al '+itData(r.al):'');
+      $('#gia').hidden=r.stato!=='inviato';
+    }).catch(function(){errore('Non riesco a collegarmi. Controlli la connessione e riapra il link.');});
+    FOTO.forEach(function(f){
+      var b=document.createElement('label');b.className='fo';b.id='fo_'+f[0];
+      b.innerHTML='<b></b><small>Tocca per fotografare</small><input type="file" accept="image/*" capture="environment">';
+      b.querySelector('b').textContent=f[1];
+      b.querySelector('input').addEventListener('change',function(ev){var file=ev.target.files&&ev.target.files[0];if(file)carica(f[0],file,b);ev.target.value='';});
+      $('#foto').appendChild(b);
+    });
+    function riduci(file,lato,q){return new Promise(function(ok,ko){var u=URL.createObjectURL(file),im=new Image();
+      im.onload=function(){var k=Math.min(1,lato/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+        var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',q));};
+      im.onerror=function(){URL.revokeObjectURL(u);ko(new Error('immagine'));};im.src=u;});}
+    function carica(tipo,file,box){
+      var s=box.querySelector('small');box.className='fo';s.textContent='Caricamento…';
+      riduci(file,1600,0.8).then(function(d){return d.length>1300000?riduci(file,1200,0.7):d;}).then(function(d){
+        var b64=d.split(',')[1];
+        return rpc('nol_foto',{p_token:token,p_tipo:tipo,p_b64:b64}).then(function(r){
+          if(!r||!r.ok)throw new Error(r&&r.errore||'foto');
+          fatte[tipo]=true;box.className='fo ok';var im=box.querySelector('img')||box.insertBefore(document.createElement('img'),s);im.src=d;im.alt='';s.textContent='✓ Caricata · tocca per rifarla';});
+      }).catch(function(){box.className='fo ko';s.textContent='Non caricata: riprova';});
+    }
+    $('#cliente').addEventListener('submit',function(ev){
+      ev.preventDefault();var e=$('#errForm');e.hidden=true;
+      function ko(t,el){e.hidden=false;e.textContent=t;if(el){el.focus();el.scrollIntoView({block:'center'});}}
+      var dati={},manca=null;
+      CAMPI.forEach(function(c){var el=$('#'+c[0]),v=(el.value||'').trim();if(MAIUSC.indexOf(c[0])>=0)v=v.toUpperCase();if(v)dati[c[0]]=v;if(!v&&el.required&&!manca)manca=[c[1],el];});
+      if(manca){ko('Manca: '+manca[0]+'.',manca[1]);return;}
+      if(!/^[A-Z0-9]{16}$/.test(dati.cf)){ko('Il codice fiscale deve avere 16 caratteri.',$('#cf'));return;}
+      var senza=FOTO.filter(function(f){return !fatte[f[0]];});
+      if(senza.length){ko('Manca la foto: '+senza[0][1]+'.');$('#fo_'+senza[0][0]).scrollIntoView({block:'center'});return;}
+      if(!$('#consenso').checked){ko('Per inviare serve il consenso al trattamento dei dati.',$('#consenso'));return;}
+      dati.consenso='true';dati.consenso_il=new Date().toISOString();
+      var b=$('#invia');b.disabled=true;b.textContent='Invio in corso…';
+      rpc('nol_invia',{p_token:token,p_dati:dati}).then(function(r){
+        if(!r||!r.ok)throw new Error('invio');
+        $('#cliente').hidden=true;$('#grazie').hidden=false;window.scrollTo(0,0);
+      }).catch(function(){b.disabled=false;b.textContent='Invia i dati';ko('Invio non riuscito. Controlli la connessione e riprovi.');});
+    });
+    return;
+  }
+
+  // ---------------- ufficio ----------------
+  var tk=m[2],firma=m[3],ultimo=null;
+  rpc('nol_ufficio',{p_token:tk,p_firma:firma}).then(function(r){
+    if(!r||!r.ok){errore('Link dell\'ufficio non valido: riaprilo dal planner.');return;}
+    $('#attesa').hidden=true;$('#ufficio').hidden=false;ultimo=r;
+    var st=$('#uStato');
+    if(r.stato==='mai_aperto'){st.className='msg ko';st.textContent='Il cliente non ha ancora aperto il link (oppure i dati sono già stati cancellati).';return;}
+    $('#uTit').textContent='Dati di '+(r.cliente||'cliente');
+    $('#uSub').textContent='Noleggio'+(r.veicolo?' '+r.veicolo:'')+(r.dal?' dal '+itData(r.dal):'')+(r.al?' al '+itData(r.al):'');
+    if(r.stato==='inviato'){st.className='msg ok';st.textContent='Dati inviati dal cliente il '+new Date(r.inviato_il).toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'})+'.';}
+    else{st.className='msg ko';st.textContent='Il cliente ha aperto il link ma non ha ancora inviato i dati.';}
+    $('#uCancBox').hidden=false;
+    if(r.dati){$('#uDatiBox').hidden=false;var t=$('#uDati');
+      CAMPI.forEach(function(c){var v=r.dati[c[0]];if(!v)return;var tr=t.insertRow();tr.insertCell().textContent=c[1];tr.insertCell().textContent=/^\d{4}-\d{2}-\d{2}$/.test(v)?itData(v):v;});}
+    if(r.foto&&r.foto.length){$('#uFotoBox').hidden=false;
+      r.foto.forEach(function(f){var n=(FOTO.filter(function(x){return x[0]===f.tipo;})[0]||[0,f.tipo])[1],src='data:image/jpeg;base64,'+f.b64;
+        var fg=document.createElement('figure'),im=document.createElement('img'),a=document.createElement('a');im.src=src;im.alt=n;
+        a.href=src;a.download=(f.tipo+' '+(r.cliente||'cliente')).replace(/[^\w .-]/g,'')+'.jpg';a.textContent='Scarica · '+n;a.className='btn sec';a.style.padding='8px';
+        fg.appendChild(im);fg.appendChild(a);$('#uFoto').appendChild(fg);});}
+  }).catch(function(){errore('Non riesco a collegarmi. Controlla la connessione e riapri il link dal planner.');});
+  $('#uCopia').addEventListener('click',function(){
+    if(!ultimo||!ultimo.dati)return;var d={};CAMPI.forEach(function(c){if(ultimo.dati[c[0]])d[c[0]]=ultimo.dati[c[0]];});
+    var testo='PAGHERA-NOL:'+JSON.stringify(d),msg=$('#uCopiaMsg');msg.hidden=false;
+    (navigator.clipboard?navigator.clipboard.writeText(testo):Promise.reject()).then(function(){msg.textContent='✓ Copiato. Nel planner apri la prenotazione › Dati cliente › incolla e premi «Riempi la prenotazione».';},
+      function(){msg.textContent='Copia a mano questo testo: '+testo;});
+  });
+  $('#uCanc').addEventListener('click',function(){$('#uCancOk').hidden=false;});
+  $('#uCancOk').addEventListener('click',function(){
+    rpc('nol_ufficio_cancella',{p_token:tk,p_firma:firma}).then(function(r){if(r&&r.ok){$('#ufficio').innerHTML='<div class="msg ok">Dati e foto cancellati.</div>';}});
+  });
+})();
+</script>
+</body>
+</html>

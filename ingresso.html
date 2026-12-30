@@ -46,6 +46,13 @@ button:disabled{opacity:.45;cursor:default}
 .foto-btn svg{width:28px;height:28px;flex:none}
 .link{min-height:48px;border:1px dashed var(--accent);background:var(--surface);color:var(--accent-d);border-radius:12px;font-size:15px;font-weight:600;padding:0 14px;display:flex;align-items:center;justify-content:center;text-decoration:none;width:100%}
 .link.grigio{border-color:var(--border);color:var(--text-m)}
+.link.veloce{border-style:solid;border-width:2px;font-weight:700}
+.due{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
+.chips-vl{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips-vl button{min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:22px;background:var(--surface);font-size:15px;font-weight:600;color:var(--dark)}
+.chips-vl button[aria-pressed="true"]{background:var(--dark);color:#FFF;border-color:var(--dark)}
+.vl-art{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--surface);text-align:left;width:100%;min-height:52px;font-size:14px}
+.vl-art b{font-size:15px} .vl-art .q{margin-left:auto;font-weight:700;white-space:nowrap}
 .pieno{min-height:52px;border:0;border-radius:10px;background:var(--accent);color:#FFF;font-size:16px;font-weight:600;width:100%;padding:0 18px}
 .pieno.scuro{background:var(--dark)}
 #mag-vai:not([hidden]){display:block;line-height:52px}
@@ -133,6 +140,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
       <button id="galleria-btn" class="link" type="button">Scegli una foto dalla galleria</button>
       <div id="cli-scelto" class="scelto" hidden><span id="cli-scelto-txt"></span><button id="cli-togli" type="button">Togli</button></div>
       <button id="per-cliente" class="link" type="button">Cerca per nome del cliente</button>
+      <button id="veloce-btn" class="link veloce" type="button" hidden>⚡ Intervento veloce (es. cambio batteria)</button>
       <button id="a-mano" class="link grigio" type="button">Scrivi la targa a mano</button>
     </div>
     <div id="passo-cerca" hidden style="display:flex;flex-direction:column;gap:10px">
@@ -169,6 +177,46 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
       <button id="registra" class="pieno" type="submit">Registra ingresso</button>
       <button id="solo-ordine" class="link" type="button">Il veicolo non è qui: solo ordine ricambi</button>
       <button id="lascia" class="link grigio" type="button">Lascia perdere</button>
+    </form>
+    <!-- INTERVENTO VELOCE (30/12/2026): ingresso + ricambio + tempo in una sola schermata -->
+    <form id="veloce" autocomplete="off" novalidate hidden style="display:flex;flex-direction:column;gap:12px">
+      <div class="aiuto">Per i lavori da pochi minuti: registra l'ingresso, mette il ricambio sulla scheda e segna il tuo tempo, tutto insieme.</div>
+      <div id="vl-chi-box" hidden>
+        <div class="lab">Chi fa il lavoro</div>
+        <div id="vl-chi" class="chips-vl"></div>
+        <div class="aiuto" style="margin-top:6px">Ricambio e tempo vengono segnati a suo nome.</div>
+      </div>
+      <div class="due">
+        <div><label for="vl-targa">Targa</label><input id="vl-targa" type="text" autocapitalize="characters" placeholder="GJ816RZ" maxlength="9"></div>
+        <div><label for="vl-km">Km</label><input id="vl-km" type="text" inputmode="numeric" placeholder="84200" maxlength="7"></div>
+      </div>
+      <div>
+        <label for="vl-lavoro">Lavoro fatto</label>
+        <input id="vl-lavoro" type="text" maxlength="120" placeholder="Es. cambio batteria">
+        <div id="vl-rapidi" class="chips-vl"><button type="button" data-l="Cambio batteria">Cambio batteria</button><button type="button" data-l="Sostituzione lampadina">Lampadina</button><button type="button" data-l="Sostituzione spazzole tergicristallo">Tergicristalli</button><button type="button" data-l="Rabbocco liquidi">Rabbocco</button></div>
+      </div>
+      <div>
+        <div class="lab">Ricambio</div>
+        <div id="vl-scelto" class="scelto" hidden><span id="vl-scelto-txt" style="flex:1"></span><button id="vl-togli" type="button">Cambia</button></div>
+        <div id="vl-mag">
+          <input id="vl-cerca" type="search" autocomplete="off" placeholder="Cerca in magazzino: codice, marca o veicolo" maxlength="40">
+          <div id="vl-lista" style="display:flex;flex-direction:column;gap:6px;margin-top:6px"></div>
+          <button id="vl-mano-btn" class="link grigio" type="button" style="margin-top:8px">Non è in magazzino: lo scrivo a mano</button>
+        </div>
+        <div id="vl-mano" hidden style="display:flex;flex-direction:column;gap:8px">
+          <input id="vl-desc" type="text" maxlength="80" placeholder="Es. batteria 70 Ah Bosch">
+          <input id="vl-prezzo" type="text" inputmode="decimal" maxlength="9" placeholder="Prezzo al cliente senza IVA, se lo sai (es. 95)">
+          <button id="vl-mag-btn" class="link grigio" type="button">Torna a cercare in magazzino</button>
+        </div>
+      </div>
+      <div>
+        <div class="lab" id="vl-tempo-lab">Tempo di lavoro (tuo)</div>
+        <div id="vl-tempo" class="chips-vl"><button type="button" data-h="0" aria-pressed="false">Niente</button><button type="button" data-h="0.5" aria-pressed="true">30 min</button><button type="button" data-h="1" aria-pressed="false">1 ora</button><button type="button" data-h="1.5" aria-pressed="false">1 ora e mezza</button></div>
+        <div class="aiuto" style="margin-top:6px">Il tempo si segna a mezz'ore, come nel modulo delle ore. Per segnarlo servono i km.</div>
+      </div>
+      <div id="vl-err" class="esito bad" hidden></div>
+      <button id="vl-ok" class="pieno" type="submit">Registra intervento veloce</button>
+      <button id="vl-lascia" class="link grigio" type="button">Lascia perdere</button>
     </form>
     <div id="esito" class="esito" hidden></div>
     <div id="manda" hidden style="display:flex;flex-direction:column;gap:10px">
@@ -254,6 +302,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     }
     $('utente').textContent = ufficio ? 'Ufficio' : Operatore.etichetta(op.nome);
     $('utente').hidden = false; $('utente').disabled = ufficio;
+    $('veloce-btn').hidden = false;
     $('menu').hidden = true; $('nav').hidden = ufficio; $('torna-menu').href = ufficio ? 'index.html' : 'officina.html';
   }
   async function sessionePersa(){
@@ -589,6 +638,115 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   }
   function mostraEsito(t, tipo){ const e = $('esito'); e.textContent = t; e.className = 'esito ' + (tipo || 'ok'); e.hidden = !t; }
 
+  // ---------- intervento veloce (Gianluca, 30/12/2026): ingresso + ricambio + tempo in un colpo solo ----------
+  // Usa le funzioni di sempre, una dopo l'altra: ing_entra (ingresso e scheda), mag_movimento o mag_voce_libera (ricambio
+  // sulla scheda), int_registra (ore). Se un passo non riesce, quelli già fatti restano e il messaggio dice quale manca.
+  // Dall'accesso Ufficio si sceglie chi fa il lavoro: op_per_conto dà un accesso breve a suo nome, cancellato a fine intervento.
+  let vlStock = null, vlArt = null, vlOre = 0.5, vlBusy = false, vlChi = '', vlTok = null;
+  async function vlRpc(fn, args){
+    if (DEMO) return finto(fn, args || {});
+    try { const r = await _sb.rpc(fn, args || {}); return r.error ? null : (r.data == null ? {} : r.data); } catch(e){ return null; }
+  }
+  // chiamate fatte a nome di chi lavora: il suo token dall'accesso personale, quello breve dall'ufficio
+  const vlChiama = (fn, args) => ufficio ? vlRpc(fn, Object.assign({ p_token: vlTok }, args)) : chiama(fn, args, true);
+  function vlEsci(){ if (vlTok){ const t = vlTok; vlTok = null; vlRpc('op_logout', { p_token: t }); } }
+  async function vlScegliChi(nome){
+    vlEsci(); vlChi = nome; vlArt = null; vlStock = null;
+    document.querySelectorAll('#vl-chi button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chi === vlChi)));
+    vlDisegna(); vlCerca();
+    const r = await vlRpc('op_per_conto', { p_nome: nome });
+    if (vlChi !== nome) { if (r && r.token) vlRpc('op_logout', { p_token: r.token }); return; }
+    if (!r || !r.ok){ vlChi = ''; vlStock = []; vlErr((r && r.errore) || 'Non riesco a preparare l\'accesso di ' + nome + ': riprova.'); document.querySelectorAll('#vl-chi button').forEach(b => b.setAttribute('aria-pressed', 'false')); return; }
+    vlTok = r.token;
+    const d = await vlChiama('mag_dati', {});
+    if (vlChi === nome){ vlStock = d && Array.isArray(d.articoli) ? d.articoli : []; vlCerca(); }
+  }
+  window.addEventListener('pagehide', vlEsci);
+  const vlNorm = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  function vlErr(t){ const e = $('vl-err'); e.textContent = t || ''; e.hidden = !t; }
+  function vlDisegna(){
+    $('vl-scelto').hidden = !vlArt; $('vl-mag').hidden = !!vlArt || !$('vl-mano').hidden;
+    if (vlArt) $('vl-scelto-txt').textContent = 'Dal magazzino: ' + [vlArt.marca, vlArt.codice].filter(Boolean).join(' ') + ' (ne restano ' + vlArt.qta + ')';
+    document.querySelectorAll('#vl-tempo button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.h) === vlOre)));
+  }
+  function vlCerca(){
+    const q = $('vl-cerca').value.trim().toLowerCase(), nq = vlNorm(q), box = $('vl-lista');
+    if (ufficio && !vlChi){ box.innerHTML = q ? '<div class="aiuto">Scegli prima chi fa il lavoro.</div>' : ''; return; }
+    if (vlStock === null){ box.innerHTML = '<div class="aiuto">Carico il magazzino…</div>'; return; }
+    if (q.length < 2){ box.innerHTML = ''; return; }
+    const r = vlStock.filter(s => s.qta > 0 && ((nq && vlNorm(s.codice).includes(nq)) || String(s.marca || '').toLowerCase().includes(q) || String(s.applicazioni || '').toLowerCase().includes(q) || String(s.tipo || '').toLowerCase().includes(q))).slice(0, 8);
+    box.innerHTML = r.map(s => '<button type="button" class="vl-art" data-art="' + esc(s.id) + '"><span><b>' + esc([s.marca, s.codice].filter(Boolean).join(' ')) + '</b>' + (s.applicazioni || s.tipo ? '<br>' + esc(s.applicazioni || s.tipo) : '') + '</span><span class="q">' + s.qta + ' pz</span></button>').join('')
+      || '<div class="aiuto">In magazzino non c\'è niente con «' + esc($('vl-cerca').value.trim()) + '»: scrivilo a mano.</div>';
+  }
+  async function vlApri(){
+    $('passo1').hidden = true; $('veloce').hidden = false; mostraEsito(''); vlErr('');
+    ['vl-targa','vl-km','vl-lavoro','vl-cerca','vl-desc','vl-prezzo'].forEach(i => { $(i).value = ''; });
+    vlArt = null; vlOre = 0.5; $('vl-mano').hidden = true; $('vl-lista').innerHTML = ''; vlDisegna(); $('vl-targa').focus();
+    $('vl-chi-box').hidden = !ufficio; $('vl-tempo-lab').textContent = ufficio ? 'Tempo di lavoro' : 'Tempo di lavoro (tuo)';
+    if (ufficio){
+      vlEsci(); vlChi = ''; vlStock = null;
+      const l = await vlRpc('op_lista');
+      $('vl-chi').innerHTML = (Array.isArray(l) ? l : []).filter(o => !o.da_attivare && !/^(prova|claude|storico)/i.test(o.nome)).map(o => '<button type="button" data-chi="' + esc(o.nome) + '" aria-pressed="false">' + esc(o.nome) + '</button>').join('')
+        || '<div class="aiuto">Elenco degli operatori non disponibile: riprova.</div>';
+      return;
+    }
+    const d = await chiama('mag_dati', {}, true);
+    vlStock = d && Array.isArray(d.articoli) ? d.articoli : []; vlCerca();
+  }
+  function vlChiudi(){ $('veloce').hidden = true; $('passo1').hidden = false; vlEsci(); }
+  $('vl-chi').addEventListener('click', ev => { const b = ev.target.closest('button[data-chi]'); if (b && b.dataset.chi !== vlChi){ vlErr(''); vlScegliChi(b.dataset.chi); } });
+  $('veloce-btn').addEventListener('click', vlApri);
+  $('vl-lascia').addEventListener('click', vlChiudi);
+  $('vl-cerca').addEventListener('input', vlCerca);
+  $('vl-lista').addEventListener('click', ev => { const b = ev.target.closest('button[data-art]'); if (!b) return; vlArt = (vlStock || []).find(s => String(s.id) === b.dataset.art) || null; vlDisegna(); });
+  $('vl-togli').addEventListener('click', () => { vlArt = null; vlDisegna(); $('vl-cerca').focus(); });
+  $('vl-mano-btn').addEventListener('click', () => { $('vl-mano').hidden = false; vlArt = null; vlDisegna(); if (!$('vl-desc').value) $('vl-desc').value = $('vl-cerca').value.trim(); $('vl-desc').focus(); });
+  $('vl-mag-btn').addEventListener('click', () => { $('vl-mano').hidden = true; $('vl-desc').value = ''; $('vl-prezzo').value = ''; vlDisegna(); $('vl-cerca').focus(); });
+  $('vl-rapidi').addEventListener('click', ev => { const b = ev.target.closest('button[data-l]'); if (b){ $('vl-lavoro').value = b.dataset.l; } });
+  $('vl-tempo').addEventListener('click', ev => { const b = ev.target.closest('button[data-h]'); if (b){ vlOre = Number(b.dataset.h); vlDisegna(); } });
+  $('veloce').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if (vlBusy || (!ufficio && !op)) return;
+    const chi = ufficio ? vlChi : op.nome;
+    const targa = vlNorm($('vl-targa').value), km = parseInt($('vl-km').value.replace(/\D/g, ''), 10), lavoro = $('vl-lavoro').value.replace(/\s+/g, ' ').trim();
+    const aMano = !$('vl-mano').hidden, desc = aMano ? $('vl-desc').value.replace(/\s+/g, ' ').trim() : '', ptxt = aMano ? $('vl-prezzo').value.trim().replace(',', '.') : '';
+    vlErr('');
+    if (ufficio && (!vlChi || !vlTok)){ vlErr('Scegli chi fa il lavoro.'); $('vl-chi-box').scrollIntoView({ block:'center' }); return; }
+    if (targa.length < 5 || targa.length > 9){ vlErr('Controlla la targa: non sembra completa.'); $('vl-targa').focus(); return; }
+    if (lavoro.length < 3){ vlErr('Scrivi che lavoro hai fatto, es. cambio batteria.'); $('vl-lavoro').focus(); return; }
+    if (vlOre > 0 && !(km > 0)){ vlErr('Per segnare il tempo servono i km del veicolo (oppure scegli «Niente»).'); $('vl-km').focus(); return; }
+    if (aMano && desc.length < 3){ vlErr('Scrivi che ricambio hai montato.'); $('vl-desc').focus(); return; }
+    let prezzo = null;
+    if (ptxt !== ''){ prezzo = Number(ptxt); if (!isFinite(prezzo) || prezzo < 0){ vlErr('Controlla il prezzo: scrivi solo il numero, es. 95 oppure 124,50.'); $('vl-prezzo').focus(); return; } if (prezzo === 0) prezzo = null; }
+    if (!vlArt && !aMano && !window.confirm('Non hai indicato nessun ricambio. Registro solo ingresso e tempo?')) return;
+    vlBusy = true; $('vl-ok').disabled = true; $('vl-ok').textContent = 'Registro…';
+    const fatto = [];
+    try {
+      // 1. ingresso (crea la scheda o aggancia quella aperta)
+      const r = await chiama('ing_entra', { p_targa: targa, p_km: km > 0 ? km : null, p_note: lavoro });
+      if (!r) return;
+      if (!r.ok){ vlErr(r.errore || 'Ingresso non registrato.'); return; }
+      fatto.push(r.gia ? 'già in officina, scheda ' + r.numero : 'ingresso registrato, scheda ' + r.numero + (r.nuova ? ' creata' : ''));
+      // 2. ricambio sulla scheda
+      if (vlArt || aMano){
+        const m = vlArt ? await vlChiama('mag_movimento', { p_articolo_id: vlArt.id, p_delta: -1, p_targa: targa })
+                        : await vlChiama('mag_voce_libera', { p_tipo: 'usato', p_descrizione: desc, p_targa: targa, p_prezzo: prezzo });
+        if (!m || !m.ok){ vlChiudi(); mostraEsito(targa + ': ' + fatto.join('; ') + '. Il RICAMBIO NON è stato registrato' + (m && m.errore ? ' (' + m.errore + ')' : '') + ': mettilo dal Magazzino. Il tempo non è stato segnato: usa «Ore e interventi».', 'bad'); await carica(true); return; }
+        fatto.push(vlArt ? 'ricambio ' + [vlArt.marca, vlArt.codice].filter(Boolean).join(' ') + ' preso dal magazzino' : 'ricambio «' + desc + '» messo sulla scheda' + (prezzo ? '' : ' (prezzo da confermare in ufficio)'));
+      }
+      // 3. tempo di lavoro
+      if (vlOre > 0){
+        const d = await vlChiama('int_registra', { p_targa: targa, p_divisione: 'OFFICINA', p_km: km, p_ore: [{ operatore: chi, ore: vlOre }], p_note: (lavoro + ' — LAVORO CONCLUSO').slice(0, 1000), p_tipo: 'lavoro' });
+        if (!d || !d.ok){ vlChiudi(); mostraEsito(targa + ': ' + fatto.join('; ') + '. Il TEMPO NON è stato segnato' + (d && d.errore ? ' (' + d.errore + ')' : '') + ': segnalo da «Ore e interventi».', 'bad'); await carica(true); return; }
+        if (d.id) await vlChiama('int_esito', { p_id: d.id, p_concluso: true, p_da_fare: '' });
+        fatto.push((vlOre === 0.5 ? '30 minuti' : vlOre === 1 ? '1 ora' : String(vlOre).replace('.', ',') + ' ore') + ' segnati a ' + chi);
+      }
+      vlChiudi();
+      mostraEsito('Intervento veloce su ' + targa + (r.modello ? ' ' + r.modello : '') + ': ' + fatto.join('; ') + '. Quando il veicolo va via premi «Uscito».', 'ok');
+      await carica(true);
+    } finally { vlBusy = false; $('vl-ok').disabled = false; $('vl-ok').textContent = 'Registra intervento veloce'; }
+  });
+
   // ---------- lista ----------
   let modId = '';   // ingresso in modifica
   function quando(v){ return v.giorni <= 0 ? 'da oggi' : v.giorni === 1 ? 'da ieri' : 'da ' + v.giorni + ' giorni'; }
@@ -764,6 +922,14 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (fn === 'ing_entra'){ const g = FINTI.find(v => v.targa === a.p_targa && !v._via); if (g) return { ok:true, gia:true, targa:g.targa, dal:g.entrato, da:g.da, numero:g.numero, telaio:'', motore:'', immatricolazione:'' };
       const n = { id:String(Date.now()), targa:a.p_targa || a.p_telaio, modello:'', cliente:a.p_cliente || '', numero:'27/0013', problema:a.p_note, entrato:'adesso', giorni:0, da:'Marco', origine:a.p_giro ? 'giro' : 'telefono', mio:true, visto_oggi:false, ore:0, ultimo:null, fermo:0 };
       FINTI.unshift(n); return { ok:true, gia:false, id:n.id, targa:n.targa, numero:n.numero, nuova:true, modello:'', cliente:n.cliente, telaio:a.p_telaio || '', motore:a.p_motore || '', kw:a.p_kw, immatricolazione:(a.p_immatricolazione || '').split('-').reverse().join('/') }; }
+    if (fn === 'mag_dati') return { articoli: [{ id:'a1', marca:'BOSCH', codice:'S4005', applicazioni:'Batteria 60 Ah', qta:3 }, { id:'a2', marca:'BREMBO', codice:'P23087', applicazioni:'Pastiglie Fiat Panda ant.', qta:2 }, { id:'a3', marca:'VARTA', codice:'E11', applicazioni:'Batteria 74 Ah', qta:0 }], movimenti: [] };
+    if (fn === 'op_lista') return [{ nome:'Davide', da_attivare:false }, { nome:'Luca', da_attivare:false }, { nome:'Marco', da_attivare:false }, { nome:'Prova Claude', da_attivare:false }];
+    if (fn === 'op_per_conto') return { ok:true, token:'demo-' + a.p_nome, nome:a.p_nome };
+    if (fn === 'op_logout') return {};
+    if (fn === 'mag_movimento') return { ok:true, codice:'S4005', giacenza:2 };
+    if (fn === 'mag_voce_libera') return { ok:true };
+    if (fn === 'int_registra') return a.p_km > 0 ? { ok:true, id:'i1' } : { ok:false, errore:'Controlla i km.' };
+    if (fn === 'int_esito') return { ok:true };
     if (fn === 'ing_cerca') return { ok:true, clienti: [
       { id:'c1', nome:'Rossi Mario', comune:'Castiglione delle Stiviere', altri:0, veicoli:[{ targa:'GJ816RZ', modello:'PEUGEOT 208', dentro:true }, { targa:'FB402KL', modello:'FIAT Panda', dentro:false }] },
       { id:'c2', nome:'EDIL ROSSI SRL', comune:'Medole', altri:3, veicoli:[{ targa:'GD844BA', modello:'CITROËN Jumpy', dentro:false }] } ].filter(c => c.nome.toLowerCase().includes(a.p_testo.toLowerCase().split(' ')[0])) };
