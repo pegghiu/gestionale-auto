@@ -25,9 +25,8 @@
     position: absolute !important;
     top: 0 !important; left: 0 !important; right: 0 !important;
     width: 210mm !important;
-    min-height: 297mm !important;
     margin: 0 !important;
-    padding: 12mm 14mm var(--pdoc-fondo, 50mm) 14mm !important;   /* --pdoc-fondo cresce quando in fondo c'è il riepilogo pagamenti */
+    padding: 0 !important;   /* margini e altezza del foglio sono in .pdoc-foglio */
     font-family: 'Helvetica Neue', Arial, sans-serif !important;
     font-size: 10.5pt !important;
     line-height: 1.4 !important;
@@ -36,7 +35,7 @@
   }
   .no-print { display: none !important; }
   .print-break { page-break-before: always; }
-  html, body { margin: 0 !important; padding: 0 !important; }
+  html, body { margin: 0 !important; padding: 0 !important; background: #FFF !important; }   /* la pagina dei pagamenti non riempie il foglio: sotto resta bianco */
 }
 </style>
 
@@ -221,6 +220,10 @@ button.btn-blocked:hover{background:var(--ok)}
 /* ── PRINT DOC ───────────────────────────────────────────── */
 #printDoc{display:none}
 @media print{#printDoc{display:block}}
+/* Fogli della stampa: il primo è la scheda (firme e piè di pagina ancorati al suo fondo); il secondo, solo se ci sono
+   pagamenti segnati, è il riepilogo pagamenti da solo su una pagina nuova (Gianluca, 30/12/2026) */
+.pdoc-foglio{position:relative;width:210mm;min-height:var(--pdoc-h,297mm);padding:12mm 14mm 50mm 14mm}
+.pdoc-foglio.pdoc-foglio-pag{min-height:0;padding:14mm 14mm 0 14mm;page-break-before:always;break-before:page}
 
 /* Variabili colori Paghera per la stampa */
 #printDoc{
@@ -1033,6 +1036,7 @@ button.btn-blocked:hover{background:var(--ok)}
 
 <!-- ═══ DOCUMENTO STAMPABILE ════════════════════════════════ -->
 <div id="printDoc">
+<div class="pdoc-foglio">
   <!-- HEADER: logo + indirizzo -->
   <div class="pdoc-header">
     <div>
@@ -1139,9 +1143,6 @@ button.btn-blocked:hover{background:var(--ok)}
   <!-- NOTE CLIENTE (opzionale) -->
   <div class="pdoc-note" id="pNoteCliente" style="display:none"></div>
 
-  <!-- RIEPILOGO PAGAMENTI (30/12/2026): esce solo se nella scheda ci sono pagamenti segnati -->
-  <div id="pPagamenti" style="display:none;position:absolute;left:14mm;right:14mm;bottom:47mm"></div>
-
   <!-- FIRME (ancorate al fondo) -->
   <div class="pdoc-firma">
     <div class="pdoc-firma-box">
@@ -1158,6 +1159,9 @@ button.btn-blocked:hover{background:var(--ok)}
   <div class="pdoc-footer">
     Documento generato il <span id="pGenData"></span> — Paghera Auto SRL · Via Medole 81, 46043 Castiglione delle Stiviere (MN) · P.IVA 02630620207
   </div>
+</div><!-- /pdoc-foglio: la scheda -->
+<!-- RIEPILOGO PAGAMENTI (30/12/2026): pagina a parte, dopo la scheda; esce solo se ci sono pagamenti segnati -->
+<div id="pPagamenti" class="pdoc-foglio pdoc-foglio-pag" style="display:none"></div>
 </div><!-- /printDoc -->
 
 <!-- ═══ MODAL CLIENTE ════════════════════════════════════════ -->
@@ -3652,12 +3656,12 @@ function pagStampa(){
   const box = document.getElementById('pPagamenti'); if (!box) return;
   const p = pagCalcola();
   box.style.display = p.lista.length ? '' : 'none';
-  // In fondo alla pagina, sopra le firme (Gianluca, 30/12/2026): il foglio tiene libero lo spazio che serve al blocco
-  const doc = document.getElementById('printDoc');
-  if (doc) { if (p.lista.length) doc.style.setProperty('--pdoc-fondo', (50 + 44 + 7 * p.lista.length) + 'mm'); else doc.style.removeProperty('--pdoc-fondo'); }
   if (!p.lista.length) { box.innerHTML = ''; return; }
   const fine = p.stato === 'saldato' ? ['Saldato', fmt(0)] : (p.stato === 'troppo' ? ['Pagato in più', fmt(-p.resta)] : ['Resta da pagare', fmt(p.resta)]);
+  // Pagina a parte dopo la scheda (Gianluca, 30/12/2026): solo il riepilogo, con una riga per sapere di che scheda è
+  const chi = ['Scheda ' + (SL.numero || ''), SL.targa || '', (SL.cliente && SL.cliente.nome) || ''].filter(Boolean).join(' · ');
   box.innerHTML = '<div class="pdoc-tab-titolo">Riepilogo pagamenti</div>' +
+    '<div style="font-size:9.5pt;margin-bottom:4mm">' + escapeHtml(chi) + '</div>' +
     '<table class="pdoc-table" style="margin-bottom:2mm"><thead><tr><th style="width:26mm">Data</th><th style="width:34mm">Modalità</th><th>Nota</th><th class="r" style="width:30mm">Importo</th></tr></thead><tbody>' +
     p.lista.map(x => '<tr><td>' + _pagData(x.data) + '</td><td>' + (PAG_METODI[x.metodo] || 'Altro') + '</td><td>' + escapeHtml(x.nota || '') +
       '</td><td class="r" style="font-weight:600">' + fmt(parseFloat(x.importo) || 0) + '</td></tr>').join('') +
@@ -5864,12 +5868,12 @@ async function _scPdf(){
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:-12000px;top:0;width:210mm;background:#FFF;z-index:-1';
   const doc = document.getElementById('printDoc').cloneNode(true);
-  doc.style.cssText = "display:block;position:relative;box-sizing:border-box;width:210mm;min-height:296mm;margin:0;padding:12mm 14mm 50mm 14mm;font-family:'Helvetica Neue',Arial,sans-serif;font-size:10.5pt;line-height:1.4;background:#FFF;color:#1a1a1a";
+  doc.style.cssText = "display:block;position:relative;box-sizing:border-box;width:210mm;--pdoc-h:296mm;margin:0;padding:0;font-family:'Helvetica Neue',Arial,sans-serif;font-size:10.5pt;line-height:1.4;background:#FFF;color:#1a1a1a";
   box.appendChild(doc); document.body.appendChild(box);
   try {
     const img = doc.querySelector('img');
     if (img && !img.complete) await new Promise(r => { img.onload = img.onerror = r; });
-    const pdf = await html2pdf().set({ margin:0, image:{ type:'jpeg', quality:0.9 }, html2canvas:{ scale:2, useCORS:true, backgroundColor:'#FFFFFF' }, jsPDF:{ unit:'mm', format:'a4', orientation:'portrait' } }).from(doc).toPdf().get('pdf');
+    const pdf = await html2pdf().set({ margin:0, image:{ type:'jpeg', quality:0.9 }, html2canvas:{ scale:2, useCORS:true, backgroundColor:'#FFFFFF' }, jsPDF:{ unit:'mm', format:'a4', orientation:'portrait' }, pagebreak:{ mode:['css','legacy'], before:'.pdoc-foglio-pag' } }).from(doc).toPdf().get('pdf');
     const b64 = pdf.output('datauristring').split(',')[1] || '';
     if (b64.length < 1000) throw new Error('PDF vuoto');
     if (b64.length > 3900000) throw new Error('PDF troppo grande');
