@@ -41,6 +41,15 @@ td{padding:5px 6px;border-bottom:1px solid #eee;vertical-align:top}td:first-chil
 .gal{display:grid;grid-template-columns:1fr 1fr;gap:10px}.gal figure{margin:0;display:grid;gap:4px;font-size:.85rem}.gal img{width:100%;border:1px solid var(--li);border-radius:6px}
 .azioni{display:flex;flex-wrap:wrap;gap:8px}
 details summary{cursor:pointer;font-weight:600}
+.cal{display:flex;gap:4px;overflow-x:auto;padding:4px 2px 10px;-webkit-overflow-scrolling:touch}
+.cg{flex:none;width:48px;border:1px solid #9cc9a7;border-radius:8px;text-align:center;padding:5px 0;font:inherit;font-size:.72rem;line-height:1.2;background:#e3f3e7;color:var(--ne);cursor:pointer}
+.cg b{display:block;font-size:1.1rem}
+.cg.occ{background:#f3c9c9;border-color:#d99;color:#7a1515}
+.cg.par{background:linear-gradient(135deg,#f3c9c9 50%,#e3f3e7 50%);border-color:#cba}
+.cg.mia{border-bottom:4px solid var(--ne)}
+.cg.sel{outline:3px solid var(--ar);outline-offset:-2px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.78rem;color:#444}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid #999}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -62,6 +71,10 @@ details summary{cursor:pointer;font-weight:600}
     <div class="card" id="modBox" hidden>
       <details id="modDet"><summary>Vuole cambiare date o orari?</summary>
         <div style="display:grid;gap:10px;margin-top:10px">
+          <p class="sub">Tocchi il giorno del ritiro e poi quello della riconsegna. Scorra con il dito per vedere i giorni successivi.</p>
+          <div class="cal" id="cal"></div>
+          <div class="leg"><span><i style="background:#e3f3e7"></i>libero</span><span><i style="background:#f3c9c9"></i>già prenotato</span><span><i style="background:linear-gradient(135deg,#f3c9c9 50%,#e3f3e7 50%)"></i>libero solo in parte</span><span><i style="background:#fff;border-bottom:4px solid #1A1A1A"></i>la sua prenotazione</span><span><i style="background:#fff;outline:2px solid #E85A00"></i>le date scelte</span></div>
+          <p class="sub" id="calInfo" style="font-weight:600;color:#1A1A1A" hidden></p>
           <div class="row"><label>Ritiro (data)<input id="modDal" type="date"></label><label>Ora ritiro<input id="modOraDal" type="time"></label></div>
           <div class="row"><label>Riconsegna (data)<input id="modAl" type="date"></label><label>Ora riconsegna<input id="modOraAl" type="time"></label></div>
           <input type="hidden" id="modLibero">
@@ -163,7 +176,44 @@ details summary{cursor:pointer;font-weight:600}
       else{box.className='msg ok';box.textContent='In quelle date il veicolo risulta libero: inviando i dati registriamo il cambio e glielo confermiamo.';}
       return {libero:!occupato};
     }
-    MODK.forEach(function(k){$('#'+k).addEventListener('change',valutaMod);});
+    MODK.forEach(function(k){$('#'+k).addEventListener('change',function(){valutaMod();disegnaCal();});});
+    // barra calendario: giorni liberi e già prenotati della vettura (situazione di quando è stato creato il link)
+    var calAttesa=false, calPrima=true;
+    function iso(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+    function giornoStato(g){
+      var a=g+' 00:00', z=g+' 23:59', pieno=false, note=[];
+      (pren.occ||[]).forEach(function(o){
+        if(!o||!(o[0]<=z&&a<=o[1])) return;
+        if(o[0]<=a&&o[1]>=z){pieno=true;return;}
+        if(o[0]>a) note.push('già prenotato dalle '+o[0].slice(11));
+        if(o[1]<z) note.push('già prenotato fino alle '+o[1].slice(11));
+      });
+      return {cls:pieno?'occ':(note.length?'par':''), txt:pieno?'già prenotato tutto il giorno':(note.length?note.join(', '):'libero')};
+    }
+    function disegnaCal(){
+      var c=$('#cal'); if(!pren||!c) return; c.innerHTML='';
+      var GG=['dom','lun','mar','mer','gio','ven','sab'], MM=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+      var sd=$('#modDal').value, sa=$('#modAl').value, fine=pren.al>sa?pren.al:sa, d=new Date(), primo=null;
+      d.setHours(12,0,0,0);
+      for(var n=0;n<120;n++){
+        var g=iso(d); if(n>=45&&g>fine) break;
+        var st=giornoStato(g), b=document.createElement('button');
+        b.type='button'; b.className='cg '+st.cls+(sd&&sa&&g>=sd&&g<=sa?' sel':'')+(g>=pren.dal&&g<=pren.al?' mia':'');
+        b.innerHTML=GG[d.getDay()]+'<b>'+d.getDate()+'</b>'+MM[d.getMonth()];
+        b.setAttribute('aria-label',itData(g)+': '+st.txt); b.dataset.g=g; b.dataset.t=st.txt;
+        if(!primo&&sd&&g>=sd) primo=b;
+        c.appendChild(b); d.setDate(d.getDate()+1);
+      }
+      if(calPrima&&primo){calPrima=false;c.scrollLeft=Math.max(0,primo.offsetLeft-c.offsetLeft-60);}
+    }
+    $('#cal').addEventListener('click',function(ev){
+      var b=ev.target.closest('.cg'); if(!b) return;
+      var g=b.dataset.g, info=$('#calInfo'), sin=$('#cal').scrollLeft;
+      if(!calAttesa||g<$('#modDal').value){ $('#modDal').value=g; if($('#modAl').value<g) $('#modAl').value=g; calAttesa=true; info.textContent=itData(g)+': '+b.dataset.t+'. Ritiro scelto: ora tocchi il giorno della riconsegna.'; }
+      else { $('#modAl').value=g; calAttesa=false; info.textContent=itData(g)+': '+b.dataset.t+'. Riconsegna scelta: controlli gli orari qui sotto.'; }
+      info.hidden=false; valutaMod(); disegnaCal(); $('#cal').scrollLeft=sin;
+    });
+    $('#modDet').addEventListener('toggle',function(){ if($('#modDet').open){calPrima=true;disegnaCal();} });
     rpc('nol_apri',{p_dati:m[2],p_firma:m[3]}).then(function(r){
       if(!r||!r.ok){errore(r&&r.errore==='scaduto'?'Questo link è scaduto. Ci chiami allo 0376 639525 e gliene mandiamo uno nuovo.':'Il link non è valido. Riapra il link ricevuto da Paghera Auto oppure ci chiami allo 0376 639525.');return;}
       token=r.token; $('#attesa').hidden=true; $('#cliente').hidden=false;
@@ -174,7 +224,7 @@ details summary{cursor:pointer;font-weight:600}
         pren={dal:String(r.dal).slice(0,10),al:String(r.al).slice(0,10),od:r.ora_dal||'',oa:r.ora_al||'',occ:Array.isArray(r.occ)?r.occ:[]};
         var pb=$('#pren');pb.hidden=false;
         pb.textContent='Prenotazione: ritiro '+itData(pren.dal)+(pren.od?' ore '+pren.od:'')+' · riconsegna '+itData(pren.al)+(pren.oa?' ore '+pren.oa:'')+'.';
-        $('#modDal').value=pren.dal;$('#modOraDal').value=pren.od;$('#modAl').value=pren.al;$('#modOraAl').value=pren.oa;$('#modBox').hidden=false;
+        $('#modDal').value=pren.dal;$('#modOraDal').value=pren.od;$('#modAl').value=pren.al;$('#modOraAl').value=pren.oa;$('#modBox').hidden=false;disegnaCal();
       }
     }).catch(function(){errore('Non riesco a collegarmi. Controlli la connessione e riapra il link.');});
     FOTO.forEach(function(f){
