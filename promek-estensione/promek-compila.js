@@ -106,6 +106,13 @@
       if(!agganciata && !nol) avvisi.push('Targa ' + (targa || '(mancante)') + ' non trovata nell’anagrafica ProMEK: scegli cliente e veicolo a mano' + (job.cliente ? ' (in scheda: ' + job.cliente + ')' : '') + '.');
       if($('#modal-scelta-veicolo:visible').length) avvisi.push('Il cliente ha più veicoli: scegli quello giusto nella finestra aperta.');
 
+      // 1b. Scheda da fatturare a un altro cliente: il veicolo porta il suo proprietario, il nominativo lo cambia chi guarda
+      if(job.fattura_a){
+        var nomePmk = String(fuori('head[nominativo]').val() || '').toUpperCase().replace(/\s+/g, ' ').trim();
+        if(nomePmk.indexOf(String(job.fattura_a).toUpperCase().replace(/\s+/g, ' ').trim()) !== 0)
+          avvisi.push('DA INTESTARE A ' + job.fattura_a + (job.cliente ? ' (il veicolo è di ' + job.cliente + ')' : '') + ': cambia il nominativo prima di salvare.');
+      }
+
       // 2. Km
       if(job.km) metti(fuori('head[km]'), String(job.km));
 

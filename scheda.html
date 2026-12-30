@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261230a"></script>
+<script src="promek.js?v=20261230b"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -494,7 +494,7 @@ button.btn-blocked:hover{background:var(--ok)}
     <div class="ch">
       <span class="ct">Cliente</span>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-s btn-sm" onclick="apriMo('moCliente');document.getElementById('clienteSearch').focus()">Cerca cliente</button>
+        <button class="btn btn-s btn-sm" onclick="cercaClienteApri('cliente')">Cerca cliente</button>
         <button class="btn btn-s btn-sm" onclick="nuovoCliente()">+ Nuovo cliente</button>
       </div>
     </div>
@@ -569,6 +569,14 @@ button.btn-blocked:hover{background:var(--ok)}
     <div class="info-card-actions" id="clienteActions" style="display:none">
       <button class="btn btn-s btn-sm" onclick="modificaCliente()">✏️ Modifica cliente</button>
       <button class="btn btn-g btn-sm" onclick="scollegaCliente()" title="Scollega dall'anagrafica (resta solo come testo libero)">🔓 Scollega anagrafica</button>
+    </div>
+    <!-- FATTURARE AD ALTRO CLIENTE (30/12/2026): la scheda resta del cliente del veicolo, il documento va intestato a un altro -->
+    <div id="fattABox" style="margin:0 16px 14px;padding:10px 12px;border-radius:var(--rs);border:1px dashed var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px">
+      <span id="fattATesto" style="color:var(--text-m)">Il lavoro va intestato o fatturato a un altro cliente?</span>
+      <span style="display:flex;gap:8px;flex:none">
+        <button class="btn btn-s btn-sm" id="fattAScegli" onclick="fattAApri()">🧾 Fattura ad altro cliente</button>
+        <button class="btn btn-g btn-sm" id="fattATogli" onclick="fattATogli()" style="display:none">Togli</button>
+      </span>
     </div>
   </div>
 
@@ -1131,7 +1139,7 @@ button.btn-blocked:hover{background:var(--ok)}
 
 <div class="mo" id="moCliente">
   <div class="modal">
-    <div class="mh"><span class="mt">Cerca cliente</span><button class="btn btn-g btn-sm" onclick="chiudiMo('moCliente')">✕</button></div>
+    <div class="mh"><span class="mt" id="moCliTitolo">Cerca cliente</span><button class="btn btn-g btn-sm" onclick="chiudiMo('moCliente')">✕</button></div>
     <div class="mb">
       <div class="field">
         <label>Cerca per ragione sociale, nome, cognome, P.IVA o CF</label>
@@ -1140,7 +1148,7 @@ button.btn-blocked:hover{background:var(--ok)}
       </div>
       <div id="clienteResults" style="display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto"></div>
     </div>
-    <div class="mf"><button class="btn btn-p" onclick="nuovoCliente(document.getElementById('clienteSearch').value)">+ Nuovo cliente</button><button class="btn btn-s" onclick="chiudiMo('moCliente')">Chiudi</button></div>
+    <div class="mf"><button class="btn btn-p" id="moCliNuovo" onclick="nuovoCliente(document.getElementById('clienteSearch').value)">+ Nuovo cliente</button><button class="btn btn-p" id="moCliLibero" style="display:none" onclick="fattALibero()">Usa il nome scritto</button><button class="btn btn-s" onclick="chiudiMo('moCliente')">Chiudi</button></div>
   </div>
 </div>
 
@@ -1344,6 +1352,7 @@ const SL = {
   targa: '', modello: '', anno: '', km: '',
   tecnico: '', problema: '', sintomi: [],
   note_interne: '', note_cliente: '',
+  fattura_a: { id:null, nome:'' },   // a chi intestare/fatturare, se diverso dal cliente della scheda
   ore_riconosciute: 0, motivazione_rettifica: '',
   cliente: { id:null, nome:'', tel:'' },
   veicolo_id: null,            // FK a veicoli_anagrafica (se collegato)
@@ -4498,6 +4507,7 @@ async function caricaScheda(id){
     SL.note_interne= s.note_interne || '';
     SL.note_cliente= s.note_cliente || '';
     SL.cliente     = { id: s.cliente_id, nome: s.cliente_nome||'', tel: s.cliente_tel||'' };
+    SL.fattura_a   = { id: s.fattura_a_id || null, nome: s.fattura_a_nome || '' };
     SL.avviso_pronto_at     = s.avviso_pronto_at || null;
     SL.avviso_pronto_canale = s.avviso_pronto_canale || '';
     SL._wa = null;
@@ -4628,6 +4638,7 @@ async function caricaScheda(id){
     setVal('noteInt',          SL.note_interne);
     setVal('noteCliente',      SL.note_cliente);
     setVal('cNome',            SL.cliente.nome);
+    fattARender();
     setVal('cTel',             SL.cliente.tel);
     setVal('oreRiconosciute',  SL.ore_riconosciute||'');
     setVal('motivazioneRett',  SL.motivazione_rettifica);
@@ -5059,7 +5070,7 @@ function _stampaPrepara(){
   setVal('pModello', pModelloTxt);
   setVal('pAnno',    SL.anno);
   setVal('pKm',      SL.km ? SL.km.toLocaleString('it-IT') : null, SL.km ? ' km' : '');
-  setVal('pCliente', pClienteTxt);
+  setVal('pCliente', pClienteTxt + (SL.fattura_a && SL.fattura_a.nome ? ' — fatturare a: ' + SL.fattura_a.nome : ''));
   setVal('pTel',     pTelTxt);
   setVal('pTecnico', SL.tecnico);
   setVal('pDataCons', SL.data_consegna ? fmtData(SL.data_consegna) : null);
@@ -5726,7 +5737,57 @@ function telCliente(c){
 }
 const CAMPI_CLIENTE = 'id, ragione_sociale, tipo, cf, piva, indirizzo, cap, comune, provincia, telefono, cellulare, email, nome, cognome';
 
+// ─── Fatturare ad altro cliente (Gianluca, 30/12/2026) ───
+// La scheda resta del cliente del veicolo; qui si segna a chi va intestato il documento.
+// Si salva subito da solo (colonne fattura_a_id / fattura_a_nome), senza passare dal «Salva» della scheda.
+let _cercaPer = 'cliente';
+function cercaClienteApri(per){
+  _cercaPer = per === 'fattura' ? 'fattura' : 'cliente';
+  const f = _cercaPer === 'fattura';
+  document.getElementById('moCliTitolo').textContent = f ? 'A chi va intestato / fatturato il lavoro?' : 'Cerca cliente';
+  document.getElementById('moCliNuovo').style.display = f ? 'none' : '';
+  document.getElementById('moCliLibero').style.display = f ? '' : 'none';
+  const i = document.getElementById('clienteSearch'); i.value = ''; document.getElementById('clienteResults').innerHTML = '';
+  apriMo('moCliente'); i.focus();
+}
+function fattAApri(){
+  if (!SL.id) { toast('Salva prima la scheda, poi scegli a chi fatturare','err'); return; }
+  cercaClienteApri('fattura');
+}
+function fattARender(){
+  const f = SL.fattura_a || {}, c = !!String(f.nome || '').trim();
+  const t = document.getElementById('fattATesto'); if (!t) return;
+  t.textContent = '';
+  if (c) { t.style.color = ''; t.append('Fatturare a: '); const b = document.createElement('b'); b.textContent = f.nome; t.append(b); if (!f.id) t.append(' (scritto a mano)'); }
+  else { t.style.color = 'var(--text-m)'; t.textContent = 'Il lavoro va intestato o fatturato a un altro cliente?'; }
+  const box = document.getElementById('fattABox');
+  box.style.background = c ? '#FFF8E6' : ''; box.style.borderStyle = c ? 'solid' : 'dashed'; box.style.borderColor = c ? '#E0B400' : '';
+  document.getElementById('fattAScegli').textContent = c ? 'Cambia' : '🧾 Fattura ad altro cliente';
+  document.getElementById('fattATogli').style.display = c ? '' : 'none';
+}
+async function fattASalva(id, nome){
+  nome = String(nome || '').replace(/\s+/g, ' ').trim();
+  if (!SL.id) { toast('Salva prima la scheda, poi scegli a chi fatturare','err'); return; }
+  const prima = SL.fattura_a || { id:null, nome:'' };
+  SL.fattura_a = { id: nome ? (id || null) : null, nome };
+  fattARender();
+  const { error } = await _sb.from('rapportini').update({ fattura_a_id: SL.fattura_a.id, fattura_a_nome: nome || null }).eq('id', SL.id);
+  if (error) { SL.fattura_a = prima; fattARender(); toast('Non salvato: ' + error.message, 'err'); return; }
+  toast(nome ? 'Da fatturare a: ' + nome : 'Fatturazione ad altro cliente tolta', 'ok');
+}
+function fattALibero(){
+  const v = document.getElementById('clienteSearch').value.replace(/\s+/g, ' ').trim();
+  if (v.length < 3) { toast('Scrivi il nome del cliente','err'); return; }
+  chiudiMo('moCliente'); fattASalva(null, v.toUpperCase());
+}
+function fattATogli(){ fattASalva(null, ''); }
+
 function selCliente(c){
+  if (_cercaPer === 'fattura') {
+    chiudiMo('moCliente');
+    if (SL.cliente.id && c.id === SL.cliente.id) { toast('È già il cliente della scheda','err'); return; }
+    fattASalva(c.id, nomeCliente(c)); return;
+  }
   SL.cliente = { id:c.id, nome:nomeCliente(c), tel:telCliente(c) };
   // Salvo lo snapshot anagrafica completo per la vista ProMEK
   SL._anagCliente = { ...c };
@@ -6460,7 +6521,7 @@ function scriviSuPromek(){
   };
   const avviso = div.fatturazione !== 'promek'
     ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : '';
-  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', totale:SL._tot||0, avviso, prima });
+  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', fatturaA:(SL.fattura_a&&SL.fattura_a.nome)||'', totale:SL._tot||0, avviso, prima });
 }
 function _dcPretty(x){ return x ? String(x).replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()) : ''; }
 function _dcStato(d){

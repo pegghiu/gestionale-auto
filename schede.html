@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Schede di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261230a"></script>
+<script src="promek.js?v=20261230b"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -111,6 +111,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .sc-targa{font-weight:800;letter-spacing:.1em;font-size:15px}
 .sc-modello{font-size:12px;color:var(--text-m);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc-cliente{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-fatt-a{font-size:12px;font-weight:700;color:#7A5000;background:#FFF3C4;border-radius:4px;padding:1px 6px;margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:flex-start;box-sizing:border-box}
 .sc-sub{font-size:11px;color:var(--text-m);margin-top:1px}
 .sc-data{font-size:12px;color:var(--text-m);white-space:nowrap}
 .sc-tot{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;text-align:right}
@@ -402,6 +403,7 @@ async function caricaDaSupabase(){
       targa:   s.targa||'',
       modello: s.modello||'',
       cliente: s.cliente_nome||'',
+      fatturaA: s.fattura_a_nome||'',        // da fatturare a un altro cliente
       cliente_id: s.cliente_id||null,
       tecnico: s.tecnico||'',
       tot:     s.totale||0,
@@ -646,7 +648,7 @@ function filtra(){
     if(tipo==='V'){ if((s.divisione||'OFFICINA')!=='VENDITE' && s.tipo!=='V') return false; }   // tutta la divisione Vendite: aperte (senza sigla) e chiuse (-V)
     else if(tipo && tipo!=='aperta' && s.tipo!==tipo) return false;
     if(tecnico && s.tecnico!==tecnico) return false;
-    if(q && ![s.numero,s.targa,s.modello,s.cliente,s.note,divDi(s).etichetta].join(' ').toLowerCase().includes(q)) return false;
+    if(q && ![s.numero,s.targa,s.modello,s.cliente,s.fatturaA,s.note,divDi(s).etichetta].join(' ').toLowerCase().includes(q)) return false;
     return true;
   });
 
@@ -759,7 +761,7 @@ function promekScheda(id, e){
     if (!u || !u.length) throw new Error('la scheda è stata cambiata nel frattempo');
     s.tipo = voluto; s.numero = numero; renderKpi(); renderLista();
   };
-  PromekUI.apri(_sb, { id:s.id, numero:s.numero, targa:s.targa, cliente:s.cliente, totale:s.tot, avviso, prima });
+  PromekUI.apri(_sb, { id:s.id, numero:s.numero, targa:s.targa, cliente:s.cliente, fatturaA:s.fatturaA, totale:s.tot, avviso, prima });
 }
 
 // Colore della riga in lista. La divisione vince sul suffisso:
@@ -839,7 +841,7 @@ function rigaScheda(s){
         <span class="tipo-badge" style="background:${badgeBg};color:${badgeCol}" title="${badgeTit}">${badgeLbl}</span>${docPkIcona(s)}</div>
     </div>
     <div class="sc-cell">
-      <div class="sc-cliente">${s.cliente||'—'}</div>
+      <div class="sc-cliente">${s.cliente||'—'}</div>${s.fatturaA ? `<div class="sc-fatt-a" title="Da fatturare a ${docPkEsc(s.fatturaA)}">🧾 fatt. a ${docPkEsc(s.fatturaA)}</div>` : ''}
     </div>
     <div class="sc-cell">
       <div class="sc-targa">${s.targa||'—'}</div>

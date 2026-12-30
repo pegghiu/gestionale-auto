@@ -151,7 +151,7 @@
     }
 
     return {
-      tipo:tipo, dnf_tipo:(tipo === 'dnf' ? (sub || '-') : null), scheda_id:s.id, numero:s.numero || '', targa:s.targa || '', km:s.km || '', cliente:s.cliente_nome || '',
+      tipo:tipo, dnf_tipo:(tipo === 'dnf' ? (sub || '-') : null), scheda_id:s.id, numero:s.numero || '', targa:s.targa || '', km:s.km || '', cliente:s.cliente_nome || '', fattura_a:String(s.fattura_a_nome || '').trim(),
       arrotonda:arrotonda, totale:r2(s.totale), lavoro:String(s.problema || '').replace(/\s*—\s*(LAVORO CONCLUSO|DA CONCLUDERE:.*)$/, '').trim(), manodopera:manodopera, ricambi:ricambi
     };
   }
@@ -207,6 +207,7 @@
           '<div style="font-size:14px"><b style="font-family:monospace;font-size:15px">' + esc(scheda.numero||'') + '</b>' +
             (scheda.targa ? ' · ' + esc(scheda.targa) : '') + (scheda.cliente ? ' · ' + esc(scheda.cliente) : '') +
             '<div style="margin-top:4px;font-weight:700">Totale scheda ' + euro(scheda.totale) + '</div></div>' +
+          (scheda.fatturaA ? '<div style="background:#FFF3C4;border:1px solid #E0B400;border-radius:6px;padding:10px 12px;font-size:14px">Da fatturare a: <b>' + esc(scheda.fatturaA) + '</b><br><span style="font-size:12px">In ProMEK il documento si apre sul cliente del veicolo: cambia tu il nominativo prima di salvare.</span></div>' : '') +
           (scheda.avviso ? '<div style="background:#FFF4E5;border:1px solid #F0C27A;border-radius:6px;padding:10px 12px;font-size:13px">' + esc(scheda.avviso) + '</div>' : '') +
           corpo +
         '</div>' +

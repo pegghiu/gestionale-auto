@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>DDT emessi</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none !important}
+:root{
+  --accent:#E85A00;--accent-d:#C04800;--accent-l:#FFF3EC;
+  --dark:#1A1A1A;--surface:#FFF;--bg:#EDEBE6;
+  --border:#DEDAD4;--border-dk:#C4C0B8;
+  --text:#1A1A1A;--text-m:#706C65;--text-l:#9A9690;
+  --ok:#1F7A35;--ok-bg:#E6F5EB;
+  --warn:#7A5000;--warn-bg:#FFF8E6;
+  --err:#B82020;--err-bg:#FDECEC;
+  --info:#1A4FAA;--info-bg:#EBF0FD;
+  --r:8px;--rs:5px;--sh:0 1px 3px rgba(0,0,0,.07)
+}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.5;min-height:100vh}
+.hdr{background:var(--dark);color:#FFF;height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:100}
+.hdr-l{display:flex;align-items:center;gap:20px}
+.brand{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.4)}
+.hdr-title{font-size:15px;font-weight:600}
+.btn-back{background:transparent;border:1px solid rgba(255,255,255,.2);color:rgba(255,255,255,.7);padding:5px 12px;border-radius:var(--rs);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn-back:hover{background:rgba(255,255,255,.08);color:#FFF}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 16px;border-radius:var(--rs);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;border:1px solid transparent;white-space:nowrap}
+.btn:disabled{opacity:.5;cursor:default}
+.btn-p{background:var(--accent);color:#FFF;border-color:var(--accent)}
+.btn-p:hover:not(:disabled){background:var(--accent-d)}
+.btn-s{background:#FFF;color:var(--text);border-color:var(--border-dk)}
+.btn-s:hover:not(:disabled){background:var(--bg)}
+.btn-ok{background:var(--ok);color:#FFF;border-color:var(--ok)}
+.btn-err{background:#FFF;color:var(--err);border-color:var(--err)}
+.btn-sm{padding:5px 10px;font-size:12px}
+.page{max-width:1200px;margin:0 auto;padding:20px 16px 80px}
+
+/* LISTA */
+.toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.toolbar input,.toolbar select{padding:8px 11px;border:1px solid var(--border-dk);border-radius:var(--rs);font-size:14px;font-family:inherit;background:#FFF;color:var(--text);outline:none}
+.toolbar input:focus,.toolbar select:focus{border-color:var(--accent)}
+.toolbar input[type=text]{width:260px;max-width:100%}
+.sp{flex:1}
+.ddt-row{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--sh);margin-bottom:8px;padding:12px 16px;display:grid;grid-template-columns:120px 96px 1fr 150px 110px 110px;align-items:center;gap:12px;cursor:pointer}
+.ddt-row:hover{border-color:var(--accent)}
+.d-num{font-family:monospace;font-size:14px;font-weight:800}
+.d-data{font-size:13px;color:var(--text-m);font-family:monospace}
+.d-dest{min-width:0}
+.d-nome{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-sub{font-size:12px;color:var(--text-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-tot{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+.badge{display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:3px 9px;border-radius:11px;letter-spacing:.04em;text-transform:uppercase}
+.s-bozza{background:var(--warn-bg);color:var(--warn)}
+.s-emesso{background:var(--ok-bg);color:var(--ok)}
+.s-annullato{background:#F0EDE8;color:var(--text-l);text-decoration:line-through}
+.t-tag{font-size:12px;color:var(--text-m);font-weight:600}
+.empty{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:44px 20px;text-align:center;color:var(--text-m)}
+.empty b{display:block;color:var(--text);font-size:16px;margin-bottom:4px}
+
+/* EDITOR */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--sh);padding:16px 18px;margin-bottom:14px}
+.card-t{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-m);margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ed-top{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.ed-num{font-family:monospace;font-size:20px;font-weight:800}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:1fr 1fr}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g5{grid-template-columns:repeat(5,1fr)}
+.g-dest{grid-template-columns:2fr 1fr 1fr}
+.g-ind{grid-template-columns:2fr 90px 1.3fr 70px}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:12px;min-width:0}
+.fld-l{color:var(--text-m);font-weight:600}
+.fld input,.fld select,.fld textarea{padding:8px 9px;border:1px solid var(--border-dk);border-radius:6px;font-family:inherit;font-size:14px;width:100%;background:#FFF;color:var(--text);outline:none}
+.fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--accent)}
+.fld input:disabled,.fld select:disabled,.fld textarea:disabled{background:#F7F6F3;color:var(--text-m)}
+.fld textarea{resize:vertical;min-height:58px}
+.seg{display:inline-flex;border:1px solid var(--border-dk);border-radius:6px;overflow:hidden}
+.seg button{border:none;background:#FFF;padding:8px 14px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;color:var(--text-m);border-right:1px solid var(--border-dk)}
+.seg button:last-child{border-right:none}
+.seg button.on{background:var(--accent);color:#FFF}
+.seg button:disabled{cursor:default}
+.sugg-wrap{position:relative}
+.sugg{position:absolute;left:0;right:0;top:100%;z-index:50;background:#FFF;border:1px solid var(--border-dk);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:280px;overflow-y:auto;display:none}
+.sugg.show{display:block}
+.sugg-it{padding:8px 11px;cursor:pointer;border-bottom:1px solid var(--border);font-size:14px}
+.sugg-it:last-child{border-bottom:none}
+.sugg-it:hover{background:var(--accent-l)}
+.sugg-it small{display:block;color:var(--text-m);font-size:12px}
+
+table.rg{width:100%;border-collapse:collapse}
+table.rg th{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-m);text-align:left;padding:6px 6px;border-bottom:2px solid var(--border)}
+table.rg td{padding:5px 6px;border-bottom:1px solid var(--border);vertical-align:middle}
+table.rg input{width:100%;padding:7px 8px;border:1px solid var(--border);border-radius:5px;font-family:inherit;font-size:14px;outline:none;background:#FFF}
+table.rg input:focus{border-color:var(--accent)}
+table.rg input:disabled{background:#F7F6F3;color:var(--text)}
+table.rg .num{text-align:right;font-variant-numeric:tabular-nums}
+table.rg .c-cod{width:170px}
+table.rg .c-q{width:70px}
+table.rg .c-p{width:100px}
+table.rg .c-s{width:66px}
+table.rg .c-i{width:100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.rg .c-x{width:36px;text-align:center}
+.orig{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:3px;text-transform:uppercase;letter-spacing:.04em;margin-top:3px}
+.o-ddt{background:var(--info-bg);color:var(--info)}
+.o-mag{background:var(--ok-bg);color:var(--ok)}
+.x-btn{border:none;background:none;color:var(--text-l);font-size:20px;cursor:pointer;line-height:1;padding:2px 6px}
+.x-btn:hover{color:var(--err)}
+.rg-vuoto{padding:22px;text-align:center;color:var(--text-m);font-size:14px}
+.tot{display:flex;justify-content:flex-end;margin-top:12px}
+.tot-box{min-width:260px;font-size:14px}
+.tot-l{display:flex;justify-content:space-between;padding:3px 0}
+.tot-l.fin{border-top:2px solid var(--border-dk);margin-top:4px;padding-top:7px;font-size:17px;font-weight:800}
+.chk{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--accent)}
+.azioni{position:sticky;bottom:0;background:var(--bg);padding:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--border-dk);margin-top:6px}
+.avviso{background:var(--info-bg);color:var(--info);border-radius:6px;padding:9px 12px;font-size:13px;margin-bottom:14px}
+.avviso.ann{background:var(--err-bg);color:var(--err)}
+
+/* MODAL */
+.modal-bg{display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.45);align-items:flex-start;justify-content:center;padding:30px 16px}
+.modal-bg.show{display:flex}
+.modal{background:#fff;border-radius:10px;max-width:820px;width:100%;max-height:calc(100vh - 60px);display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.modal-h{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.modal-t{font-weight:700;font-size:16px}
+.modal-x{background:none;border:none;font-size:24px;cursor:pointer;color:var(--text-m);line-height:1}
+.modal-s{padding:12px 18px;border-bottom:1px solid var(--border)}
+.modal-s input{width:100%;padding:9px 11px;border:1px solid var(--border-dk);border-radius:6px;font-family:inherit;font-size:15px;outline:none}
+.modal-s input:focus{border-color:var(--accent)}
+.modal-b{padding:10px 18px;overflow-y:auto;flex:1}
+.modal-f{padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pk-ddt{border:1px solid var(--border);border-radius:7px;margin-bottom:8px;overflow:hidden}
+.pk-h{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;background:#FAF9F7;flex-wrap:wrap}
+.pk-h:hover{background:var(--accent-l)}
+.pk-n{font-family:monospace;font-weight:800;font-size:13px}
+.pk-d{font-size:12px;color:var(--text-m);font-family:monospace}
+.pk-t{font-family:monospace;font-size:12px;font-weight:700;background:var(--dark);color:#FFF;padding:1px 6px;border-radius:3px}
+.pk-c{font-size:12px;color:var(--text-m)}
+.pk-r{display:none;border-top:1px solid var(--border)}
+.pk-ddt.open .pk-r{display:block}
+.pk-riga{display:grid;grid-template-columns:26px 150px 1fr 44px 86px;gap:8px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--border);font-size:13px;cursor:pointer}
+.pk-riga:last-child{border-bottom:none}
+.pk-riga input{width:17px;height:17px;accent-color:var(--accent)}
+.pk-riga .cod{font-family:monospace;font-size:12px}
+.pk-riga .pr{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.rif-riga td{font-size:12px;color:var(--text-m);font-family:monospace;padding:4px 12px !important;background:#FAF9F7}
+.pk-usato{font-size:11px;color:var(--warn);font-weight:700}
+.mg-riga{display:grid;grid-template-columns:150px 1fr 60px 86px 92px;gap:8px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--border);font-size:13px}
+.mg-riga .cod{font-family:monospace;font-weight:700}
+
+.toasts{position:fixed;bottom:20px;right:20px;display:flex;flex-direction:column;gap:8px;z-index:20000}
+.toast{background:var(--dark);color:#FFF;padding:10px 16px;border-radius:var(--r);font-size:14px;max-width:380px}
+.toast.ok{background:var(--ok)}
+.toast.err{background:var(--err)}
+
+#foglio{display:none}
+
+@media(max-width:860px){
+  .ddt-row{grid-template-columns:1fr 1fr;gap:4px 12px}
+  .d-tot{text-align:left}
+  .g2,.g4,.g5,.g-dest,.g-ind{grid-template-columns:1fr 1fr}
+  .tbl-wrap{overflow-x:auto}
+  table.rg{min-width:720px}
+  .pk-riga{grid-template-columns:26px 1fr 44px 80px}
+  .pk-riga .cod{grid-column:2}
+  .mg-riga{grid-template-columns:1fr 50px 80px 86px}
+  .mg-riga .ds{display:none}
+}
+
+/* ═══ STAMPA ═══ */
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#FFF;font-size:10.5pt}
+  .hdr,.page,.toasts,.modal-bg{display:none !important}
+  #foglio{display:block}
+}
+.f-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px}
+.f-logo{height:74px}
+.f-az{font-size:9.5pt;line-height:1.35;font-family:'Times New Roman',serif}
+table.f-t{width:100%;border-collapse:collapse;margin-bottom:10px}
+table.f-t td{border:1px solid #9a9690;padding:4px 8px;font-size:10pt;vertical-align:top}
+table.f-t tr.f-c td{text-align:center}
+.f-tit{text-align:center;font-size:10pt}
+.f-tit span{font-size:7.5pt;margin-left:8px}
+.f-alto{height:60px}
+.f-lbl{font-size:6.5pt;text-transform:uppercase;color:#333;margin-bottom:3px}
+.f-nome{font-size:11pt;font-weight:700;margin-bottom:6px}
+table.f-rg{width:100%;border-collapse:collapse;margin-bottom:10px}
+table.f-rg th{border:1px solid #9a9690;font-size:7pt;font-weight:400;text-transform:uppercase;padding:6px 7px;text-align:center}
+table.f-rg td{border-left:1px solid #9a9690;border-right:1px solid #9a9690;padding:4px 7px;font-size:10pt;vertical-align:top;line-height:1.6}
+table.f-rg tbody tr:last-child td{border-bottom:1px solid #9a9690;padding-bottom:26px}
+table.f-rg .r{text-align:right;white-space:nowrap}
+table.f-rg .c{text-align:center}
+table.f-rg tr{page-break-inside:avoid}
+.f-piede-t{page-break-inside:avoid}
+.f-note{white-space:pre-wrap;min-height:26px}
+.f-firma-c{background:#F4F4F4;height:44px}
+.f-piede{font-size:8pt;color:#666;text-align:center}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-l">
+    <span class="brand">Gestione Veicoli</span>
+    <span class="hdr-title">DDT emessi</span>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <button class="btn-back" id="bTornaLista" hidden>← Elenco DDT</button>
+    <button class="btn-back" onclick="location.href='index.html'">← Menu</button>
+  </div>
+</header>
+
+<div class="page">
+
+  <!-- ═══ ELENCO ═══ -->
+  <div id="vLista">
+    <div class="toolbar">
+      <input type="text" id="fCerca" placeholder="Cerca numero, destinatario, codice…" autocomplete="off">
+      <select id="fStato">
+        <option value="">Tutti gli stati</option>
+        <option value="bozza">Bozze</option>
+        <option value="emesso">Emessi</option>
+        <option value="annullato">Annullati</option>
+      </select>
+      <select id="fTipo">
+        <option value="">Tutti i destinatari</option>
+        <option value="cliente">Clienti</option>
+        <option value="officina">Officine / rivenditori</option>
+        <option value="fornitore">Fornitori (resi)</option>
+      </select>
+      <span class="sp"></span>
+      <button class="btn btn-s" id="bNuovoDaDdt">Da DDT fornitore</button>
+      <button class="btn btn-p" id="bNuovo">+ Nuovo DDT</button>
+    </div>
+    <div id="lista"><div class="empty">Caricamento…</div></div>
+  </div>
+
+  <!-- ═══ EDITOR ═══ -->
+  <div id="vEdit" hidden>
+    <div class="ed-top">
+      <span class="ed-num" id="eNum">Nuovo DDT</span>
+      <span class="badge s-bozza" id="eStato">Bozza</span>
+    </div>
+    <div class="avviso" id="eAvviso" hidden></div>
+
+    <div class="card">
+      <div class="card-t">Destinatario
+        <span class="seg" id="segTipo">
+          <button type="button" data-v="cliente">Cliente</button>
+          <button type="button" data-v="officina">Officina / rivenditore</button>
+          <button type="button" data-v="fornitore">Fornitore (reso)</button>
+        </span>
+      </div>
+      <div class="grid g-dest" style="margin-bottom:12px">
+        <label class="fld sugg-wrap"><span class="fld-l">Nome o ragione sociale — scrivi per cercare in anagrafica</span>
+          <input id="dNome" autocomplete="off" data-b>
+          <div class="sugg" id="suggDest"></div>
+        </label>
+        <label class="fld"><span class="fld-l">Partita IVA</span><input id="dPiva" data-b></label>
+        <label class="fld"><span class="fld-l">Codice fiscale</span><input id="dCf" data-b></label>
+      </div>
+      <div class="grid g-ind" style="margin-bottom:12px">
+        <label class="fld"><span class="fld-l">Indirizzo</span><input id="dInd" data-b></label>
+        <label class="fld"><span class="fld-l">CAP</span><input id="dCap" data-b></label>
+        <label class="fld"><span class="fld-l">Comune</span><input id="dCitta" data-b></label>
+        <label class="fld"><span class="fld-l">Prov.</span><input id="dProv" maxlength="2" data-b></label>
+      </div>
+      <label class="fld"><span class="fld-l">Luogo di destinazione (solo se diverso dall'indirizzo)</span><input id="dDestinazione" data-b></label>
+    </div>
+
+    <div class="card">
+      <div class="card-t">Documento</div>
+      <div class="grid g4" style="margin-bottom:12px">
+        <label class="fld"><span class="fld-l">Data</span><input type="date" id="eData" data-b></label>
+        <label class="fld"><span class="fld-l">Causale</span>
+          <select id="eCausale" data-b>
+            <optgroup label="Vendita e consegna">
+              <option>Vendita</option><option>Conto visione</option><option>Conto lavorazione</option><option>Riparazione</option><option>Omaggio</option><option>Sostituzione in garanzia</option>
+            </optgroup>
+            <optgroup label="Resi">
+              <option>Reso</option><option>Reso non conforme</option><option>Reso difettoso</option><option>Reso in garanzia</option><option>Reso cauzione</option><option>Reso conto rotazione</option><option>Reso conto riparazione</option><option>Reso conto vendita</option>
+            </optgroup>
+          </select>
+        </label>
+        <label class="fld"><span class="fld-l">Mezzo (trasporto a cura di)</span>
+          <select id="eTrasporto" data-b><option value="destinatario">Destinatario</option><option value="mittente">Mittente</option><option value="vettore">Vettore</option></select>
+        </label>
+        <label class="fld"><span class="fld-l">Porto</span>
+          <select id="ePorto" data-b><option>Assegnato</option><option>Non assegnato</option></select>
+        </label>
+      </div>
+      <div class="grid g5">
+        <label class="fld"><span class="fld-l">Vettore</span><input id="eVettore" data-b></label>
+        <label class="fld"><span class="fld-l">Aspetto dei beni</span>
+          <input id="eAspetto" list="dlAspetto" data-b>
+          <datalist id="dlAspetto"><option value="A vista"><option value="Scatola"><option value="Colli"><option value="Bancale"><option value="Busta"></datalist>
+        </label>
+        <label class="fld"><span class="fld-l">N. colli</span><input type="number" min="0" step="1" id="eColli" data-b></label>
+        <label class="fld"><span class="fld-l">Peso kg</span><input type="number" min="0" step="0.1" id="ePeso" data-b></label>
+        <label class="fld"><span class="fld-l">Targa di riferimento</span><input id="eTarga" style="text-transform:uppercase" data-b></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-t">Righe
+        <span class="sp"></span>
+        <button class="btn btn-s btn-sm" id="bRigaDdt" data-b>Da DDT fornitore</button>
+        <button class="btn btn-s btn-sm" id="bRigaMag" data-b>Dal magazzino</button>
+        <button class="btn btn-p btn-sm" id="bRigaMan" data-b>+ Riga a mano</button>
+      </div>
+      <div class="tbl-wrap">
+        <table class="rg">
+          <thead><tr><th class="c-cod">Codice</th><th>Descrizione</th><th class="c-q num">Q.tà</th><th class="c-p num">Prezzo €</th><th class="c-s num">Sc. %</th><th class="c-i">Importo</th><th class="c-x"></th></tr></thead>
+          <tbody id="righe"></tbody>
+        </table>
+      </div>
+      <div class="tot">
+        <div class="tot-box">
+          <div class="tot-l"><span>Imponibile</span><strong id="tImp">0,00</strong></div>
+          <div class="tot-l"><span>IVA 22%</span><strong id="tIva">0,00</strong></div>
+          <div class="tot-l fin"><span>Totale</span><strong id="tTot">0,00</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="grid g2">
+        <label class="fld"><span class="fld-l">Note sul documento</span><textarea id="eNote"></textarea></label>
+        <div class="grid" style="align-content:start">
+          <label class="fld"><span class="fld-l">Fatturato su ProMEK con fattura n. (da compilare dopo)</span><input id="eFattura"></label>
+          <label class="chk"><input type="checkbox" id="ePrezzi" checked> Stampa i prezzi sul DDT</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="azioni">
+      <button class="btn btn-s" id="bSalva">Salva</button>
+      <button class="btn btn-ok" id="bEmetti">Emetti DDT</button>
+      <button class="btn btn-p" id="bStampa">🖨 Stampa</button>
+      <button class="btn btn-s" id="bDuplica">Duplica</button>
+      <span class="sp"></span>
+      <button class="btn btn-err" id="bAnnulla" hidden>Annulla DDT</button>
+      <button class="btn btn-err" id="bElimina" hidden>Elimina bozza</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SCELTA RIGHE DA DDT FORNITORE ═══ -->
+<div class="modal-bg" id="mDdt">
+  <div class="modal">
+    <div class="modal-h"><span class="modal-t">Righe da un DDT fornitore</span><button class="modal-x" data-chiudi>×</button></div>
+    <div class="modal-s"><input id="pkCerca" placeholder="Cerca numero DDT, targa, codice o descrizione…" autocomplete="off"></div>
+    <div class="modal-b" id="pkLista"></div>
+    <div class="modal-f">
+      <span id="pkConta" style="font-size:14px;color:var(--text-m)">Nessuna riga scelta</span>
+      <span><button class="btn btn-s" data-chiudi>Chiudi</button> <button class="btn btn-p" id="pkAggiungi" disabled>Aggiungi al DDT</button></span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SCELTA ARTICOLI DI MAGAZZINO ═══ -->
+<div class="modal-bg" id="mMag">
+  <div class="modal">
+    <div class="modal-h"><span class="modal-t">Articoli di magazzino</span><button class="modal-x" data-chiudi>×</button></div>
+    <div class="modal-s"><input id="mgCerca" placeholder="Cerca codice, marca, tipo…" autocomplete="off"></div>
+    <div class="modal-b" id="mgLista"></div>
+    <div class="modal-f">
+      <span style="font-size:13px;color:var(--text-m)">La giacenza scende quando il DDT viene emesso.</span>
+      <button class="btn btn-s" data-chiudi>Chiudi</button>
+    </div>
+  </div>
+</div>
+
+<div id="foglio"></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+/* === AUTH GUARD — login condiviso (sicurezza, NON rimuovere) === */
+let _utente = '';
+(function(){
+  _sb.auth.getSession().then(function(r){
+    if(!r.data || !r.data.session){
+      var next = encodeURIComponent(location.pathname.split('/').pop() + location.search);
+      location.replace('login.html?next=' + next);
+    } else {
+      _utente = (r.data.session.user && r.data.session.user.email) || '';
+    }
+  });
+  _sb.auth.onAuthStateChange(function(ev){
+    if(ev === 'SIGNED_OUT') location.replace('login.html');
+  });
+})();
+
+// ─── COSTANTI ───
+const IVA = 22;
+const TIPO_LBL = { cliente:'Cliente', officina:'Officina / rivenditore', fornitore:'Fornitore (reso)' };
+const STATO_LBL = { bozza:'Bozza', emesso:'Emesso', annullato:'Annullato' };
+const TRASPORTO_LBL = { mittente:'Mittente', destinatario:'Destinatario', vettore:'Vettore' };
+const CAUSALE_TIPO = { cliente:'Vendita', officina:'Vendita', fornitore:'Reso non conforme' };
+// Impostazioni predefinite per tipo di destinatario. Resi a fornitore: non conforme, destinatario, assegnato.
+const PREDEF_TIPO = {
+  cliente:   { causale:'Vendita', trasporto_a_cura:'mittente', porto:'Assegnato' },
+  officina:  { causale:'Vendita', trasporto_a_cura:'mittente', porto:'Assegnato' },
+  fornitore: { causale:'Reso non conforme', trasporto_a_cura:'destinatario', porto:'Assegnato' }
+};
+function setCausale(v){
+  const sel = $('eCausale'); v = v || 'Vendita';
+  if (!Array.from(sel.options).some(o => o.value === v)){ const o = document.createElement('option'); o.textContent = v; sel.appendChild(o); }
+  sel.value = v;
+}
+function applicaTipo(tipo){
+  D.dest_tipo = tipo;
+  document.querySelectorAll('#segTipo button').forEach(x => x.classList.toggle('on', x.dataset.v === tipo));
+  const p = PREDEF_TIPO[tipo];
+  setCausale(p.causale); $('eTrasporto').value = p.trasporto_a_cura; $('ePorto').value = p.porto;
+}
+// Riferimento alla bolla di origine: riga descrittiva dopo le righe prese da quel DDT fornitore
+function rifDdt(r){
+  const n = String(r.ddt_numero || '').split('/').pop().replace(/^0+(?=\d)/, '');   // BL/VEN/0264896 -> 264896
+  return 'RIF.VS.DDT.N.' + n + (r.ddt_data ? ' DEL ' + fmtData(r.ddt_data) : '');
+}
+// Fornitori abituali per i resi (l'anagrafica fornitori del gestionale è vuota)
+const FORNITORI_NOTI = [
+  { test:/b\.?\s?l\.?\s?m/i, v:{ dest_nome:'BLM SPA', dest_indirizzo:'VIA EINSTEIN 2', dest_cap:'46051', dest_citta:'SAN GIORGIO BIGARELLO', dest_provincia:'MN', dest_piva:'01602630202', dest_cf:'01602630202' } }
+];
+function fornitoreDaDdt(d){
+  const e = d.ddt_estratto || {}, txt = String(e.fornitore||'') + ' ' + (/^BL\//.test(String(e.numero||'')) ? 'BLM' : '');
+  const f = FORNITORI_NOTI.find(x => x.test.test(txt));
+  if (f) return f.v;
+  const nome = String(e.fornitore||'').trim();
+  return nome && !/paghera/i.test(nome) ? { dest_nome:nome } : null;
+}
+function fineGruppoDdt(righe, i){ const r = righe[i], n = righe[i+1]; return !!(r.ddt_id && (!n || n.ddt_id !== r.ddt_id)); }
+
+// ─── STATO ───
+let TUTTI = [];        // DDT emessi
+let ARTICOLI = {};     // codice -> prezzo_vendita (listino del gestionale)
+let DDT_FORN = null;   // DDT fornitori (caricati alla prima apertura)
+let MAG = null;        // articoli di magazzino
+let D = null;          // DDT aperto nell'editor
+let _sporco = false;
+let _pkScelte = {};    // chiave "ddtId|indice" -> true
+let _pkAperti = {};
+
+// ─── UTILI ───
+const $ = id => document.getElementById(id);
+function safe(s){ return (s==null?'':String(s)).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function num(v){ if(typeof v === 'number') return isFinite(v) ? v : 0; const n = parseFloat(String(v==null?'':v).replace(/\s/g,'').replace(',', '.')); return isFinite(n) ? n : 0; }
+function r2(n){ return Math.round((n + Number.EPSILON) * 100) / 100; }
+function fmt(n){ return (n||0).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function fmtQ(n){ return (n||0).toLocaleString('it-IT',{maximumFractionDigits:3}); }
+function fmtData(d){ if(!d) return '—'; const p = String(d).slice(0,10).split('-'); return p.length===3 ? p[2]+'/'+p[1]+'/'+p[0] : d; }
+function oggi(){ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function norm(s){ return String(s==null?'':s).toLowerCase(); }
+function toast(msg, tipo){
+  const el = document.createElement('div');
+  el.className = 'toast ' + (tipo||'');
+  el.textContent = msg;
+  $('toasts').appendChild(el);
+  setTimeout(()=>{ el.style.opacity='0'; setTimeout(()=>el.remove(), 300); }, tipo==='err' ? 6000 : 3200);
+}
+function importoRiga(r){ return r2(num(r.qty) * num(r.prezzo) * (1 - num(r.sconto)/100)); }
+function imponibile(righe){ return r2((righe||[]).reduce((s,r)=> s + importoRiga(r), 0)); }
+
+// ═══════════════ ELENCO ═══════════════
+async function caricaLista(){
+  const { data, error } = await _sb.from('ddt_emessi').select('*').order('created_at', { ascending:false }).limit(1000);
+  if (error){ console.error(error); $('lista').innerHTML = '<div class="empty"><b>Errore di caricamento</b>'+safe(error.message)+'</div>'; return; }
+  TUTTI = data || [];
+  disegnaLista();
+}
+
+function disegnaLista(){
+  const q = norm($('fCerca').value.trim()), st = $('fStato').value, tp = $('fTipo').value;
+  const vis = TUTTI.filter(d => {
+    if (st && d.stato !== st) return false;
+    if (tp && d.dest_tipo !== tp) return false;
+    if (!q) return true;
+    const testo = norm([d.numero, d.dest_nome, d.causale, d.targa, d.fattura_rif, (d.righe||[]).map(r => r.codice+' '+r.descrizione).join(' ')].join(' '));
+    return testo.includes(q);
+  });
+  if (!vis.length){
+    $('lista').innerHTML = TUTTI.length
+      ? '<div class="empty"><b>Nessun DDT con questi filtri</b></div>'
+      : '<div class="empty"><b>Ancora nessun DDT emesso</b>Usa "+ Nuovo DDT" per compilarlo a mano oppure "Da DDT fornitore" per partire da una bolla ricevuta.</div>';
+    return;
+  }
+  $('lista').innerHTML = vis.map(d => {
+    const n = (d.righe||[]).length;
+    return `<div class="ddt-row" data-id="${safe(d.id)}">
+      <div class="d-num">${safe(d.numero || 'bozza')}</div>
+      <div class="d-data">${fmtData(d.data)}</div>
+      <div class="d-dest"><div class="d-nome">${safe(d.dest_nome || '(senza destinatario)')}</div>
+        <div class="d-sub">${safe(d.causale||'')} · ${n} ${n===1?'riga':'righe'}${d.targa ? ' · '+safe(d.targa) : ''}${d.fattura_rif ? ' · fattura '+safe(d.fattura_rif) : ''}</div></div>
+      <div class="t-tag">${safe(TIPO_LBL[d.dest_tipo]||'')}</div>
+      <div class="d-tot">€ ${fmt(d.imponibile)}</div>
+      <div><span class="badge s-${safe(d.stato)}">${safe(STATO_LBL[d.stato]||d.stato)}</span></div>
+    </div>`;
+  }).join('');
+}
+
+// ═══════════════ EDITOR ═══════════════
+function nuovoDdt(){
+  return { id:null, numero:null, stato:'bozza', data:oggi(), dest_tipo:'cliente', cliente_id:null,
+    dest_nome:'', dest_indirizzo:'', dest_cap:'', dest_citta:'', dest_provincia:'', dest_piva:'', dest_cf:'', destinazione:'',
+    causale:'Vendita', trasporto_a_cura:'mittente', porto:'Assegnato', vettore:'', aspetto_beni:'A vista', n_colli:1, peso_kg:null,
+    targa:'', note:'', mostra_prezzi:true, righe:[], fattura_rif:'' };
+}
+
+function mostra(vista){
+  $('vLista').hidden = vista !== 'lista';
+  $('vEdit').hidden = vista !== 'edit';
+  $('bTornaLista').hidden = vista !== 'edit';
+  window.scrollTo(0,0);
+}
+
+function apri(d){
+  D = JSON.parse(JSON.stringify(d));
+  D.righe = Array.isArray(D.righe) ? D.righe : [];
+  _sporco = false;
+  riempi();
+  mostra('edit');
+  history.replaceState(null, '', D.id ? '?id=' + D.id : location.pathname);
+}
+
+function riempi(){
+  const bozza = D.stato === 'bozza';
+  $('eNum').textContent = D.numero ? 'DDT ' + D.numero : (D.id ? 'DDT in bozza' : 'Nuovo DDT');
+  $('eStato').className = 'badge s-' + D.stato;
+  $('eStato').textContent = STATO_LBL[D.stato] || D.stato;
+  const av = $('eAvviso');
+  if (D.stato === 'emesso'){ av.hidden = false; av.className = 'avviso'; av.textContent = 'DDT emesso: destinatario, data e righe non si modificano più. Si possono ancora cambiare le note e il numero di fattura. Per correggerlo: annullalo e usa Duplica.'; }
+  else if (D.stato === 'annullato'){ av.hidden = false; av.className = 'avviso ann'; av.textContent = 'DDT annullato: il numero resta occupato e la merce presa dal magazzino è rientrata.'; }
+  else av.hidden = true;
+
+  $('dNome').value = D.dest_nome||''; $('dPiva').value = D.dest_piva||''; $('dCf').value = D.dest_cf||'';
+  $('dInd').value = D.dest_indirizzo||''; $('dCap').value = D.dest_cap||''; $('dCitta').value = D.dest_citta||''; $('dProv').value = D.dest_provincia||'';
+  $('dDestinazione').value = D.destinazione||'';
+  $('eData').value = D.data||oggi(); setCausale(D.causale); $('eTrasporto').value = D.trasporto_a_cura||'mittente'; $('ePorto').value = D.porto||'Assegnato';
+  $('eVettore').value = D.vettore||''; $('eAspetto').value = D.aspetto_beni||''; $('eColli').value = D.n_colli==null?'':D.n_colli;
+  $('ePeso').value = D.peso_kg==null?'':D.peso_kg; $('eTarga').value = D.targa||'';
+  $('eNote').value = D.note||''; $('eFattura').value = D.fattura_rif||''; $('ePrezzi').checked = D.mostra_prezzi !== false;
+  document.querySelectorAll('#segTipo button').forEach(b => { b.classList.toggle('on', b.dataset.v === D.dest_tipo); b.disabled = !bozza; });
+  document.querySelectorAll('#vEdit [data-b]').forEach(el => el.disabled = !bozza);
+  $('eNote').disabled = $('eFattura').disabled = $('ePrezzi').disabled = D.stato === 'annullato';
+  $('bSalva').hidden = D.stato === 'annullato';
+  $('bEmetti').hidden = !bozza;
+  $('bAnnulla').hidden = D.stato !== 'emesso';
+  $('bElimina').hidden = !(bozza && D.id);
+  $('bDuplica').hidden = !D.id;
+  disegnaRighe();
+}
+
+function disegnaRighe(){
+  const bozza = D.stato === 'bozza', dis = bozza ? '' : ' disabled';
+  if (!D.righe.length){
+    $('righe').innerHTML = '<tr><td colspan="7" class="rg-vuoto">Nessuna riga. Aggiungile a mano, da un DDT fornitore o dal magazzino.</td></tr>';
+  } else {
+    $('righe').innerHTML = D.righe.map((r,i) => {
+      const tag = r.mag_id ? '<span class="orig o-mag">Magazzino</span>'
+                : r.ddt_id ? '<span class="orig o-ddt">DDT '+safe(r.ddt_numero||'fornitore')+'</span>' : '';
+      return `<tr data-i="${i}">
+        <td class="c-cod"><input data-k="codice" value="${safe(r.codice)}"${dis}${r.mag_id?' readonly':''}>${tag}</td>
+        <td><input data-k="descrizione" value="${safe(r.descrizione)}"${dis}></td>
+        <td class="c-q"><input class="num" data-k="qty" inputmode="decimal" value="${safe(fmtQ(num(r.qty)))}"${dis}></td>
+        <td class="c-p"><input class="num" data-k="prezzo" inputmode="decimal" value="${safe(fmt(num(r.prezzo)))}"${dis}></td>
+        <td class="c-s"><input class="num" data-k="sconto" inputmode="decimal" value="${num(r.sconto) ? safe(fmtQ(num(r.sconto))) : ''}"${dis}></td>
+        <td class="c-i" data-imp>${fmt(importoRiga(r))}</td>
+        <td class="c-x">${bozza ? '<button class="x-btn" data-togli title="Togli la riga">×</button>' : ''}</td>
+      </tr>${fineGruppoDdt(D.righe, i) ? '<tr class="rif-riga"><td colspan="7">'+safe(rifDdt(r))+' — riportato in stampa</td></tr>' : ''}`;
+    }).join('');
+  }
+  totali();
+}
+
+function totali(){
+  const imp = imponibile(D.righe), iva = r2(imp * IVA / 100);
+  $('tImp').textContent = fmt(imp); $('tIva').textContent = fmt(iva); $('tTot').textContent = fmt(r2(imp + iva));
+}
+
+function leggi(){
+  D.dest_nome = $('dNome').value.trim(); D.dest_piva = $('dPiva').value.trim(); D.dest_cf = $('dCf').value.trim();
+  D.dest_indirizzo = $('dInd').value.trim(); D.dest_cap = $('dCap').value.trim(); D.dest_citta = $('dCitta').value.trim();
+  D.dest_provincia = $('dProv').value.trim().toUpperCase(); D.destinazione = $('dDestinazione').value.trim();
+  D.data = $('eData').value || oggi(); D.causale = $('eCausale').value || 'Vendita'; D.porto = $('ePorto').value || 'Assegnato';
+  D.trasporto_a_cura = $('eTrasporto').value; D.vettore = $('eVettore').value.trim(); D.aspetto_beni = $('eAspetto').value.trim();
+  D.n_colli = $('eColli').value === '' ? null : Math.max(0, parseInt($('eColli').value, 10) || 0);
+  D.peso_kg = $('ePeso').value === '' ? null : num($('ePeso').value);
+  D.targa = $('eTarga').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  D.note = $('eNote').value.trim(); D.fattura_rif = $('eFattura').value.trim(); D.mostra_prezzi = $('ePrezzi').checked;
+}
+
+async function salva(silenzioso){
+  leggi();
+  let res;
+  if (D.stato === 'bozza'){
+    const righe = D.righe.filter(r => (r.codice||'').trim() || (r.descrizione||'').trim())
+      .map(r => Object.assign({}, r, { codice:(r.codice||'').trim(), descrizione:(r.descrizione||'').trim(), qty:num(r.qty), prezzo:r2(num(r.prezzo)), sconto:num(r.sconto), um:r.um||'NR' }));
+    const rec = { data:D.data, dest_tipo:D.dest_tipo, cliente_id:D.cliente_id||null, dest_nome:D.dest_nome, dest_indirizzo:D.dest_indirizzo,
+      dest_cap:D.dest_cap, dest_citta:D.dest_citta, dest_provincia:D.dest_provincia, dest_piva:D.dest_piva, dest_cf:D.dest_cf,
+      destinazione:D.destinazione, causale:D.causale, trasporto_a_cura:D.trasporto_a_cura, porto:D.porto, vettore:D.vettore, aspetto_beni:D.aspetto_beni,
+      n_colli:D.n_colli, peso_kg:D.peso_kg, targa:D.targa, note:D.note, mostra_prezzi:D.mostra_prezzi, righe:righe,
+      imponibile:imponibile(righe), fattura_rif:D.fattura_rif };
+    if (D.id) res = await _sb.from('ddt_emessi').update(rec).eq('id', D.id).select().single();
+    else { rec.creato_da = _utente; res = await _sb.from('ddt_emessi').insert(rec).select().single(); }
+  } else {
+    res = await _sb.from('ddt_emessi').update({ note:D.note, fattura_rif:D.fattura_rif, mostra_prezzi:D.mostra_prezzi }).eq('id', D.id).select().single();
+  }
+  if (res.error){ console.error(res.error); toast('Non salvato: ' + res.error.message, 'err'); return false; }
+  D = res.data; D.righe = D.righe || [];
+  _sporco = false;
+  riempi();
+  history.replaceState(null, '', '?id=' + D.id);
+  if (!silenzioso) toast('Salvato', 'ok');
+  return true;
+}
+
+async function emetti(){
+  leggi();
+  if (!D.dest_nome){ toast('Scrivi il destinatario.', 'err'); $('dNome').focus(); return; }
+  const righe = D.righe.filter(r => (r.codice||'').trim() || (r.descrizione||'').trim());
+  if (!righe.length){ toast('Aggiungi almeno una riga.', 'err'); return; }
+  if (righe.some(r => num(r.qty) <= 0)){ toast('Controlla le quantità: una riga è a zero.', 'err'); return; }
+  const nMag = righe.filter(r => r.mag_id).length;
+  if (!confirm('Emettere il DDT per ' + D.dest_nome + '?\n\nRiceve il numero progressivo e non si potrà più modificare'
+      + (nMag ? ';\n' + nMag + (nMag===1?' riga scarica':' righe scaricano') + ' il magazzino' : '') + '.')) return;
+  if (!await salva(true)) return;
+  $('bEmetti').disabled = true;
+  const { data, error } = await _sb.rpc('ddt_emesso_emetti', { p_id: D.id });
+  $('bEmetti').disabled = false;
+  if (error || !data || !data.ok){ console.error(error || data); toast((data && data.errore) || (error && error.message) || 'Emissione non riuscita', 'err'); return; }
+  await ricarica();
+  toast('Emesso DDT ' + data.numero + (data.scaricati ? ' — ' + data.scaricati + ' pezzi scaricati dal magazzino' : ''), 'ok');
+}
+
+async function annulla(){
+  if (!confirm('Annullare il DDT ' + D.numero + '?\n\nIl numero resta occupato e la merce presa dal magazzino rientra. Non si torna indietro.')) return;
+  const { data, error } = await _sb.rpc('ddt_emesso_annulla', { p_id: D.id });
+  if (error || !data || !data.ok){ console.error(error || data); toast((data && data.errore) || (error && error.message) || 'Annullamento non riuscito', 'err'); return; }
+  await ricarica();
+  toast('DDT annullato' + (data.rientrati ? ' — ' + data.rientrati + ' pezzi rientrati in magazzino' : ''), 'ok');
+}
+
+async function elimina(){
+  if (!confirm('Eliminare questa bozza? Non ha ancora un numero, quindi non lascia buchi.')) return;
+  const { error } = await _sb.from('ddt_emessi').delete().eq('id', D.id);
+  if (error){ console.error(error); toast('Non eliminato: ' + error.message, 'err'); return; }
+  toast('Bozza eliminata', 'ok');
+  tornaLista(true);
+}
+
+async function ricarica(){
+  const { data, error } = await _sb.from('ddt_emessi').select('*').eq('id', D.id).single();
+  if (error){ console.error(error); toast('Errore di lettura: ' + error.message, 'err'); return; }
+  D = data; D.righe = D.righe || []; _sporco = false; MAG = null;
+  riempi();
+}
+
+function duplica(){
+  leggi();
+  const c = JSON.parse(JSON.stringify(D));
+  c.id = null; c.numero = null; c.stato = 'bozza'; c.data = oggi(); c.fattura_rif = '';
+  apri(c);
+  _sporco = true;
+  toast('Copia in bozza: controllala e salvala.');
+}
+
+async function tornaLista(forza){
+  if (!forza && _sporco && D && D.stato === 'bozza' && !confirm('Ci sono modifiche non salvate. Uscire lo stesso?')) return;
+  D = null; _sporco = false;
+  history.replaceState(null, '', location.pathname);
+  mostra('lista');
+  await caricaLista();
+}
+
+// ─── destinatario: ricerca in anagrafica clienti e nei DDT già fatti ───
+let _tDest = null;
+function cercaDest(){
+  clearTimeout(_tDest);
+  const q = $('dNome').value.trim();
+  if (q.length < 2){ $('suggDest').classList.remove('show'); return; }
+  _tDest = setTimeout(async () => {
+    const pulito = q.replace(/[%,()*\\"]/g, ' ').trim();
+    if (!pulito) return;
+    const visti = {}, voci = [];
+    FORNITORI_NOTI.forEach(f => { if (norm(f.v.dest_nome).includes(norm(pulito)) || f.test.test(pulito)){ visti[norm(f.v.dest_nome)] = 1;
+      voci.push({ nome:f.v.dest_nome, sub:'fornitore · ' + f.v.dest_indirizzo + ', ' + f.v.dest_citta, v:Object.assign({ cliente_id:null }, f.v) }); } });
+    TUTTI.forEach(d => {            // destinatari già usati (utile per fornitori e officine non in anagrafica)
+      const k = norm(d.dest_nome);
+      if (d.dest_nome && k.includes(norm(pulito)) && !visti[k]){ visti[k] = 1;
+        voci.push({ nome:d.dest_nome, sub:'già usato · ' + [d.dest_indirizzo, d.dest_citta].filter(Boolean).join(', '),
+          v:{ cliente_id:d.cliente_id, dest_nome:d.dest_nome, dest_indirizzo:d.dest_indirizzo, dest_cap:d.dest_cap, dest_citta:d.dest_citta, dest_provincia:d.dest_provincia, dest_piva:d.dest_piva, dest_cf:d.dest_cf } }); }
+    });
+    const { data, error } = await _sb.from('clienti')
+      .select('id,ragione_sociale,nome,cognome,piva,cf,indirizzo,cap,comune,provincia')
+      .or('ragione_sociale.ilike.%' + pulito + '%,cognome.ilike.%' + pulito + '%,piva.ilike.%' + pulito + '%')
+      .order('ragione_sociale').limit(15);
+    if (error) console.warn(error);
+    (data||[]).forEach(c => {
+      const nome = (c.ragione_sociale || [c.cognome, c.nome].filter(Boolean).join(' ') || '').trim();
+      if (!nome || visti[norm(nome)]) return;
+      const ind = String(c.indirizzo||'').split(' - ')[0].trim();
+      const cap = String(c.cap||'').replace(/\.0$/, '');
+      voci.push({ nome:nome, sub:[ind, c.comune, c.piva ? 'P.IVA ' + c.piva : ''].filter(Boolean).join(' · '),
+        v:{ cliente_id:c.id, dest_nome:nome, dest_indirizzo:ind, dest_cap:cap, dest_citta:c.comune||'', dest_provincia:c.provincia||'', dest_piva:c.piva||'', dest_cf:c.cf||'' } });
+    });
+    if ($('dNome').value.trim() !== q) return;
+    const box = $('suggDest');
+    if (!voci.length){ box.classList.remove('show'); return; }
+    box._voci = voci;
+    box.innerHTML = voci.slice(0,20).map((v,i) => `<div class="sugg-it" data-i="${i}">${safe(v.nome)}<small>${safe(v.sub)}</small></div>`).join('');
+    box.classList.add('show');
+  }, 250);
+}
+function scegliDest(v){
+  Object.assign(D, v);
+  $('dNome').value = v.dest_nome||''; $('dPiva').value = v.dest_piva||''; $('dCf').value = v.dest_cf||'';
+  $('dInd').value = v.dest_indirizzo||''; $('dCap').value = v.dest_cap||''; $('dCitta').value = v.dest_citta||''; $('dProv').value = v.dest_provincia||'';
+  $('suggDest').classList.remove('show');
+  _sporco = true;
+}
+
+// ═══════════════ RIGHE DA DDT FORNITORE ═══════════════
+async function caricaDdtFornitori(){
+  if (DDT_FORN) return;
+  const [a, b] = await Promise.all([
+    _sb.from('ddt_in_arrivo').select('id,email_oggetto,email_data,ddt_estratto,stato,targa_estratta')
+      .in('stato', ['da_confermare','confermato','scartato']).order('email_data', { ascending:false }).limit(400),
+    _sb.from('articoli').select('codice,prezzo_vendita')
+  ]);
+  if (a.error){ console.error(a.error); toast('DDT fornitori non letti: ' + a.error.message, 'err'); DDT_FORN = []; return; }
+  // fuori i prelievi di magazzino e le voci d'officina: non sono bolle di un fornitore
+  DDT_FORN = (a.data||[]).filter(d => {
+    const e = d.ddt_estratto || {};
+    return Array.isArray(e.righe) && e.righe.length && !/^(MAG|OFF)\//.test(String(e.numero||''));
+  });
+  ARTICOLI = {};
+  (b.data||[]).forEach(x => { if (x.codice && num(x.prezzo_vendita) > 0) ARTICOLI[String(x.codice).trim().toUpperCase()] = num(x.prezzo_vendita); });
+}
+
+// Prezzo proposto: per clienti e officine prezzo di vendita del gestionale, altrimenti listino, altrimenti netto.
+// Per i resi al fornitore si propone il costo netto (è il valore che il fornitore riaccredita).
+function prezzoDaDdt(r){
+  if (D && D.dest_tipo === 'fornitore') return num(r.prezzo_netto) || num(r.prezzo_listino);
+  const pv = ARTICOLI[String(r.codice||'').trim().toUpperCase()];
+  return pv || num(r.prezzo_listino) || num(r.prezzo_netto);
+}
+
+function righeGiaUsate(){
+  const usate = {};
+  TUTTI.forEach(d => { if (d.stato === 'annullato' || (D && d.id === D.id)) return;
+    (d.righe||[]).forEach(r => { if (r.ddt_id) usate[r.ddt_id + '|' + r.ddt_riga] = d.numero || 'bozza'; }); });
+  if (D) D.righe.forEach(r => { if (r.ddt_id) usate[r.ddt_id + '|' + r.ddt_riga] = 'questo DDT'; });
+  return usate;
+}
+
+async function apriPickerDdt(){
+  $('mDdt').classList.add('show');
+  $('pkLista').innerHTML = '<div class="rg-vuoto">Caricamento…</div>';
+  _pkScelte = {}; _pkAperti = {};
+  await caricaDdtFornitori();
+  $('pkCerca').value = '';
+  disegnaPicker();
+  $('pkCerca').focus();
+}
+
+function disegnaPicker(){
+  const q = norm($('pkCerca').value.trim());
+  const usate = righeGiaUsate();
+  const vis = DDT_FORN.filter(d => {
+    if (!q) return true;
+    const e = d.ddt_estratto;
+    return norm([e.numero, e.targa, d.targa_estratta, e.riferimento, e.modello, e.causale, d.email_oggetto, e.righe.map(r => r.codice+' '+r.descrizione).join(' ')].join(' ')).includes(q);
+  }).slice(0, 60);
+  if (!vis.length){ $('pkLista').innerHTML = '<div class="rg-vuoto">Nessun DDT trovato.</div>'; contaPicker(); return; }
+  $('pkLista').innerHTML = vis.map(d => {
+    const e = d.ddt_estratto, targa = e.targa || d.targa_estratta || '';
+    const aperto = _pkAperti[d.id] || (q && vis.length <= 3);
+    return `<div class="pk-ddt${aperto?' open':''}" data-ddt="${safe(d.id)}">
+      <div class="pk-h" data-apri>
+        <span class="pk-n">${safe(e.numero || d.email_oggetto || 'DDT')}</span>
+        <span class="pk-d">${fmtData(e.data || d.email_data)}</span>
+        ${targa ? '<span class="pk-t">'+safe(targa)+'</span>' : ''}
+        ${d.stato === 'scartato' ? '<span class="badge s-bozza">scartato</span>' : ''}
+        <span class="pk-c">${safe(e.causale||'')} · ${e.righe.length} ${e.righe.length===1?'riga':'righe'}</span>
+        <span class="sp"></span>
+        <button class="btn btn-s btn-sm" data-tutte>Tutte le righe</button>
+      </div>
+      <div class="pk-r">${e.righe.map((r,i) => {
+        const k = d.id + '|' + i, u = usate[k];
+        return `<label class="pk-riga"><input type="checkbox" data-k="${safe(k)}"${_pkScelte[k]?' checked':''}>
+          <span class="cod">${safe(r.codice||'')}</span>
+          <span>${safe(r.descrizione||'')}${u ? ' <span class="pk-usato">già in '+safe(u)+'</span>' : ''}</span>
+          <span class="pr">${fmtQ(num(r.qty)||1)}</span>
+          <span class="pr">€ ${fmt(prezzoDaDdt(r))}</span></label>`;
+      }).join('')}</div>
+    </div>`;
+  }).join('');
+  contaPicker();
+}
+
+function contaPicker(){
+  const n = Object.keys(_pkScelte).filter(k => _pkScelte[k]).length;
+  $('pkConta').textContent = n ? n + (n===1 ? ' riga scelta' : ' righe scelte') : 'Nessuna riga scelta';
+  $('pkAggiungi').disabled = !n;
+}
+
+function aggiungiDaPicker(){
+  let n = 0, targa = '';
+  const scelte = Object.keys(_pkScelte).filter(k => _pkScelte[k]);
+  // Reso da DDT scartato: su un DDT ancora vuoto diventa da solo un reso a fornitore con le sue impostazioni predefinite
+  const daScartato = scelte.map(k => DDT_FORN.find(x => x.id === k.split('|')[0])).find(d => d && d.stato === 'scartato');
+  if (daScartato && D.stato === 'bozza' && !D.righe.length && !$('dNome').value.trim()){
+    applicaTipo('fornitore');
+    const f = fornitoreDaDdt(daScartato);
+    if (f) scegliDest(Object.assign({ cliente_id:null, dest_indirizzo:'', dest_cap:'', dest_citta:'', dest_provincia:'', dest_piva:'', dest_cf:'' }, f));
+  }
+  scelte.forEach(k => {
+    const p = k.split('|'), d = DDT_FORN.find(x => x.id === p[0]);
+    if (!d) return;
+    const e = d.ddt_estratto, r = e.righe[parseInt(p[1], 10)];
+    if (!r) return;
+    D.righe.push({ codice:String(r.codice||'').trim(), descrizione:String(r.descrizione||'').trim(), qty:num(r.qty)||1, um:'NR',
+      prezzo:r2(prezzoDaDdt(r)), sconto:0, costo:num(r.prezzo_netto), ddt_id:d.id, ddt_riga:parseInt(p[1], 10), ddt_numero:String(e.numero||''), ddt_data:String(e.data || d.email_data || '').slice(0,10) });
+    if (!targa) targa = e.targa || d.targa_estratta || '';
+    n++;
+  });
+  if (targa && !$('eTarga').value.trim()) $('eTarga').value = targa;
+  $('mDdt').classList.remove('show');
+  _sporco = true;
+  disegnaRighe();
+  toast(n + (n===1 ? ' riga aggiunta' : ' righe aggiunte'), 'ok');
+}
+
+// ═══════════════ RIGHE DAL MAGAZZINO ═══════════════
+async function apriPickerMag(){
+  $('mMag').classList.add('show');
+  if (!MAG){
+    $('mgLista').innerHTML = '<div class="rg-vuoto">Caricamento…</div>';
+    const { data, error } = await _sb.from('mag_articoli').select('id,codice,marca,tipo,applicazioni,qta,listino').gt('qta', 0).order('marca').order('codice');
+    if (error){ console.error(error); toast('Magazzino non letto: ' + error.message, 'err'); MAG = []; }
+    else MAG = data || [];
+  }
+  $('mgCerca').value = '';
+  disegnaMag();
+  $('mgCerca').focus();
+}
+
+function disegnaMag(){
+  const q = norm($('mgCerca').value.trim()).replace(/\s/g,'');
+  const impegnati = {};
+  D.righe.forEach(r => { if (r.mag_id) impegnati[r.mag_id] = (impegnati[r.mag_id]||0) + Math.ceil(num(r.qty)); });
+  const vis = MAG.filter(a => !q || norm([a.codice, a.marca, a.tipo, a.applicazioni, a.id].join(' ')).replace(/\s/g,'').includes(q)).slice(0, 80);
+  if (!vis.length){ $('mgLista').innerHTML = '<div class="rg-vuoto">Nessun articolo con giacenza.</div>'; return; }
+  $('mgLista').innerHTML = vis.map(a => {
+    const libero = a.qta - (impegnati[a.id]||0);
+    return `<div class="mg-riga">
+      <span class="cod">${safe(a.codice)}</span>
+      <span class="ds">${safe([a.marca, a.tipo].filter(Boolean).join(' · '))}${a.applicazioni ? '<br><small style="color:var(--text-m)">'+safe(a.applicazioni)+'</small>' : ''}</span>
+      <span style="text-align:center"><b>${libero}</b> pz</span>
+      <span style="text-align:right">${a.listino ? '€ ' + fmt(num(a.listino)) : '—'}</span>
+      <button class="btn btn-p btn-sm" data-mag="${safe(a.id)}"${libero<=0?' disabled':''}>Aggiungi</button>
+    </div>`;
+  }).join('');
+}
+
+function aggiungiMag(id){
+  const a = MAG.find(x => x.id === id);
+  if (!a) return;
+  const gia = D.righe.find(r => r.mag_id === id);
+  if (gia) gia.qty = Math.ceil(num(gia.qty)) + 1;
+  else D.righe.push({ codice:[String(a.marca||'').toUpperCase(), a.codice].filter(Boolean).join(' ').trim(),
+    descrizione:String(a.tipo||'Ricambio').toUpperCase(), qty:1, um:'NR', prezzo:r2(num(a.listino)), sconto:0, mag_id:a.id });
+  _sporco = true;
+  disegnaRighe(); disegnaMag();
+}
+
+// ═══════════════ STAMPA ═══════════════
+function stampa(){
+  leggi();
+  const righe = D.righe.filter(r => (r.codice||'').trim() || (r.descrizione||'').trim());
+  const pz = D.mostra_prezzi, imp = imponibile(righe), iva = r2(imp * IVA / 100);
+  const haSconto = pz && righe.some(r => num(r.sconto) > 0);
+  const colli = (D.n_colli == null ? '—' : D.n_colli) + (D.peso_kg ? ' · ' + fmtQ(num(D.peso_kg)) + ' kg' : '');
+  const pivaCf = [D.dest_piva, D.dest_cf].filter(Boolean).filter((v,i,a) => a.indexOf(v) === i).join(' - ');
+  $('foglio').innerHTML = `
+    <div class="f-head">
+      <img class="f-logo" src="logo-paghera.jpg" alt="Paghera Auto">
+      <div class="f-az">Via Medole 81 - Castiglione delle Stiviere<br>46043 Mantova<br>C.FISC: / P.IVA 02630620207<br>Capitale sociale 150.000 € i.v.<br>E-mail: amministrazione.paghera@gmail.com</div>
+    </div>
+    <table class="f-t">
+      <tr><td colspan="6" class="f-tit"><b>DOCUMENTO DI TRASPORTO</b> <span>D.P.R. 472 del 14/08/1996</span>${D.stato === 'annullato' ? ' <b style="color:#B82020">— ANNULLATO</b>' : ''}</td></tr>
+      <tr><td colspan="3" class="f-alto"><div class="f-lbl">Luogo di destinazione</div>${D.destinazione ? safe(D.destinazione) : ''}</td>
+          <td colspan="3" class="f-alto"><div class="f-lbl">Destinatario</div><div class="f-nome">${safe(D.dest_nome || '—')}</div>
+            ${D.dest_indirizzo ? '<div>'+safe(D.dest_indirizzo)+'</div>' : ''}
+            <div>${safe([D.dest_cap, D.dest_citta].filter(Boolean).join(' '))}${D.dest_provincia ? ' ('+safe(D.dest_provincia)+')' : ''}</div></td></tr>
+      <tr class="f-c"><td style="width:13%"><div class="f-lbl">Data</div>${fmtData(D.data)}</td>
+          <td style="width:13%"><div class="f-lbl">Numero</div><b>${D.numero ? safe(D.numero) : 'BOZZA'}</b></td>
+          <td style="width:30%"><div class="f-lbl">Partita IVA / Codice fiscale</div>${safe(pivaCf)}</td>
+          <td style="width:26%"><div class="f-lbl">Causale del trasporto</div>${safe(D.causale||'')}</td>
+          <td style="width:11%"><div class="f-lbl">Targa</div>${safe(D.targa||'')}</td>
+          <td style="width:7%"><div class="f-lbl">Pag</div>1</td></tr>
+    </table>
+    <table class="f-rg"><thead><tr><th style="width:120px">Codice</th><th>Descrizione</th><th class="r" style="width:54px">Q.tà</th>
+      ${pz ? '<th class="r" style="width:74px">Prezzo</th><th class="r" style="width:54px">Sconto</th><th class="r" style="width:82px">Importo</th><th class="c" style="width:42px">IVA</th>' : ''}</tr></thead>
+      <tbody>${righe.length ? righe.map((r,i) => `<tr><td class="m">${safe(r.codice)}</td><td>${safe(r.descrizione)}${fineGruppoDdt(righe, i) ? '<br>'+safe(rifDdt(r)) : ''}</td><td class="r">${fmt(num(r.qty))}</td>
+        ${pz ? '<td class="r">'+fmt(num(r.prezzo))+'</td><td class="r">'+(num(r.sconto)?fmtQ(num(r.sconto))+'%':'')+'</td><td class="r">'+fmt(importoRiga(r))+'</td><td class="c">'+IVA+'%</td>' : ''}</tr>`).join('')
+        : '<tr><td colspan="7" class="c">Nessuna riga</td></tr>'}</tbody></table>
+    <table class="f-t f-piede-t">
+      <tr><td colspan="6" class="f-alto"><div class="f-lbl">Note:</div><div class="f-note">${safe(D.note||'')}</div></td></tr>
+      <tr><td style="width:15%"><div class="f-lbl">Trasportatore</div>${safe((TRASPORTO_LBL[D.trasporto_a_cura]||'').toUpperCase())}</td>
+          <td style="width:28%"><div class="f-lbl">Porto</div>${safe(D.porto||'')}</td>
+          <td colspan="2" style="width:20%"><div class="f-lbl">Aspetto esteriore beni</div>${safe(D.aspetto_beni||'')}</td>
+          <td style="width:18%"><div class="f-lbl">Imponibile</div>${pz ? fmt(imp)+' €' : ''}</td>
+          <td style="width:19%"><div class="f-lbl">Totale D.D.T.</div><b>${pz ? fmt(r2(imp+iva))+' €' : ''}</b></td></tr>
+      <tr><td colspan="2" rowspan="2" class="f-alto"><div class="f-lbl">Vettore</div>${safe(D.vettore||'')}</td>
+          <td colspan="2"><div class="f-lbl">Data e ora ritiro</div>&nbsp;</td>
+          <td colspan="2" class="f-firma-c"><div class="f-lbl">Firma del conducente</div></td></tr>
+      <tr><td><div class="f-lbl">N° dei colli</div>${D.n_colli == null ? '' : D.n_colli}</td><td><div class="f-lbl">Peso colli</div>${D.peso_kg ? fmtQ(num(D.peso_kg))+' kg' : ''}</td>
+          <td colspan="2" class="f-firma-c"><div class="f-lbl">Firma del destinatario</div></td></tr>
+    </table>${D.numero ? '' : '<div class="f-piede">Bozza: non valida come documento di trasporto</div>'}`;
+  document.title = 'DDT ' + (D.numero ? D.numero.replace(/\//g,'-') : 'bozza') + ' ' + (D.dest_nome||'');
+  const img = $('foglio').querySelector('img');
+  const vai = () => { window.print(); document.title = 'DDT emessi'; };
+  if (img && !img.complete){ img.onload = vai; img.onerror = () => { img.remove(); vai(); }; } else vai();
+}
+
+// ═══════════════ EVENTI ═══════════════
+$('fCerca').addEventListener('input', disegnaLista);
+$('fStato').addEventListener('change', disegnaLista);
+$('fTipo').addEventListener('change', disegnaLista);
+$('lista').addEventListener('click', ev => {
+  const row = ev.target.closest('.ddt-row'); if (!row) return;
+  const d = TUTTI.find(x => x.id === row.dataset.id); if (d) apri(d);
+});
+$('bNuovo').addEventListener('click', () => { apri(nuovoDdt()); $('dNome').focus(); });
+$('bNuovoDaDdt').addEventListener('click', () => { apri(nuovoDdt()); apriPickerDdt(); });
+$('bTornaLista').addEventListener('click', () => tornaLista(false));
+$('bSalva').addEventListener('click', () => salva(false));
+$('bEmetti').addEventListener('click', emetti);
+$('bAnnulla').addEventListener('click', annulla);
+$('bElimina').addEventListener('click', elimina);
+$('bDuplica').addEventListener('click', duplica);
+$('bStampa').addEventListener('click', stampa);
+$('bRigaMan').addEventListener('click', () => {
+  D.righe.push({ codice:'', descrizione:'', qty:1, um:'NR', prezzo:0, sconto:0 });
+  _sporco = true; disegnaRighe();
+  const righe = $('righe').querySelectorAll('tr'); const ult = righe[righe.length-1];
+  if (ult) ult.querySelector('input').focus();
+});
+$('bRigaDdt').addEventListener('click', apriPickerDdt);
+$('bRigaMag').addEventListener('click', apriPickerMag);
+
+$('segTipo').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b || b.disabled) return;
+  const eraReso = D.dest_tipo === 'fornitore', saraReso = b.dataset.v === 'fornitore';
+  if (eraReso !== saraReso) applicaTipo(b.dataset.v);      // tra cliente e officina le impostazioni restano
+  else { D.dest_tipo = b.dataset.v; document.querySelectorAll('#segTipo button').forEach(x => x.classList.toggle('on', x === b)); }
+  _sporco = true;
+});
+$('dNome').addEventListener('input', () => { D.cliente_id = null; cercaDest(); });
+$('suggDest').addEventListener('mousedown', ev => {
+  const it = ev.target.closest('.sugg-it'); if (!it) return;
+  ev.preventDefault();
+  scegliDest($('suggDest')._voci[parseInt(it.dataset.i, 10)].v);
+});
+$('dNome').addEventListener('blur', () => setTimeout(() => $('suggDest').classList.remove('show'), 150));
+$('vEdit').addEventListener('input', () => { _sporco = true; });
+
+$('righe').addEventListener('input', ev => {
+  const tr = ev.target.closest('tr'), k = ev.target.dataset.k; if (!tr || !k) return;
+  const r = D.righe[parseInt(tr.dataset.i, 10)]; if (!r) return;
+  r[k] = (k === 'codice' || k === 'descrizione') ? ev.target.value : num(ev.target.value);
+  tr.querySelector('[data-imp]').textContent = fmt(importoRiga(r));
+  totali();
+});
+$('righe').addEventListener('change', ev => {     // a fine digitazione rimette i numeri in bella forma
+  const k = ev.target.dataset.k, v = num(ev.target.value);
+  if (k === 'prezzo') ev.target.value = fmt(v);
+  else if (k === 'qty') ev.target.value = fmtQ(v);
+  else if (k === 'sconto') ev.target.value = v ? fmtQ(v) : '';
+});
+$('righe').addEventListener('click', ev => {
+  if (!ev.target.closest('[data-togli]')) return;
+  D.righe.splice(parseInt(ev.target.closest('tr').dataset.i, 10), 1);
+  _sporco = true; disegnaRighe();
+});
+
+document.querySelectorAll('[data-chiudi]').forEach(b => b.addEventListener('click', () => b.closest('.modal-bg').classList.remove('show')));
+document.querySelectorAll('.modal-bg').forEach(m => m.addEventListener('mousedown', ev => { if (ev.target === m) m.classList.remove('show'); }));
+$('pkCerca').addEventListener('input', disegnaPicker);
+$('pkLista').addEventListener('click', ev => {
+  const box = ev.target.closest('.pk-ddt'); if (!box) return;
+  if (ev.target.closest('[data-tutte]')){
+    ev.stopPropagation();
+    const cks = box.querySelectorAll('input[type=checkbox]');
+    const tutte = Array.from(cks).every(c => c.checked);
+    cks.forEach(c => { c.checked = !tutte; _pkScelte[c.dataset.k] = !tutte; });
+    box.classList.add('open'); _pkAperti[box.dataset.ddt] = true;
+    contaPicker(); return;
+  }
+  if (ev.target.closest('[data-apri]')){ box.classList.toggle('open'); _pkAperti[box.dataset.ddt] = box.classList.contains('open'); }
+});
+$('pkLista').addEventListener('change', ev => {
+  if (ev.target.type !== 'checkbox') return;
+  _pkScelte[ev.target.dataset.k] = ev.target.checked; contaPicker();
+});
+$('pkAggiungi').addEventListener('click', aggiungiDaPicker);
+$('mgCerca').addEventListener('input', disegnaMag);
+$('mgLista').addEventListener('click', ev => { const b = ev.target.closest('[data-mag]'); if (b) aggiungiMag(b.dataset.mag); });
+
+window.addEventListener('beforeunload', ev => { if (_sporco && D && D.stato === 'bozza'){ ev.preventDefault(); ev.returnValue = ''; } });
+
+// ═══════════════ AVVIO ═══════════════
+(async function(){
+  await caricaLista();
+  const p = new URLSearchParams(location.search), id = p.get('id'), daDdt = p.get('da_ddt');
+  if (id){ const d = TUTTI.find(x => x.id === id); if (d) apri(d); }
+  else if (daDdt){            // ddt-emessi.html?da_ddt=<id di un DDT fornitore>: parte con tutte le sue righe
+    apri(nuovoDdt());
+    await caricaDdtFornitori();
+    const d = DDT_FORN.find(x => x.id === daDdt);
+    if (d){ d.ddt_estratto.righe.forEach((r,i) => { _pkScelte[d.id + '|' + i] = true; }); aggiungiDaPicker(); }
+    else toast('DDT fornitore non trovato.', 'err');
+  }
+})();
+</script>
+</body>
+</html>
