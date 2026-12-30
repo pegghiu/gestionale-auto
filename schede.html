@@ -354,7 +354,27 @@ async function init(){
 
   await caricaDivisioni();
   await Promise.all([caricaDaSupabase(), caricaInOfficina()]);
-  filtra();
+  _autoSegna(); filtra();
+  setInterval(aggiornaDaSolo, AUTO_OGNI);
+  // tornando sulla pagina dopo un po' (altra scheda del browser, PC in pausa) si aggiorna subito
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - _autoUltimo >= AUTO_OGNI) aggiornaDaSolo(); });
+}
+// Aggiornamento automatico ogni 5 minuti (Gianluca, 30/12/2026): rilegge i dati senza ricaricare la pagina,
+// così filtri, ricerca e punto della lista restano dove sono. Salta il giro se la pagina non è in vista
+// o se c'è una finestra aperta (Scrivi su ProMEK) o un «Uscito» in attesa di conferma.
+const AUTO_OGNI = 5 * 60000;
+let _autoIn = false, _autoUltimo = 0, _autoOra = '';
+function _autoSegna(){ _autoUltimo = Date.now(); _autoOra = new Date().toLocaleTimeString('it-IT', { hour:'2-digit', minute:'2-digit' }); }
+async function aggiornaDaSolo(){
+  if (_autoIn || document.hidden) return;
+  if (document.getElementById('pmkOverlay') || document.querySelector('.sc-dentro.pronto')) return;
+  _autoIn = true;
+  const y = window.scrollY;
+  try {
+    await Promise.all([caricaDaSupabase(), caricaInOfficina()]);
+    _autoSegna(); docPkNascondi(); filtra(); window.scrollTo(0, y);
+  } catch(e){ console.warn('aggiornamento automatico:', e); }
+  finally { _autoIn = false; }
 }
 
 // Veicoli non ancora usciti (registro "In officina"): stanno in cima alla lista con un'etichetta, anche a scheda chiusa (29/12/2026)
@@ -688,7 +708,7 @@ function renderLista(){
   const preventivi = _filtrate.filter(s=>s.tipo==='S').sort(ordina);
 
   document.getElementById('risultati').textContent =
-    `${_filtrate.length} schede${_filtrate.length!==TUTTE.length?' (filtrate)':''}`;
+    `${_filtrate.length} schede${_filtrate.length!==TUTTE.length?' (filtrate)':''}${_autoOra ? ' · aggiornata alle ' + _autoOra : ''}`;
 
   const lista = document.getElementById('listaSchede');
   if(!schede.length){

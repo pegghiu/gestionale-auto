@@ -3901,7 +3901,12 @@ async function salvaArticoloSeNuovo(el){
       .limit(1);
 
     if (esistenti && esistenti.length > 0) {
-      // Esiste → non sovrascrivo (rispetto il listino manuale)
+      // Esiste con un prezzo → non sovrascrivo (rispetto il listino manuale).
+      // Esiste ma senza prezzo → lo memorizzo, così la prossima volta arriva già col prezzo (Gianluca, 30/12/2026)
+      if (!(parseFloat(esistenti[0].prezzo_vendita) > 0)) {
+        const { error: eUp } = await _sb.from('articoli').update({ prezzo_vendita: prezzo }).eq('codice', esistenti[0].codice).or('prezzo_vendita.is.null,prezzo_vendita.eq.0');
+        return !eUp;
+      }
       return false;
     }
 
@@ -3924,6 +3929,22 @@ async function salvaArticoloSeNuovo(el){
     console.warn('salvaArticoloSeNuovo:', e);
     return false;
   }
+}
+
+// Prezzo scritto nel riepilogo su un ricambio che nei rapportini è ancora «da confermare» (Gianluca, 30/12/2026):
+// il prezzo va anche sulla riga del rapportino, che così risulta confermata, senza doverlo riscrivere sotto.
+// Tocca solo le righe senza prezzo o da confermare: un prezzo già confermato nel rapportino non viene cambiato.
+function _prezzoAiRapportini(el){
+  if (!el || el.tipo_riga === 'testo' || el.fuso || !(parseFloat(el.prezzo) > 0)) return 0;
+  let n = 0;
+  SL.rapportini.forEach(r => (r.elementi || []).forEach(e => {
+    if (e.tipo !== 'ricambio' || e.reso_confermato === true) return;
+    if (!(e.prezzo_da_confermare || !(parseFloat(e.prezzo) > 0))) return;
+    if (_rigaNelRiepilogo(e) !== el) return;
+    e.prezzo = el.prezzo; delete e.prezzo_da_confermare; delete e._fonte_prezzo; n++;
+  }));
+  if (n) { try { renderRapportini(); } catch(e){ console.warn('renderRapportini:', e); } }
+  return n;
 }
 
 // Modifica una riga del riepilogo (idx numerico per ricambi, 'md' per manodopera)
@@ -3977,6 +3998,7 @@ function modRiepilogo(idx, campo, valore){
       if (el.codice && el.descrizione && el.prezzo > 0) {
         salvaArticoloSeNuovo(el).catch(e=>console.warn('salvaArticoloSeNuovo:', e));
       }
+      _prezzoAiRapportini(el);
     } else if (campo === 'sconto') {
       const v = parseFloat(String(valore).replace(',','.'));
       el.sconto = isNaN(v) ? 0 : Math.max(0, v);
@@ -3989,6 +4011,7 @@ function modRiepilogo(idx, campo, valore){
       const netto = _NETTI_CACHE[String(el.codice||'').toUpperCase()] || 0;
       if (netto > 0) {
         el.prezzo = Math.round(netto * (1 + ricPct/100) * 100) / 100;
+        _prezzoAiRapportini(el);
       }
     }
   }
