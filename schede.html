@@ -111,6 +111,8 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .sc-targa{font-weight:800;letter-spacing:.1em;font-size:15px}
 .sc-modello{font-size:12px;color:var(--text-m);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc-cliente{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-conclusa-x{flex:none;align-self:flex-start;margin-left:-3px;background:#FFF;color:#1F7A35;border:1px solid #1F7A35;border-radius:4px;font-size:11px;font-weight:800;line-height:1;padding:2px 6px;cursor:pointer;white-space:nowrap}
+.sc-conclusa-x:hover,.sc-conclusa-x.pronto{background:#B82020;border-color:#B82020;color:#FFF}
 .sc-conclusa{flex:none;align-self:flex-start;background:#1F7A35;color:#FFF;font-size:11px;font-weight:800;letter-spacing:.04em;border-radius:4px;padding:2px 7px;white-space:nowrap;cursor:help}
 .sc-div{font-size:11px;font-weight:700;color:#7A5000;background:#FFF3C4;border-radius:4px;padding:1px 6px;margin-top:2px;text-align:right;white-space:nowrap;line-height:1.35}
 .sc-fatt-a{font-size:12px;font-weight:700;color:#7A5000;background:#FFF3C4;border-radius:4px;padding:1px 6px;margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:flex-start;box-sizing:border-box}
@@ -233,7 +235,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
   <!-- LEGENDA COLORI RIGHE -->
   <div class="legenda-colori" id="legendaColori">
     <span><i style="background:#FDE4EC"></i>Aperta (senza suffisso)</span>
-    <span><b class="sc-conclusa" style="cursor:default">✔ CONCLUSA</b>aperta, ma i ragazzi hanno segnato il lavoro concluso</span>
+    <span><b class="sc-conclusa" style="cursor:default">✔ CONCLUSA</b>aperta, ma i ragazzi hanno segnato il lavoro concluso (segnato per errore? doppio clic sulla ✕ accanto)</span>
     <span><i style="background:#E1F4E5"></i>Suffisso assegnato</span>
     <span><i style="background:#DDEBFB"></i>Noleggio</span>
     <span><i style="background:#FFF4BF"></i>Vendite</span>
@@ -377,7 +379,7 @@ let _autoIn = false, _autoUltimo = 0, _autoOra = '';
 function _autoSegna(){ _autoUltimo = Date.now(); _autoOra = new Date().toLocaleTimeString('it-IT', { hour:'2-digit', minute:'2-digit' }); }
 async function aggiornaDaSolo(){
   if (_autoIn || document.hidden) return;
-  if (document.getElementById('pmkOverlay') || document.querySelector('.sc-dentro.pronto')) return;
+  if (document.getElementById('pmkOverlay') || document.querySelector('.sc-dentro.pronto, .sc-conclusa-x.pronto')) return;
   _autoIn = true;
   const y = window.scrollY;
   try {
@@ -404,7 +406,22 @@ async function caricaEsiti(){
 function esitoPillola(s){
   const e = !s.tipo && ESITI[s.id]; if (!e || !e.concluso) return '';
   let q = ''; try { q = new Date(e.quando).toLocaleString('it-IT', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:'Europe/Rome' }); } catch(x){}
-  return `<span class="sc-conclusa" title="${docPkEsc((e.chi || 'In officina') + ' ha segnato «lavoro concluso»' + (q ? ' il ' + q : '') + ': la scheda è da chiudere')}">✔ CONCLUSA</span>`;
+  return `<span class="sc-conclusa" title="${docPkEsc((e.chi || 'In officina') + ' ha segnato «lavoro concluso»' + (q ? ' il ' + q : '') + ': la scheda è da chiudere')}">✔ CONCLUSA</span><button type="button" class="sc-conclusa-x" title="Segnato per errore? Doppio clic per togliere «conclusa»: le ore restano" aria-label="Togli conclusa" onclick="togliConclusa('${s.id}',event)">✕</button>`;
+}
+// Toglie il «lavoro concluso» segnato per errore (Gianluca, 30/12/2026). Conferma = secondo clic, come «Uscito». Le ore non si toccano.
+async function togliConclusa(schedaId, e){
+  if (e) { e.preventDefault(); e.stopPropagation(); }
+  const b = e && e.currentTarget;
+  if (b && !b.dataset.pronto) {
+    b.dataset.pronto = '1'; b.textContent = 'Togli?'; b.classList.add('pronto');
+    setTimeout(() => { if (b.dataset.pronto === '1') { delete b.dataset.pronto; b.textContent = '✕'; b.classList.remove('pronto'); } }, 4000);
+    return;
+  }
+  if (b) { if (b.dataset.pronto === '2') return; b.dataset.pronto = '2'; b.disabled = true; }
+  const { data, error } = await _sb.rpc('int_togli_concluso', { p_scheda: schedaId });
+  if (error) { toast('«Conclusa» non tolta: ' + (error.message || 'riprova'), 'err'); await caricaEsiti(); renderLista(); return; }
+  await caricaEsiti(); renderLista();
+  toast(data && data.ok ? '«Conclusa» tolta: la scheda torna tra quelle in lavorazione' : 'Era già stata tolta', 'ok');
 }
 // Veicoli non ancora usciti (registro "In officina"): stanno in cima alla lista con un'etichetta, anche a scheda chiusa (29/12/2026)
 let IN_OFFICINA = {};
