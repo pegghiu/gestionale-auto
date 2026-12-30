@@ -787,6 +787,7 @@ button.btn-blocked:hover{background:var(--ok)}
         <button class="btn btn-s btn-sm" type="button" onclick="prendiDalMagazzino()" title="Apre il magazzino con la targa di questa scheda: quello che prendi entra da solo nella scheda" style="margin-left:8px">📦 Prendi dal magazzino</button>
         <button class="btn btn-s btn-sm" type="button" onclick="vsApri()" title="Vecchie schede e documenti di questo veicolo: scegli quali righe riportare in questa scheda" style="margin-left:8px">🗂 Da vecchia scheda</button>
         <button class="btn btn-s btn-sm" type="button" id="btnDiviso" onclick="divisoAccendi()" title="Scheda pagata in parte dal cliente e in parte a carico di Vendite" style="margin-left:8px">➗ Pagamento diviso</button>
+        <button class="btn btn-s btn-sm" type="button" id="btnPagamenti" onclick="pagApri()" title="Acconti e pagamenti ricevuti dal cliente: il riepilogo esce in fondo alla stampa della scheda" style="margin-left:8px">💶 Pagamenti</button>
         <div style="font-size:11px;color:var(--text-m)" id="riepInfoOverride"></div>
       </div>
     </div>
@@ -844,6 +845,31 @@ button.btn-blocked:hover{background:var(--ok)}
           </div>
           <div class="tot-row"><span class="l">Paga il cliente (IVA compresa)</span><span class="v" id="divCliente" style="font-weight:800">€ 0,00</span></div>
           <div class="tot-row"><span class="l">A carico di Vendite <small id="divVendIva" style="color:var(--text-m)"></small></span><span class="v" id="divVendite" style="font-weight:800">€ 0,00</span></div>
+        </div>
+        <!-- PAGAMENTI RICEVUTI (30/12/2026): acconti e saldo. Scheda -CA con un acconto = -CAA -->
+        <div id="rPagamenti" style="display:none;margin-top:10px;padding:10px 12px;border:2px solid #2E8B57;border-radius:8px;background:#F1FAF4">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <b>💶 Pagamenti ricevuti</b>
+            <span id="pagStato" style="font-size:13px;font-weight:800"></span>
+          </div>
+          <div id="pagLista" style="margin:8px 0;font-size:14px"></div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <input type="date" id="pagData" style="font-size:14px;padding:6px 6px" title="Giorno del pagamento">
+            <input type="number" id="pagImporto" step="0.01" min="0" inputmode="decimal" placeholder="€" onkeydown="if(event.key==='Enter'){event.preventDefault();pagAggiungi();}" style="width:100px;font-size:15px;padding:6px 8px;text-align:right" title="Importo ricevuto, IVA compresa">
+            <select id="pagMetodo" style="font-size:14px;padding:6px 4px">
+              <option value="contanti">Contanti</option>
+              <option value="pos">POS / carta</option>
+              <option value="bonifico">Bonifico</option>
+              <option value="assegno">Assegno</option>
+              <option value="altro">Altro</option>
+            </select>
+            <input type="text" id="pagNota" maxlength="80" placeholder="Nota (facoltativa)" onkeydown="if(event.key==='Enter'){event.preventDefault();pagAggiungi();}" style="flex:1;min-width:120px;font-size:14px;padding:6px 8px">
+            <button class="btn btn-g btn-sm" type="button" onclick="pagSaldo()" title="Scrive nell'importo quello che resta da pagare">Tutto il resto</button>
+            <button class="btn btn-ok btn-sm" type="button" onclick="pagAggiungi()">+ Aggiungi</button>
+          </div>
+          <div class="tot-row" style="margin-top:8px"><span class="l">Da pagare (IVA compresa)</span><span class="v" id="pagDovuto">€ 0,00</span></div>
+          <div class="tot-row"><span class="l">Pagato</span><span class="v" id="pagPagato">€ 0,00</span></div>
+          <div class="tot-row"><span class="l" id="pagRestaLbl">Resta da pagare</span><span class="v" id="pagResta" style="font-weight:800">€ 0,00</span></div>
         </div>
       </div>
     </div>
@@ -1112,6 +1138,9 @@ button.btn-blocked:hover{background:var(--ok)}
 
   <!-- NOTE CLIENTE (opzionale) -->
   <div class="pdoc-note" id="pNoteCliente" style="display:none"></div>
+
+  <!-- RIEPILOGO PAGAMENTI (30/12/2026): esce solo se nella scheda ci sono pagamenti segnati -->
+  <div id="pPagamenti" style="display:none;page-break-inside:avoid;break-inside:avoid;margin-bottom:4mm"></div>
 
   <!-- FIRME (ancorate al fondo) -->
   <div class="pdoc-firma">
@@ -1495,6 +1524,7 @@ function init(){
 const TIPI_SCHEDA = {
   '':   { label:'Aperta', desc:'Scheda aperta — lavoro in corso, suffisso da aggiungere al termine', colore:'#706C65', bg:'#F0EDE8' },
   'CA': { label:'-CA',    desc:'Da pagare — lavoro eseguito, pagamento in attesa',                   colore:'#854F0B', bg:'#FAEEDA' },
+  'CAA':{ label:'-CAA',   desc:'Pagata in parte — acconto incassato, resta un saldo da pagare',      colore:'#8A5A00', bg:'#FFF1CC' },
   'CAF':{ label:'-CAF',   desc:'Conclusa da fatturare — lavoro chiuso, fattura da emettere (di solito a fine mese, raggruppata)', colore:'#A8341A', bg:'#FCEAE3' },
   'CP': { label:'-CP',    desc:'Pagata — incasso ricevuto, fattura non ancora emessa',               colore:'#1A4FAA', bg:'#EBF0FD' },
   'V':  { label:'-V',     desc:'Vendite — scheda chiusa, si può riaprire',                                   colore:'#534AB7', bg:'#EEEDFE' },
@@ -1518,7 +1548,7 @@ const TIPI_SCHEDA = {
 //   - quali suffissi di stato (tipo) sono selezionabili
 // Fallback hardcoded se la tabella `divisioni` non è raggiungibile.
 let DIVISIONI = {
-  OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  tipi_ammessi:['','CA','CAF','CP','R','SF','F','FF','G','S'], colore:'#706C65', ordine:10 },
+  OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  tipi_ammessi:['','CA','CAA','CAF','CP','R','SF','F','FF','G','S'], colore:'#706C65', ordine:10 },
   VENDITE:  { codice:'VENDITE',  prefisso:'',   etichetta:'Vendite',  fatturazione:'interna', tipi_ammessi:['','V'],  colore:'#534AB7', ordine:20 },
   AYVENS:   { codice:'AYVENS',   prefisso:'Y',  etichetta:'Ayvens',   fatturazione:'promek',  tipi_ammessi:['','F'],  colore:'#0B6E7A', ordine:30 },
   ARVAL:    { codice:'ARVAL',    prefisso:'Y',  etichetta:'Arval',    fatturazione:'portale', tipi_ammessi:[''],      colore:'#854F0B', ordine:40 },
@@ -1640,6 +1670,7 @@ async function cambiaDivisione(codice){
 function scegliTipo(v){
   if (v === 'V' && divCorrente().codice === 'OFFICINA' && DIVISIONI.VENDITE) { SL.tipo = ''; setDivisione('VENDITE'); setTipoScheda('V'); return; }
   setTipoScheda(v);
+  if (v === 'CAA') pagApri(true);
 }
 
 function setTipoScheda(tipo){
@@ -3516,6 +3547,113 @@ function calcolaDiviso(rip, imp){
   const quota = r2(v + sulResto);
   return { quota, cliente: r2(Math.max(0, imp * 1.22 - quota * 1.22)) };
 }
+// ── PAGAMENTI RICEVUTI E SUFFISSO -CAA (Gianluca, 30/12/2026) ──
+// Nel riepilogo: pagamenti = [{ data:'AAAA-MM-GG', importo (IVA compresa), metodo, nota }].
+// "Da pagare" = quello che paga il cliente: con il pagamento diviso è la sola parte del cliente.
+// REGOLA DEL SUFFISSO (per ora solo questa): una scheda -CA con un acconto diventa -CAA; tolti tutti i pagamenti
+// torna -CA. Scheda aperta: l'acconto si segna ma resta aperta. A saldo fatto il suffisso NON cambia da solo:
+// le regole per gli altri suffissi sono da decidere con Gianluca.
+const PAG_METODI = { contanti:'Contanti', pos:'POS / carta', bonifico:'Bonifico', assegno:'Assegno', altro:'Altro' };
+function pagCalcola(){
+  const rip = SL.riepilogo_override || {}, r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  const lista = Array.isArray(rip.pagamenti) ? rip.pagamenti : [];
+  const dovuto = r2(SL._diviso ? SL._diviso.cliente : (SL._tot || 0));
+  const pagato = r2(lista.reduce((t, p) => t + (parseFloat(p.importo) || 0), 0));
+  const resta = r2(dovuto - pagato);
+  return { lista, dovuto, pagato, resta, stato: !lista.length ? 'nessuno' : (resta > 0.004 ? 'parziale' : (resta < -0.004 ? 'troppo' : 'saldato')) };
+}
+function _pagOggi(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function _pagData(d){ return d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—'; }
+function pagSuffisso(){
+  if (SL._loading) return '';
+  const p = pagCalcola(), amm = Array.isArray(divCorrente().tipi_ammessi) ? divCorrente().tipi_ammessi : [];
+  if (SL.tipo === 'CA' && p.stato === 'parziale' && amm.includes('CAA')) { setTipoScheda('CAA'); return 'CAA'; }
+  if (SL.tipo === 'CAA' && p.stato === 'nessuno' && amm.includes('CA')) { setTipoScheda('CA'); return 'CA'; }
+  return '';
+}
+function pagApri(daSuffisso){
+  SL._pagAperto = true;
+  pagMostra();
+  const box = document.getElementById('rPagamenti'); if (box) box.scrollIntoView({ block:'center', behavior:'smooth' });
+  const inp = document.getElementById('pagImporto'); if (inp) setTimeout(() => inp.focus(), 250);
+  if (daSuffisso && !pagCalcola().lista.length) toast('Segna qui l\'acconto ricevuto', 'info');
+}
+function pagSaldo(){
+  const p = pagCalcola(), inp = document.getElementById('pagImporto');
+  if (p.resta > 0.004) { inp.value = p.resta.toFixed(2); inp.focus(); } else toast('Non resta niente da pagare', 'info');
+}
+function pagAggiungi(){
+  const inp = document.getElementById('pagImporto');
+  const v = Math.round((parseFloat(String(inp.value).replace(',', '.')) || 0) * 100) / 100;
+  if (!(v > 0)) { toast('Scrivi l\'importo ricevuto', 'err'); inp.focus(); return; }
+  const prima = pagCalcola();
+  if (prima.dovuto > 0 && v > prima.resta + 0.004 &&
+      !confirm('Con ' + fmt(v) + ' il pagato supera il totale da pagare (' + fmt(prima.dovuto) + ').\nLo segno lo stesso?')) return;
+  if (!SL.riepilogo_override) SL.riepilogo_override = generaRiepilogoDaRapportini();
+  const rip = SL.riepilogo_override; if (!Array.isArray(rip.pagamenti)) rip.pagamenti = [];
+  const metodo = document.getElementById('pagMetodo').value;
+  rip.pagamenti.push({ data: document.getElementById('pagData').value || _pagOggi(), importo: v,
+    metodo: PAG_METODI[metodo] ? metodo : 'altro', nota: document.getElementById('pagNota').value.trim().slice(0, 80) });
+  rip.pagamenti.sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  inp.value = ''; document.getElementById('pagNota').value = ''; document.getElementById('pagData').value = _pagOggi();
+  const suff = pagSuffisso();
+  SL._dirty = true; aggiornaTotali();
+  salvaDebounced(suff === 'CAA' ? '✓ Acconto segnato: la scheda diventa -CAA' : '✓ Pagamento segnato');
+}
+function pagTogli(i){
+  const rip = SL.riepilogo_override, p = rip && Array.isArray(rip.pagamenti) && rip.pagamenti[i];
+  if (!p) return;
+  if (!confirm('Tolgo il pagamento di ' + fmt(p.importo) + ' del ' + _pagData(p.data) + '?')) return;
+  rip.pagamenti.splice(i, 1);
+  if (!rip.pagamenti.length) delete rip.pagamenti;
+  const suff = pagSuffisso();
+  SL._dirty = true; aggiornaTotali();
+  salvaDebounced(suff === 'CA' ? '✓ Pagamento tolto: la scheda torna -CA' : '✓ Pagamento tolto');
+}
+function pagMostra(){
+  const box = document.getElementById('rPagamenti'), b = document.getElementById('btnPagamenti');
+  if (!box) return;
+  const p = pagCalcola(), vedi = p.lista.length > 0 || SL._pagAperto === true || SL.tipo === 'CAA';
+  if (b) { b.style.background = p.lista.length ? '#CDEFD9' : ''; b.style.borderColor = p.lista.length ? '#2E8B57' : ''; }
+  box.style.display = vedi ? '' : 'none';
+  if (!vedi) return;
+  const dt = document.getElementById('pagData'); if (dt && !dt.value) dt.value = _pagOggi();
+  document.getElementById('pagLista').innerHTML = p.lista.length ? p.lista.map((x, i) =>
+    `<div style="display:flex;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid #CFE8D8">
+       <span style="min-width:84px">${_pagData(x.data)}</span>
+       <span style="min-width:96px">${PAG_METODI[x.metodo] || 'Altro'}</span>
+       <span style="flex:1;color:var(--text-m)">${escapeHtml(x.nota || '')}</span>
+       <b>${fmt(parseFloat(x.importo) || 0)}</b>
+       <button type="button" class="btn btn-g btn-sm" onclick="pagTogli(${i})" title="Togli questo pagamento">✕</button>
+     </div>`).join('') : '<div style="color:var(--text-m)">Nessun pagamento segnato.</div>';
+  document.getElementById('pagDovuto').textContent = fmt(p.dovuto);
+  document.getElementById('pagPagato').textContent = fmt(p.pagato);
+  document.getElementById('pagRestaLbl').textContent = p.stato === 'troppo' ? 'Pagato in più' : 'Resta da pagare';
+  document.getElementById('pagResta').textContent = fmt(Math.abs(p.resta));
+  const st = document.getElementById('pagStato');
+  const testo = { nessuno:'', parziale:'PAGATA IN PARTE', saldato:'SALDATA', troppo:'PAGATO PIÙ DEL TOTALE' }[p.stato];
+  st.textContent = testo + (p.stato === 'saldato' && (SL.tipo === 'CAA' || SL.tipo === 'CA') ? ' — il suffisso -' + SL.tipo + ' va cambiato a mano' : '');
+  st.style.color = p.stato === 'parziale' ? '#8A5A00' : (p.stato === 'troppo' ? '#B82020' : '#1F7A35');
+}
+// Riepilogo pagamenti in fondo alla stampa della scheda
+function pagStampa(){
+  const box = document.getElementById('pPagamenti'); if (!box) return;
+  const p = pagCalcola();
+  box.style.display = p.lista.length ? '' : 'none';
+  if (!p.lista.length) { box.innerHTML = ''; return; }
+  const fine = p.stato === 'saldato' ? ['Saldato', fmt(0)] : (p.stato === 'troppo' ? ['Pagato in più', fmt(-p.resta)] : ['Resta da pagare', fmt(p.resta)]);
+  box.innerHTML = '<div class="pdoc-tab-titolo">Riepilogo pagamenti</div>' +
+    '<table class="pdoc-table" style="margin-bottom:2mm"><thead><tr><th style="width:26mm">Data</th><th style="width:34mm">Modalità</th><th>Nota</th><th class="r" style="width:30mm">Importo</th></tr></thead><tbody>' +
+    p.lista.map(x => '<tr><td>' + _pagData(x.data) + '</td><td>' + (PAG_METODI[x.metodo] || 'Altro') + '</td><td>' + escapeHtml(x.nota || '') +
+      '</td><td class="r" style="font-weight:600">' + fmt(parseFloat(x.importo) || 0) + '</td></tr>').join('') +
+    '</tbody></table>' +
+    '<div class="pdoc-totals-wrap" style="margin-bottom:0"><div class="pdoc-totals">' +
+    '<div class="pdoc-tot-row"><span class="l">Totale da pagare' + (SL._diviso ? ' (parte del cliente)' : '') + '</span><span class="v">' + fmt(p.dovuto) + '</span></div>' +
+    '<div class="pdoc-tot-row"><span class="l">Pagato</span><span class="v">' + fmt(p.pagato) + '</span></div>' +
+    '<div class="pdoc-tot-row final"><span class="l">' + fine[0] + '</span><span class="v">' + fine[1] + '</span></div>' +
+    '</div></div>';
+}
+
 function divisoTasto(su, idx){
   const rip = SL.riepilogo_override;
   if (!rip || rip.diviso !== true) return '';
@@ -4408,6 +4546,7 @@ async function eseguiReset(tieni){
     SL.riepilogo_override.sconto_totale = _vecchio.sconto_totale;
     SL.riepilogo_override.sconto_totale_tipo = _vecchio.sconto_totale_tipo;
   }
+  if (Array.isArray(_vecchio.pagamenti) && _vecchio.pagamenti.length) SL.riepilogo_override.pagamenti = _vecchio.pagamenti;   // i pagamenti ricevuti restano
   _ridisegnaRiepilogo('✓ Riepilogo rigenerato');
 }
 
@@ -4511,6 +4650,7 @@ function aggiornaTotali(){
 
   SL._imp=impFinale; SL._iva=i22Finale+i10Finale; SL._tot=totFinale;
   divisoMostra(impFinale);
+  pagMostra();
   SL._hDichiarate=hTot; SL._totOre=totOreFinale; SL._totRic=totRicFinale;
 
   // ── Conteggio prezzi/tariffe da confermare ───────────────────────
@@ -5383,6 +5523,7 @@ function _stampaPrepara(){
     r.style.display = d ? '' : 'none';
     r.innerHTML = d ? 'Pagamento diviso — a carico del cliente: <b>' + fmt(d.cliente) + '</b> IVA compresa<br>a carico di Vendite: <b>' + fmt(d.quota) + '</b> + IVA' : '';
   })();
+  pagStampa();   // riepilogo pagamenti in fondo alla scheda
   // Sconto sul totale: una riga in più, sopra l'imponibile
   const _scP = SL._scontoTotale, _pSc = document.getElementById('pSc');
   if (_pSc) {
@@ -5768,6 +5909,7 @@ function _scTesto(maxRighe){
   if (sc && sc.attivo) out.push(testoScontoTotale(sc) + ': ' + (sc.differenza > 0 ? '- ' : '+ ') + eur(Math.abs(sc.differenza)) + ' (IVA compresa)');
   out.push('Imponibile ' + eur(SL._imp) + ' · IVA ' + eur(SL._iva));
   out.push((aperta ? 'TOTALE A OGGI ' : 'TOTALE ') + eur(SL._tot) + ' IVA compresa');
+  { const pg = pagCalcola(); if (pg.lista.length) out.push('Già pagato ' + eur(pg.pagato) + (pg.resta > 0.004 ? ' · resta da pagare ' + eur(pg.resta) : ' · saldato')); }
   out.push('Gli importi delle singole voci sono IVA esclusa.');
   out.push(''); out.push('Paghera Auto · tel. 0376 639525');
   return { testo: out.join('\n'), righe: righe.length };
@@ -6819,7 +6961,7 @@ function scriviSuPromek(){
     const voluto = tipo === 'fattura' ? 'F' : (sub === 'sf' ? 'SF' : 'R');
     const ammessi = Array.isArray(div.tipi_ammessi) ? div.tipi_ammessi : [];
     const attuale = SL.tipo || '';
-    const cambiabile = ['', 'CA', 'CAF', 'CP', 'G'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
+    const cambiabile = ['', 'CA', 'CAA', 'CAF', 'CP', 'G'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
     if (ammessi.includes(voluto) && cambiabile && attuale !== voluto) { setTipoScheda(voluto); SL._dirty = true; }
     clearTimeout(_salvaTimer);
     await salvaBozzaSilente();

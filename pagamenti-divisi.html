@@ -66,7 +66,7 @@ td a{color:#C04800;font-weight:700;text-decoration:none;font-family:monospace;fo
   <div id="stato" class="box sotto" role="status">Carico…</div>
   <div class="somme" id="somme" hidden></div>
   <div class="box tab" id="tab" hidden style="margin-top:14px"></div>
-  <div class="sotto no-print">Nel riepilogo entrano le schede dove hai acceso «Pagamento diviso». «A carico di Vendite» è senza IVA; «Paga il cliente» è IVA compresa.</div>
+  <div class="sotto no-print">Nel riepilogo entrano le schede dove hai acceso «Pagamento diviso». «A carico di Vendite» è senza IVA; «Paga il cliente» è IVA compresa. «Incassato» e «Resta da pagare» vengono dal tasto «Pagamenti» della scheda.</div>
 </div>
 <script>
 const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
@@ -77,6 +77,10 @@ const gg = iso => String(iso || '').slice(0, 10).split('-').reverse().join('/');
 const giornoRoma = t => { try { const d = new Date(t); return isNaN(d.getTime()) ? '' : d.toLocaleDateString('sv-SE', { timeZone:'Europe/Rome' }); } catch(e){ return ''; } };
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 let righe = [];
+// stesse modalità del riquadro «Pagamenti» della scheda (PAG_METODI in scheda.html)
+const METODI = { contanti:'Contanti', pos:'POS / carta', bonifico:'Bonifico', assegno:'Assegno', altro:'Altro' };
+const incasso = x => Object.keys(METODI).filter(m => x.pag[m]).map(m => METODI[m] + ' ' + eur(x.pag[m])).join(' · ');
+const resta = x => x.intera ? 0 : r2(Math.max(0, x.paga - x.pagato));
 
 function stato(t, err){ $('stato').textContent = t || ''; $('stato').hidden = !t; $('stato').className = 'box sotto' + (err ? ' err' : ''); }
 
@@ -85,17 +89,24 @@ async function carica(){
   if (!dal || !al || dal > al){ stato('Controlla le due date.', true); return; }
   stato('Carico…'); $('somme').hidden = true; $('tab').hidden = true; $('excel').disabled = $('stampa').disabled = true;
   try {
-    const campi = 'id, numero, tipo, divisione, data, chiusa_at, targa, modello, cliente_nome, fattura_a_nome, imponibile, totale, quota_vendite, totale_cliente, doc_promek';
+    const leggi = async conPagamenti => {
+    const campi = 'id, numero, tipo, divisione, data, chiusa_at, targa, modello, cliente_nome, fattura_a_nome, imponibile, totale, quota_vendite, totale_cliente, doc_promek' + (conPagamenti ? ', pagamenti:riepilogo_override->pagamenti' : '');
     let q = _sb.from('rapportini').select(campi).not('stato', 'in', '("prova","eliminata")');
     q = $('intere').checked ? q.or('quota_vendite.gt.0,divisione.eq.VENDITE') : q.gt('quota_vendite', 0);
     // per data di chiusura si filtra dopo (l'ora va portata al giorno italiano): si prende un giorno in più ai due lati
     if (chius) q = q.gte('chiusa_at', new Date(new Date(dal + 'T00:00:00Z').getTime() - 86400000).toISOString()).lte('chiusa_at', new Date(new Date(al + 'T00:00:00Z').getTime() + 2 * 86400000).toISOString());
     else q = q.gte('data', dal).lte('data', al);
-    const r = await q.order('data', { ascending: true }).limit(5000);
+    return q.order('data', { ascending: true }).limit(5000);
+    };
+    let r = await leggi(true);
+    if (r.error) r = await leggi(false);          // se gli incassi non si leggono, il resto del riepilogo esce lo stesso
     if (r.error) throw r.error;
     righe = (r.data || []).filter(s => s.tipo !== 'S').map(s => {
       const intera = !(Number(s.quota_vendite) > 0);              // scheda Vendite non divisa: tutta a carico di Vendite
-      return { id:s.id, numero:s.numero || '', giorno: chius ? giornoRoma(s.chiusa_at) : String(s.data || '').slice(0, 10), targa:String(s.targa || '').toUpperCase(), modello:s.modello || '',
+      // incassi segnati nella scheda (tasto «Pagamenti»): somma per modalità
+      const pag = {}; let pagato = 0;
+      (Array.isArray(s.pagamenti) ? s.pagamenti : []).forEach(p => { const i = Number(p && p.importo) || 0; if (!i) return; const m = METODI[p.metodo] ? p.metodo : 'altro'; pag[m] = r2((pag[m] || 0) + i); pagato = r2(pagato + i); });
+      return { pag, pagato, id:s.id, numero:s.numero || '', giorno: chius ? giornoRoma(s.chiusa_at) : String(s.data || '').slice(0, 10), targa:String(s.targa || '').toUpperCase(), modello:s.modello || '',
         cliente:s.cliente_nome || '', fattA:s.fattura_a_nome || '', totale:r2(s.totale), paga: intera ? 0 : r2(s.totale_cliente), vendite: intera ? r2(s.imponibile) : r2(s.quota_vendite),
         doc:s.doc_promek || '', stato: s.tipo ? 'chiusa' : 'aperta', intera };
     }).filter(x => !chius || (x.giorno >= dal && x.giorno <= al));
@@ -110,26 +121,29 @@ function disegna(){
   const periodo = 'Dal ' + gg($('dal').value) + ' al ' + gg($('al').value) + ' (' + ($('quale').value === 'chiusura' ? 'data di chiusura' : 'data della scheda') + ')';
   $('periodo-stampa').textContent = periodo;
   if (!righe.length){ stato('Nessuna scheda con pagamento diviso nel periodo. ' + periodo + '.'); $('somme').hidden = true; $('tab').hidden = true; $('excel').disabled = $('stampa').disabled = true; return; }
-  const som = l => ({ n:l.length, totale:r2(l.reduce((a, x) => a + x.totale, 0)), paga:r2(l.reduce((a, x) => a + x.paga, 0)), vendite:r2(l.reduce((a, x) => a + x.vendite, 0)) });
+  const som = l => ({ n:l.length, totale:r2(l.reduce((a, x) => a + x.totale, 0)), paga:r2(l.reduce((a, x) => a + x.paga, 0)), vendite:r2(l.reduce((a, x) => a + x.vendite, 0)), pagato:r2(l.reduce((a, x) => a + x.pagato, 0)), resta:r2(l.reduce((a, x) => a + resta(x), 0)),
+    modi: Object.keys(METODI).map(m => [m, r2(l.reduce((a, x) => a + (x.pag[m] || 0), 0))]).filter(y => y[1]) });
   const t = som(righe);
-  $('somme').innerHTML = '<div><small>Schede</small><b>' + t.n + '</b></div><div><small>Totale schede (IVA compresa)</small><b>' + eur(t.totale) + '</b></div><div><small>Paga il cliente (IVA compresa)</small><b>' + eur(t.paga) + '</b></div><div class="v"><small>A carico di Vendite (senza IVA)</small><b>' + eur(t.vendite) + '</b></div>';
-  const riga = x => '<tr><td>' + esc(gg(x.giorno)) + '</td><td><a href="scheda.html?id=' + encodeURIComponent(x.id) + '">' + esc(x.numero) + '</a>' + (x.stato === 'aperta' ? ' <span class="sotto">aperta</span>' : '') + '</td><td><b>' + esc(x.targa) + '</b></td><td>' + esc(x.modello) + '</td><td>' + esc(x.cliente) + (x.fattA ? '<br><span class="sotto">fatt. a ' + esc(x.fattA) + '</span>' : '') + '</td><td class="r">' + eur(x.totale) + '</td><td class="r">' + (x.intera ? '—' : eur(x.paga)) + '</td><td class="r"><b>' + eur(x.vendite) + '</b>' + (x.intera ? '<br><span class="sotto">scheda Vendite</span>' : '') + '</td><td>' + esc(x.doc) + '</td></tr>';
+  $('somme').innerHTML = '<div><small>Schede</small><b>' + t.n + '</b></div><div><small>Totale schede (IVA compresa)</small><b>' + eur(t.totale) + '</b></div><div><small>Paga il cliente (IVA compresa)</small><b>' + eur(t.paga) + '</b></div><div class="v"><small>A carico di Vendite (senza IVA)</small><b>' + eur(t.vendite) + '</b></div>'
+    + '<div><small>Incassato dal cliente</small><b>' + eur(t.pagato) + '</b>' + (t.modi.length ? '<span class="sotto" style="display:block">' + t.modi.map(y => esc(METODI[y[0]]) + ' ' + eur(y[1])).join(' · ') + '</span>' : '') + '</div>'
+    + '<div><small>Resta da pagare</small><b' + (t.resta > 0 ? ' style="color:#B82020"' : '') + '>' + eur(t.resta) + '</b></div>';
+  const riga = x => '<tr><td>' + esc(gg(x.giorno)) + '</td><td><a href="scheda.html?id=' + encodeURIComponent(x.id) + '">' + esc(x.numero) + '</a>' + (x.stato === 'aperta' ? ' <span class="sotto">aperta</span>' : '') + '</td><td><b>' + esc(x.targa) + '</b></td><td>' + esc(x.modello) + '</td><td>' + esc(x.cliente) + (x.fattA ? '<br><span class="sotto">fatt. a ' + esc(x.fattA) + '</span>' : '') + '</td><td class="r">' + eur(x.totale) + '</td><td class="r">' + (x.intera ? '—' : eur(x.paga)) + '</td><td class="r"><b>' + eur(x.vendite) + '</b>' + (x.intera ? '<br><span class="sotto">scheda Vendite</span>' : '') + '</td><td>' + (x.pagato ? esc(incasso(x)) : '<span class="sotto">—</span>') + '</td><td class="r">' + (x.intera ? '—' : resta(x) > 0 ? '<b style="color:#B82020">' + eur(resta(x)) + '</b>' : 'saldato') + '</td><td>' + esc(x.doc) + '</td></tr>';
   let corpo = '';
   if (perVei){
     const gruppi = {}; righe.forEach(x => { (gruppi[x.targa] = gruppi[x.targa] || []).push(x); });
     Object.keys(gruppi).sort().forEach(k => { const l = gruppi[k], s = som(l);
-      corpo += l.map(riga).join('') + '<tr class="sub"><td colspan="5">Totale ' + esc(k) + (l[0].modello ? ' — ' + esc(l[0].modello) : '') + ' (' + s.n + (s.n === 1 ? ' scheda' : ' schede') + ')</td><td class="r">' + eur(s.totale) + '</td><td class="r">' + eur(s.paga) + '</td><td class="r">' + eur(s.vendite) + '</td><td></td></tr>'; });
+      corpo += l.map(riga).join('') + '<tr class="sub"><td colspan="5">Totale ' + esc(k) + (l[0].modello ? ' — ' + esc(l[0].modello) : '') + ' (' + s.n + (s.n === 1 ? ' scheda' : ' schede') + ')</td><td class="r">' + eur(s.totale) + '</td><td class="r">' + eur(s.paga) + '</td><td class="r">' + eur(s.vendite) + '</td><td>' + (s.pagato ? 'incassato ' + eur(s.pagato) : '') + '</td><td class="r">' + eur(s.resta) + '</td><td></td></tr>'; });
   } else corpo = righe.map(riga).join('');
-  $('tab').innerHTML = '<table><thead><tr><th>Data</th><th>Scheda</th><th>Targa</th><th>Veicolo</th><th>Cliente</th><th class="r">Totale scheda</th><th class="r">Paga il cliente</th><th class="r">A carico Vendite</th><th>Documento ProMEK</th></tr></thead><tbody>'
-    + corpo + '<tr class="tot"><td colspan="5">TOTALE — ' + esc(periodo) + '</td><td class="r">' + eur(t.totale) + '</td><td class="r">' + eur(t.paga) + '</td><td class="r">' + eur(t.vendite) + '</td><td></td></tr></tbody></table>';
+  $('tab').innerHTML = '<table><thead><tr><th>Data</th><th>Scheda</th><th>Targa</th><th>Veicolo</th><th>Cliente</th><th class="r">Totale scheda</th><th class="r">Paga il cliente</th><th class="r">A carico Vendite</th><th>Incassato dal cliente</th><th class="r">Resta da pagare</th><th>Documento ProMEK</th></tr></thead><tbody>'
+    + corpo + '<tr class="tot"><td colspan="5">TOTALE — ' + esc(periodo) + '</td><td class="r">' + eur(t.totale) + '</td><td class="r">' + eur(t.paga) + '</td><td class="r">' + eur(t.vendite) + '</td><td>' + (t.pagato ? 'incassato ' + eur(t.pagato) : '') + '</td><td class="r">' + eur(t.resta) + '</td><td></td></tr></tbody></table>';
   stato(''); $('somme').hidden = false; $('tab').hidden = false; $('excel').disabled = $('stampa').disabled = false;
 }
 
 // File per Excel: testo separato da punto e virgola, con i numeri all'italiana (virgola), così Excel lo apre già in colonne
 function esporta(){
   const n = v => r2(v).toFixed(2).replace('.', ','), c = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const out = [['Data', 'Scheda', 'Stato', 'Targa', 'Veicolo', 'Cliente', 'Fatturare a', 'Totale scheda (IVA compresa)', 'Paga il cliente (IVA compresa)', 'A carico Vendite (senza IVA)', 'A carico Vendite (con IVA)', 'Documento ProMEK'].map(c).join(';')];
-  righe.forEach(x => out.push([c(gg(x.giorno)), c(x.numero), c(x.intera ? 'scheda Vendite' : x.stato), c(x.targa), c(x.modello), c(x.cliente), c(x.fattA), n(x.totale), n(x.paga), n(x.vendite), n(x.vendite * 1.22), c(x.doc)].join(';')));
+  const out = [['Data', 'Scheda', 'Stato', 'Targa', 'Veicolo', 'Cliente', 'Fatturare a', 'Totale scheda (IVA compresa)', 'Paga il cliente (IVA compresa)', 'A carico Vendite (senza IVA)', 'A carico Vendite (con IVA)', 'Incassato contanti', 'Incassato POS / carta', 'Incassato bonifico', 'Incassato assegno', 'Incassato altro', 'Incassato in tutto', 'Resta da pagare', 'Documento ProMEK'].map(c).join(';')];
+  righe.forEach(x => out.push([c(gg(x.giorno)), c(x.numero), c(x.intera ? 'scheda Vendite' : x.stato), c(x.targa), c(x.modello), c(x.cliente), c(x.fattA), n(x.totale), n(x.paga), n(x.vendite), n(x.vendite * 1.22), n(x.pag.contanti), n(x.pag.pos), n(x.pag.bonifico), n(x.pag.assegno), n(x.pag.altro), n(x.pagato), n(resta(x)), c(x.doc)].join(';')));
   const blob = new Blob(['\uFEFF' + out.join('\r\n')], { type:'text/csv;charset=utf-8' }), a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'pagamenti-divisi_' + $('dal').value + '_' + $('al').value + '.csv';
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);

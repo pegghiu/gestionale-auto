@@ -197,6 +197,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
       <option value="">Tutti i tipi</option>
       <option value="aperta">Aperte (senza suffisso)</option>
       <option value="CA">-CA Da pagare</option>
+      <option value="CAA">-CAA Pagata in parte</option>
       <option value="CAF">-CAF Conclusa da fatturare</option>
       <option value="CP">-CP Pagata</option>
       <option value="G">-G Non pagata (garanzia / contestazione)</option>
@@ -221,7 +222,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
     <div class="kpi-mini"><div class="kpi-mini-val" id="kTot">—</div><div class="kpi-mini-lbl">Totali</div></div>
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--info)" id="kAperte">—</div><div class="kpi-mini-lbl">In lavorazione</div></div>
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--ok)" id="kPronte">—</div><div class="kpi-mini-lbl">Pronte</div></div>
-    <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--warn)" id="kCA">—</div><div class="kpi-mini-lbl">Da pagare (-CA)</div></div>
+    <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--warn)" id="kCA">—</div><div class="kpi-mini-lbl">Da pagare (-CA, -CAA)</div></div>
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--purple)" id="kPrev">—</div><div class="kpi-mini-lbl">Preventivi (-S)</div></div>
     <div class="kpi-mini" style="cursor:pointer" title="Clicca per filtrare le schede dei noleggiatori" onclick="filtraNoleggio()"><div class="kpi-mini-val" style="color:#0B6E7A" id="kNol">—</div><div class="kpi-mini-lbl">Noleggio</div></div>
     <a class="kpi-mini" href="pagamenti-divisi.html" style="text-decoration:none;color:inherit" title="Riepilogo delle schede pagate in parte dal cliente e in parte da Vendite: a video, in stampa e in Excel"><div class="kpi-mini-val" style="color:#9A7B00" id="kDiv">—</div><div class="kpi-mini-lbl">Pagamenti divisi ›</div></a>
@@ -279,6 +280,7 @@ function urlScheda(params = ''){
 const TIPI = {
   '':   { label:'Aperta',  col:'#706C65', bg:'#F0EDE8' },
   'CA': { label:'-CA',     col:'#854F0B', bg:'#FAEEDA' },
+  'CAA':{ label:'-CAA',    col:'#8A5A00', bg:'#FFF1CC' },   // pagata in parte (30/12/2026)
   'CAF':{ label:'-CAF',    col:'#A8341A', bg:'#FCEAE3' },
   'CP': { label:'-CP',     col:'#1A4FAA', bg:'#EBF0FD' },
   'V':  { label:'-V',      col:'#534AB7', bg:'#EEEDFE' },
@@ -709,7 +711,7 @@ function renderKpi(){
   document.getElementById('kTot').textContent    = TUTTE.length;
   document.getElementById('kAperte').textContent = TUTTE.filter(s=>s.stato==='aperta').length;
   document.getElementById('kPronte').textContent = TUTTE.filter(s=>s.stato==='pronta').length;
-  document.getElementById('kCA').textContent     = TUTTE.filter(s=>s.tipo==='CA').length;
+  document.getElementById('kCA').textContent     = TUTTE.filter(s=>s.tipo==='CA'||s.tipo==='CAA').length;
   document.getElementById('kPrev').textContent   = TUTTE.filter(s=>s.tipo==='S').length;
   const kDiv = document.getElementById('kDiv');
   if (kDiv) kDiv.textContent = TUTTE.filter(s => s.quotaV > 0).length;
@@ -816,7 +818,7 @@ function promekScheda(id, e){
     const { data:r, error } = await _sb.from('rapportini').select('numero_base, tipo').eq('id', s.id).single();
     if (error) throw error;
     const attuale = r.tipo || '', ammessi = Array.isArray(div.tipi_ammessi) ? div.tipi_ammessi : [];
-    const cambiabile = ['', 'CA', 'CAF', 'CP', 'G'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
+    const cambiabile = ['', 'CA', 'CAA', 'CAF', 'CP', 'G'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
     if (!r.numero_base || !ammessi.includes(voluto) || !cambiabile || attuale === voluto) return;
     const numero = r.numero_base + '-' + (div.prefisso || '') + voluto;
     const { data:u, error:e2 } = await _sb.from('rapportini').update({ tipo:voluto, numero }).eq('id', s.id).eq('tipo', attuale).select('id');
