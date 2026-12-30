@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Schede di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261230c"></script>
+<script src="promek.js?v=20261230f"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -111,6 +111,8 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .sc-targa{font-weight:800;letter-spacing:.1em;font-size:15px}
 .sc-modello{font-size:12px;color:var(--text-m);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc-cliente{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-conclusa{flex:none;align-self:flex-start;background:#1F7A35;color:#FFF;font-size:11px;font-weight:800;letter-spacing:.04em;border-radius:4px;padding:2px 7px;white-space:nowrap;cursor:help}
+.sc-div{font-size:11px;font-weight:700;color:#7A5000;background:#FFF3C4;border-radius:4px;padding:1px 6px;margin-top:2px;text-align:right;white-space:nowrap;line-height:1.35}
 .sc-fatt-a{font-size:12px;font-weight:700;color:#7A5000;background:#FFF3C4;border-radius:4px;padding:1px 6px;margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:flex-start;box-sizing:border-box}
 .sc-sub{font-size:11px;color:var(--text-m);margin-top:1px}
 .sc-data{font-size:12px;color:var(--text-m);white-space:nowrap}
@@ -222,11 +224,13 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--warn)" id="kCA">—</div><div class="kpi-mini-lbl">Da pagare (-CA)</div></div>
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--purple)" id="kPrev">—</div><div class="kpi-mini-lbl">Preventivi (-S)</div></div>
     <div class="kpi-mini" style="cursor:pointer" title="Clicca per filtrare le schede dei noleggiatori" onclick="filtraNoleggio()"><div class="kpi-mini-val" style="color:#0B6E7A" id="kNol">—</div><div class="kpi-mini-lbl">Noleggio</div></div>
+    <a class="kpi-mini" href="pagamenti-divisi.html" style="text-decoration:none;color:inherit" title="Riepilogo delle schede pagate in parte dal cliente e in parte da Vendite: a video, in stampa e in Excel"><div class="kpi-mini-val" style="color:#9A7B00" id="kDiv">—</div><div class="kpi-mini-lbl">Pagamenti divisi ›</div></a>
   </div>
 
   <!-- LEGENDA COLORI RIGHE -->
   <div class="legenda-colori" id="legendaColori">
     <span><i style="background:#FDE4EC"></i>Aperta (senza suffisso)</span>
+    <span><b class="sc-conclusa" style="cursor:default">✔ CONCLUSA</b>aperta, ma i ragazzi hanno segnato il lavoro concluso</span>
     <span><i style="background:#E1F4E5"></i>Suffisso assegnato</span>
     <span><i style="background:#DDEBFB"></i>Noleggio</span>
     <span><i style="background:#FFF4BF"></i>Vendite</span>
@@ -353,7 +357,7 @@ async function init(){
   if (a2) a2.href = urlScheda('modo=preventivo');
 
   await caricaDivisioni();
-  await Promise.all([caricaDaSupabase(), caricaInOfficina()]);
+  await Promise.all([caricaDaSupabase(), caricaInOfficina(), caricaEsiti()]);
   _autoSegna(); filtra();
   setInterval(aggiornaDaSolo, AUTO_OGNI);
   // tornando sulla pagina dopo un po' (altra scheda del browser, PC in pausa) si aggiorna subito
@@ -371,12 +375,31 @@ async function aggiornaDaSolo(){
   _autoIn = true;
   const y = window.scrollY;
   try {
-    await Promise.all([caricaDaSupabase(), caricaInOfficina()]);
+    await Promise.all([caricaDaSupabase(), caricaInOfficina(), caricaEsiti()]);
     _autoSegna(); docPkNascondi(); filtra(); window.scrollTo(0, y);
   } catch(e){ console.warn('aggiornamento automatico:', e); }
   finally { _autoIn = false; }
 }
 
+// Schede aperte che i ragazzi hanno già dichiarato concluse (Gianluca, 30/12/2026): conta l'ultima registrazione di ore
+// non annullata di ogni scheda («Lavoro concluso» / «Da concludere» della maschera Ore e interventi).
+let ESITI = {};
+async function caricaEsiti(){
+  try {
+    const dal = new Date(Date.now() - 90 * 86400000).toISOString();
+    const { data, error } = await _sb.from('int_inserimenti').select('scheda_id, concluso, da_fare, operatore, created_at')
+      .is('annullato_at', null).not('concluso', 'is', null).not('scheda_id', 'is', null).gte('created_at', dal).order('created_at', { ascending: true }).limit(5000);
+    if (error) throw error;
+    const m = {};
+    (data || []).forEach(x => { m[x.scheda_id] = { concluso: x.concluso === true, daFare: x.da_fare || '', chi: x.operatore || '', quando: x.created_at }; });   // resta l'ultima
+    ESITI = m;
+  } catch(e){ console.warn('lavori conclusi (non critico):', e); }
+}
+function esitoPillola(s){
+  const e = !s.tipo && ESITI[s.id]; if (!e || !e.concluso) return '';
+  let q = ''; try { q = new Date(e.quando).toLocaleString('it-IT', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:'Europe/Rome' }); } catch(x){}
+  return `<span class="sc-conclusa" title="${docPkEsc((e.chi || 'In officina') + ' ha segnato «lavoro concluso»' + (q ? ' il ' + q : '') + ': la scheda è da chiudere')}">✔ CONCLUSA</span>`;
+}
 // Veicoli non ancora usciti (registro "In officina"): stanno in cima alla lista con un'etichetta, anche a scheda chiusa (29/12/2026)
 let IN_OFFICINA = {};
 // giorno (AAAA-MM-GG) in Italia di un istante
@@ -426,6 +449,8 @@ async function caricaDaSupabase(){
       modello: s.modello||'',
       cliente: s.cliente_nome||'',
       fatturaA: s.fattura_a_nome||'',        // da fatturare a un altro cliente
+      quotaV: Number(s.quota_vendite)||0,     // pagamento diviso: imponibile a carico di Vendite
+      totCli: s.totale_cliente == null ? null : Number(s.totale_cliente),
       creata: s.created_at||'',              // primo inserimento della scheda
       chiusaAt: s.chiusa_at||'',             // quando ha preso il suffisso (scheda chiusa)
       cliente_id: s.cliente_id||null,
@@ -686,6 +711,8 @@ function renderKpi(){
   document.getElementById('kPronte').textContent = TUTTE.filter(s=>s.stato==='pronta').length;
   document.getElementById('kCA').textContent     = TUTTE.filter(s=>s.tipo==='CA').length;
   document.getElementById('kPrev').textContent   = TUTTE.filter(s=>s.tipo==='S').length;
+  const kDiv = document.getElementById('kDiv');
+  if (kDiv) kDiv.textContent = TUTTE.filter(s => s.quotaV > 0).length;
   const kNol = document.getElementById('kNol');
   if (kNol) kNol.textContent = TUTTE.filter(s=>{
     const d = divDi(s);
@@ -886,10 +913,10 @@ function rigaScheda(s, dl){     // dl = { data, tit }: data da mostrare in quest
       <div style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${veicolo || '—'}</div>
     </div>
     <div class="sc-cell note-cell">
-      <div class="sc-riga" style="justify-content:space-between"><span class="note-text">${s.note || '—'}</span>${IN_OFFICINA[s.id] ? `<span class="sc-riga" style="flex:none;font-size:12px;color:var(--text-m)">dal ${IN_OFFICINA[s.id].dal}<button type="button" class="sc-dentro" onclick="segnaUscito('${s.id}',event)" title="Doppio clic quando il veicolo esce dall'officina">Uscito</button></span>` : ''}</div>
+      <div class="sc-riga" style="justify-content:space-between">${esitoPillola(s)}<span class="note-text">${s.note || '—'}</span>${IN_OFFICINA[s.id] ? `<span class="sc-riga" style="flex:none;font-size:12px;color:var(--text-m)">dal ${IN_OFFICINA[s.id].dal}<button type="button" class="sc-dentro" onclick="segnaUscito('${s.id}',event)" title="Doppio clic quando il veicolo esce dall'officina">Uscito</button></span>` : ''}</div>
     </div>
     <div class="sc-cell" style="align-items:flex-end">
-      <div class="sc-tot">${s.tot>0?fmt(s.tot):'—'}</div>
+      <div class="sc-tot">${s.tot>0?fmt(s.tot):'—'}</div>${s.quotaV > 0 ? `<div class="sc-div" title="Pagamento diviso: il cliente paga ${fmt(s.totCli||0)} IVA compresa, a carico di Vendite ${fmt(s.quotaV)} + IVA">➗ cliente ${fmt(s.totCli||0)}<br>Vendite ${fmt(s.quotaV)}</div>` : ''}
     </div>
     <div class="sc-cell" onclick="event.preventDefault()"><div class="sc-azioni">
       <button onclick="stampaScheda('${s.id}',event)" title="Stampa" aria-label="Stampa">🖨</button>

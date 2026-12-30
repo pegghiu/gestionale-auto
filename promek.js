@@ -64,6 +64,9 @@
 
     var rip = s.riepilogo_override;
     var haRip = rip && Array.isArray(rip.ricambi);
+    // Pagamento diviso (Gianluca, 30/12/2026): nel documento vanno solo le righe del cliente e il totale è quello che paga lui.
+    // quota_vendite e totale_cliente li calcola il database a ogni salvataggio (_riep_diviso).
+    var diviso = !!(haRip && rip.diviso === true && Number(s.quota_vendite) > 0);
     var ricambi = [], revExtra = 0;
     if(haRip){
       // stesso ordine fisso della scheda (olio, filtro olio, antipolline, gasolio, aria, candele, dischi e pastiglie ant./post., resto)
@@ -77,6 +80,7 @@
       };
       rip.ricambi.map(function(el, i){ return { el:el, i:i, r:rango(el) }; }).sort(function(a, b){ return a.r - b.r || a.i - b.i; }).map(function(x){ return x.el; }).forEach(function(el){
         var q = parseFloat(el.qty)||0; if(q <= 0) return;
+        if(diviso && el.vendite === true) return;          // pagamento diviso: riga a carico di Vendite, non va nel documento del cliente
         var c = conSconto(q, parseFloat(el.prezzo)||0, el.sconto, el.sconto_tipo);
         ricambi.push({ codice:(el.codice||'').trim(), descrizione:(el.descrizione||'').trim(), qty:q, prezzo:c.prezzo, sconto:c.sconto, iva:el.iva_pct });
       });
@@ -126,7 +130,22 @@
     // Euro o cifra finale: percentuale sui ricambi e il resto sulla manodopera, così l'imponibile torna al centesimo.
     // "Totale da pagare" più basso del totale: le righe restano intere e si usa "Arrotonda il totale" di ProMEK (Gianluca, 29/12/2026).
     var scTot = haRip ? (parseFloat(rip.sconto_totale)||0) : 0, arrotonda = null;
-    if(scTot > 0){
+    if(diviso){
+      if(rip.manodopera_vendite === true) manodopera = [];
+      var nettoD = function(x, q){ return q * x.prezzo * (1 - (x.sconto||0) / 100); };
+      var impCli = r2((Number(s.totale_cliente) || 0) / 1.22);
+      var lordoCli = ricambi.reduce(function(a, x){ return a + nettoD(x, x.qty); }, 0) + manodopera.reduce(function(a, x){ return a + nettoD(x, x.ore); }, 0);
+      var fD = lordoCli > 0 ? impCli / lordoCli : 1;
+      var unisciD = function(x){ x.sconto = r2(100 * (1 - (1 - (x.sconto||0) / 100) * fD)); };
+      if(impCli <= 0){ ricambi = []; manodopera = []; }
+      else if(isFinite(fD) && Math.abs(fD - 1) > 0.00001){
+        // stessa regola dello sconto in euro: percentuale sui ricambi e il resto sulla manodopera, così l'imponibile torna al centesimo
+        if(fD < 1) ricambi.forEach(unisciD);
+        var ricDopoD = ricambi.reduce(function(a, x){ return a + r2(nettoD(x, x.qty)); }, 0), restoD = r2(impCli - ricDopoD);
+        if(manodopera.length && restoD > 0) manodopera = [{ ore:1, prezzo:restoD, sconto:0, descrizione:descr + (mdOre > 0 ? ' (' + String(mdOre).replace('.', ',') + ' ore)' : '') }];
+        else if(fD < 1) manodopera.forEach(unisciD);
+      }
+    } else if(scTot > 0){
       var nettoRiga = function(x, q){ return q * x.prezzo * (1 - (x.sconto||0) / 100); };
       var ricNetto = ricambi.reduce(function(a, x){ return a + nettoRiga(x, x.qty); }, 0);
       var mdNetto = manodopera.reduce(function(a, x){ return a + nettoRiga(x, x.ore); }, 0);
@@ -152,7 +171,7 @@
 
     return {
       tipo:tipo, dnf_tipo:(tipo === 'dnf' ? (sub || '-') : null), scheda_id:s.id, numero:s.numero || '', targa:s.targa || '', km:s.km || '', cliente:s.cliente_nome || '', fattura_a:String(s.fattura_a_nome || '').trim(),
-      arrotonda:arrotonda, totale:r2(s.totale), lavoro:String(s.problema || '').replace(/\s*—\s*(LAVORO CONCLUSO|DA CONCLUDERE:.*)$/, '').trim(), manodopera:manodopera, ricambi:ricambi
+      arrotonda:arrotonda, totale:diviso ? r2(s.totale_cliente) : r2(s.totale), diviso:diviso, quota_vendite:diviso ? r2(s.quota_vendite) : 0, lavoro:String(s.problema || '').replace(/\s*—\s*(LAVORO CONCLUSO|DA CONCLUDERE:.*)$/, '').trim(), manodopera:manodopera, ricambi:ricambi
     };
   }
 
@@ -206,7 +225,8 @@
         '<div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px">' +
           '<div style="font-size:14px"><b style="font-family:monospace;font-size:15px">' + esc(scheda.numero||'') + '</b>' +
             (scheda.targa ? ' · ' + esc(scheda.targa) : '') + (scheda.cliente ? ' · ' + esc(scheda.cliente) : '') +
-            '<div style="margin-top:4px;font-weight:700">Totale scheda ' + euro(scheda.totale) + '</div></div>' +
+            '<div style="margin-top:4px;font-weight:700">Totale scheda ' + euro(scheda.totale) + '</div>' +
+            (scheda.cliente_paga != null ? '<div style="margin-top:4px;background:#FFF3C4;border:1px solid #E0B400;border-radius:6px;padding:6px 10px;font-size:13px">Pagamento diviso: nel documento va solo la parte del cliente, <b>' + euro(scheda.cliente_paga) + '</b>. Il resto è a carico di Vendite.</div>' : '') + '</div>' +
           (scheda.fatturaA ? '<div style="background:#FFF3C4;border:1px solid #E0B400;border-radius:6px;padding:10px 12px;font-size:14px">Da fatturare a: <b>' + esc(scheda.fatturaA) + '</b><br><span style="font-size:12px">ProMEK lo mette in «Intesta documento ad altro nominativo»: controlla che sia quello giusto prima di salvare.</span></div>' : '') +
           (scheda.avviso ? '<div style="background:#FFF4E5;border:1px solid #F0C27A;border-radius:6px;padding:10px 12px;font-size:13px">' + esc(scheda.avviso) + '</div>' : '') +
           corpo +

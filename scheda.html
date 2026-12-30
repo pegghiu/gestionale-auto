@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261230c"></script>
+<script src="promek.js?v=20261230f"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -786,6 +786,7 @@ button.btn-blocked:hover{background:var(--ok)}
         <button class="btn btn-s btn-sm" type="button" onclick="aggiungiRevisione()" title="Revisione: 80 € + 30 € di manodopera = 110 € IVA compresa" style="margin-left:8px">+ Revisione 110 €</button>
         <button class="btn btn-s btn-sm" type="button" onclick="prendiDalMagazzino()" title="Apre il magazzino con la targa di questa scheda: quello che prendi entra da solo nella scheda" style="margin-left:8px">📦 Prendi dal magazzino</button>
         <button class="btn btn-s btn-sm" type="button" onclick="vsApri()" title="Vecchie schede e documenti di questo veicolo: scegli quali righe riportare in questa scheda" style="margin-left:8px">🗂 Da vecchia scheda</button>
+        <button class="btn btn-s btn-sm" type="button" id="btnDiviso" onclick="divisoAccendi()" title="Scheda pagata in parte dal cliente e in parte a carico di Vendite" style="margin-left:8px">➗ Pagamento diviso</button>
         <div style="font-size:11px;color:var(--text-m)" id="riepInfoOverride"></div>
       </div>
     </div>
@@ -824,6 +825,26 @@ button.btn-blocked:hover{background:var(--ok)}
         <div class="tot-row" id="r22"><span class="l">IVA 22%</span><span class="v" id="t22">€ 0,00</span></div>
         <div class="tot-row" id="r10" style="display:none"><span class="l">IVA 10%</span><span class="v" id="t10">€ 0,00</span></div>
         <div class="tot-row big"><span>Totale</span><span class="v" id="tTot">€ 0,00</span></div>
+        <!-- PAGAMENTO DIVISO (30/12/2026): parte al cliente, parte a carico di Vendite -->
+        <div id="rDiviso" style="display:none;margin-top:10px;padding:10px 12px;border:2px solid #E0B400;border-radius:8px;background:#FFF8E6">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <b>➗ Pagamento diviso</b>
+            <button class="btn btn-g btn-sm" type="button" onclick="divisoSpegni()">Togli la divisione</button>
+          </div>
+          <div style="font-size:13px;color:#7A5000;margin:4px 0 8px">Segna con il tasto <b>V</b> le righe a carico di Vendite; qui sotto puoi dividere anche il resto.</div>
+          <div class="tot-row" style="align-items:center;flex-wrap:wrap;gap:6px">
+            <span class="l">Sul resto</span>
+            <span class="v" style="display:flex;gap:6px;align-items:center;justify-content:flex-end">
+              <input type="number" id="divTotVal" step="0.01" min="0" inputmode="decimal" onchange="divisoTotale()" style="width:90px;font-size:15px;padding:6px 8px;text-align:right" title="Lascia vuoto se dividi solo con le righe">
+              <select id="divTotTipo" onchange="divisoTotale()" style="font-size:14px;padding:6px 4px">
+                <option value="cliente">€ che paga il cliente (IVA compresa)</option>
+                <option value="pct">% a carico di Vendite</option>
+              </select>
+            </span>
+          </div>
+          <div class="tot-row"><span class="l">Paga il cliente (IVA compresa)</span><span class="v" id="divCliente" style="font-weight:800">€ 0,00</span></div>
+          <div class="tot-row"><span class="l">A carico di Vendite <small id="divVendIva" style="color:var(--text-m)"></small></span><span class="v" id="divVendite" style="font-weight:800">€ 0,00</span></div>
+        </div>
       </div>
     </div>
   </div>
@@ -3475,6 +3496,74 @@ function calcolaScontato(lordo, sconto, sconto_tipo){
   return Math.max(0, l * (1 - s/100));
 }
 
+// ── PAGAMENTO DIVISO (Gianluca, 30/12/2026): una scheda pagata in parte dal cliente e in parte a carico di Vendite ──
+// Nel riepilogo: diviso=true accende la divisione; vendite=true sulle righe e manodopera_vendite=true le mettono a
+// carico di Vendite; diviso_tot + diviso_tot_tipo dividono anche il resto ('cliente' = cifra che paga il cliente, IVA
+// compresa; 'pct' = percentuale a carico di Vendite). Sconto sul totale e arrotondamento si spalmano su tutte le righe.
+// STESSA FORMULA nel database (_riep_diviso, che riempie quota_vendite e totale_cliente) e in promek.js: tenerle uguali.
+function calcolaDiviso(rip, imp){
+  if (!rip || rip.diviso !== true || !Array.isArray(rip.ricambi)) return null;
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  let lordo = 0, v = 0;
+  rip.ricambi.forEach(el => { const l = calcolaScontato((parseFloat(el.qty)||0) * (parseFloat(el.prezzo)||0), el.sconto, el.sconto_tipo); lordo += l; if (el.vendite === true) v += l; });
+  const md = calcolaScontato(parseFloat(rip.manodopera_totale)||0, rip.manodopera_sconto, rip.manodopera_sconto_tipo);
+  lordo += md; if (rip.manodopera_vendite === true) v += md;
+  imp = Math.max(0, parseFloat(imp) || 0);
+  v = Math.min(imp, v * (lordo > 0 ? imp / lordo : 1));
+  const resto = imp - v, q = parseFloat(rip.diviso_tot) || 0;
+  let sulResto = 0;
+  if (q > 0 && resto > 0) sulResto = rip.diviso_tot_tipo === 'pct' ? resto * Math.min(100, q) / 100 : resto - Math.min(resto, q / 1.22);
+  const quota = r2(v + sulResto);
+  return { quota, cliente: r2(Math.max(0, imp * 1.22 - quota * 1.22)) };
+}
+function divisoTasto(su, idx){
+  const rip = SL.riepilogo_override;
+  if (!rip || rip.diviso !== true) return '';
+  const k = idx === 'md' ? "'md'" : idx;
+  return `<button type="button" onclick="divisoRiga(${k})" title="${su ? 'A carico di Vendite: clicca per rimetterla al cliente' : 'Metti questa riga a carico di Vendite'}" aria-pressed="${su}"
+    style="font-size:11px;font-weight:800;padding:2px 6px;border-radius:4px;cursor:pointer;vertical-align:middle;border:1px solid #E0B400;${su ? 'background:#FFE94D;color:#5A3D00' : 'background:#FFF;color:#9A7B00'}">${su ? 'VENDITE' : 'V'}</button>`;
+}
+function divisoAccendi(){
+  if (!SL.riepilogo_override) SL.riepilogo_override = generaRiepilogoDaRapportini();
+  if (SL.riepilogo_override.diviso === true) { const b = document.getElementById('rDiviso'); if (b) b.scrollIntoView({ block:'center', behavior:'smooth' }); return; }
+  SL.riepilogo_override.diviso = true;
+  _ridisegnaRiepilogo('✓ Pagamento diviso attivo: segna con V le righe a carico di Vendite');
+}
+function divisoSpegni(){
+  const rip = SL.riepilogo_override; if (!rip) return;
+  if (!confirm('Tolgo la divisione? Tutta la scheda torna a carico del cliente.')) return;
+  delete rip.diviso; delete rip.manodopera_vendite; delete rip.diviso_tot; delete rip.diviso_tot_tipo;
+  (rip.ricambi || []).forEach(el => { delete el.vendite; });
+  _ridisegnaRiepilogo('✓ Divisione tolta');
+}
+function divisoRiga(idx){
+  const rip = SL.riepilogo_override; if (!rip || rip.diviso !== true) return;
+  if (idx === 'md') { if (rip.manodopera_vendite === true) delete rip.manodopera_vendite; else rip.manodopera_vendite = true; }
+  else { const el = (rip.ricambi || [])[idx]; if (!el) return; if (el.vendite === true) delete el.vendite; else el.vendite = true; }
+  _ridisegnaRiepilogo();
+}
+function divisoTotale(){
+  const rip = SL.riepilogo_override; if (!rip || rip.diviso !== true) return;
+  const v = parseFloat(String(document.getElementById('divTotVal').value).replace(',', '.'));
+  rip.diviso_tot_tipo = document.getElementById('divTotTipo').value === 'pct' ? 'pct' : 'cliente';
+  if (v > 0) rip.diviso_tot = rip.diviso_tot_tipo === 'pct' ? Math.min(100, v) : v; else delete rip.diviso_tot;
+  SL._dirty = true; aggiornaTotali(); salvaDebounced('✓ Salvato');
+}
+function divisoMostra(imp){
+  const rip = SL.riepilogo_override, d = calcolaDiviso(rip, imp), box = document.getElementById('rDiviso'), b = document.getElementById('btnDiviso');
+  SL._diviso = d;
+  if (b) { b.style.background = d ? '#FFE94D' : ''; b.style.borderColor = d ? '#E0B400' : ''; }
+  if (!box) return;
+  box.style.display = d ? '' : 'none';
+  if (!d) return;
+  const inV = document.getElementById('divTotVal'), inT = document.getElementById('divTotTipo');
+  if (document.activeElement !== inV) inV.value = parseFloat(rip.diviso_tot) > 0 ? rip.diviso_tot : '';
+  inT.value = rip.diviso_tot_tipo === 'pct' ? 'pct' : 'cliente';
+  document.getElementById('divCliente').textContent = fmt(d.cliente);
+  document.getElementById('divVendite').textContent = fmt(d.quota);
+  document.getElementById('divVendIva').textContent = '(senza IVA; con IVA ' + fmt(d.quota * 1.22) + ')';
+}
+
 // ── SCONTO SUL TOTALE DELLA SCHEDA (dicembre 2026) ──────────────────
 // Salvato nel riepilogo: riepilogo_override.sconto_totale + sconto_totale_tipo
 //   'pct'    = percentuale su tutta la scheda
@@ -3703,6 +3792,7 @@ function renderRiepilogo(){
           </td>
           <td style="text-align:right;font-size:15px;font-weight:700;color:${scontoVal>0?'var(--accent)':'var(--text)'}" title="${scontoVal>0?'Lordo €'+sub.toFixed(2)+' − sconto = €'+finale.toFixed(2):''}">${fmt(finale)}</td>
           <td style="text-align:center;white-space:nowrap">
+            ${divisoTasto(el.vendite === true, el._idx)}
             ${btnPrezzo}
             <button class="btn btn-g btn-sm btn-del-conferma" title="Elimina riga (clicca due volte)"
               style="color:var(--err);font-size:13px"
@@ -3765,7 +3855,7 @@ function renderRiepilogo(){
         </select>
       </td>
       <td style="text-align:right;font-size:15px;font-weight:700;color:${mdSconto>0?'var(--accent)':'var(--text)'}" title="${mdSconto>0?'Lordo €'+md.toFixed(2)+' − sconto = €'+mdFinale.toFixed(2):''}">${fmt(mdFinale)}</td>
-      <td></td>
+      <td style="text-align:center;white-space:nowrap">${divisoTasto(rip.manodopera_vendite === true, 'md')}</td>
     </tr>
     <tr style="background:var(--dark);color:#FFF">
       <td colspan="${nCol-2}" style="color:rgba(255,255,255,.7);font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Totale materiali + manodopera</td>
@@ -4420,6 +4510,7 @@ function aggiornaTotali(){
   if(riepoTot) riepoTot.textContent = fmt(totFinale);
 
   SL._imp=impFinale; SL._iva=i22Finale+i10Finale; SL._tot=totFinale;
+  divisoMostra(impFinale);
   SL._hDichiarate=hTot; SL._totOre=totOreFinale; SL._totRic=totRicFinale;
 
   // ── Conteggio prezzi/tariffe da confermare ───────────────────────
@@ -5283,6 +5374,15 @@ function _stampaPrepara(){
   document.getElementById('pImp').textContent = fmt(SL._imp||0);
   document.getElementById('pT22').textContent = fmt(SL._iva||0);
   document.getElementById('pTot').textContent = fmt(SL._tot||0);
+  // pagamento diviso: sotto il totale, quanto paga il cliente e quanto va a Vendite
+  (function(){
+    let r = document.getElementById('pDiviso');
+    const d = SL._diviso, tot = document.getElementById('pTot').closest('.pdoc-tot-row');
+    if (!r && tot) { r = document.createElement('div'); r.id = 'pDiviso'; r.style.cssText = 'margin-top:6px;font-size:12px;line-height:1.5;text-align:right'; tot.parentNode.appendChild(r); }
+    if (!r) return;
+    r.style.display = d ? '' : 'none';
+    r.innerHTML = d ? 'Pagamento diviso — a carico del cliente: <b>' + fmt(d.cliente) + '</b> IVA compresa<br>a carico di Vendite: <b>' + fmt(d.quota) + '</b> + IVA' : '';
+  })();
   // Sconto sul totale: una riga in più, sopra l'imponibile
   const _scP = SL._scontoTotale, _pSc = document.getElementById('pSc');
   if (_pSc) {
@@ -6727,7 +6827,7 @@ function scriviSuPromek(){
   };
   const avviso = div.fatturazione !== 'promek'
     ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : '';
-  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', fatturaA:(SL.fattura_a&&SL.fattura_a.nome)||'', totale:SL._tot||0, avviso, prima });
+  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', fatturaA:(SL.fattura_a&&SL.fattura_a.nome)||'', totale:SL._tot||0, cliente_paga:SL._diviso ? SL._diviso.cliente : null, avviso, prima });
 }
 function _dcPretty(x){ return x ? String(x).replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()) : ''; }
 function _dcStato(d){

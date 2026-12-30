@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pagamenti divisi — Paghera Auto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Helvetica Neue',Arial,sans-serif;background:#EDEBE6;color:#1A1A1A;font-size:14px;line-height:1.45}
+[hidden]{display:none!important}
+.hdr{background:#1A1A1A;color:#FFF;padding:12px 24px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.hdr b{font-size:16px;margin-right:auto}
+.hdr a{color:#FFF;font-size:13px;text-decoration:none;opacity:.8}
+button{font:600 14px inherit;font-family:inherit;padding:10px 16px;border-radius:6px;border:1px solid #DEDAD4;background:#FFF;color:#1A1A1A;cursor:pointer;min-height:40px}
+button.pri{background:#E85A00;border-color:#E85A00;color:#FFF}
+button:disabled{opacity:.5;cursor:default}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 60px}
+.box{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:14px 18px;margin-bottom:14px}
+.filtri{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end}
+.filtri label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#706C65;font-weight:600}
+.filtri input[type=date],.filtri select{font:15px inherit;font-family:inherit;padding:8px 10px;border:1px solid #DEDAD4;border-radius:6px;background:#FFF;min-height:40px}
+.filtri .sp{flex-direction:row;align-items:center;gap:8px;font-size:14px;color:#1A1A1A;font-weight:400;min-height:40px;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;accent-color:#E85A00}
+.somme{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.somme div{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:12px 16px}
+.somme small{display:block;font-size:12px;color:#706C65;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.somme b{font-size:22px;font-variant-numeric:tabular-nums}
+.somme .v b{color:#9A7B00}
+h1{font-size:20px;margin-bottom:4px}
+.sotto{color:#706C65;font-size:13px}
+.tab{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;color:#706C65;border-bottom:2px solid #BBB;padding:6px 8px;white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid #EEE;vertical-align:top}
+.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.sub td{background:#FFF8E6;font-weight:700;border-bottom:2px solid #E0B400}
+tr.tot td{background:#1A1A1A;color:#FFF;font-weight:800;font-size:14px}
+td a{color:#C04800;font-weight:700;text-decoration:none;font-family:monospace;font-size:14px}
+.err{background:#FBE9E9;border-color:#E3B4B4;color:#8C1D1D}
+.solo-stampa{display:none}
+@page{size:A4 landscape;margin:10mm}
+@media print{
+  body{background:#FFF;font-size:10pt}.hdr,.no-print{display:none!important}.solo-stampa{display:block;margin-bottom:4mm}
+  .wrap{max-width:none;padding:0}.box{border:0;padding:0;margin:0 0 4mm}.somme div{border:1px solid #999;padding:2mm 3mm}.somme b{font-size:13pt}
+  table{font-size:9pt}thead{display:table-header-group}tr{break-inside:avoid}td a{color:#000}
+  tr.tot td{background:#FFF;color:#000;border-top:2px solid #000}tr.sub td{background:#FFF;border-bottom:1px solid #000}
+}
+</style>
+</head>
+<body>
+<div class="hdr"><a href="schede.html">‹ Lista schede</a><b>Pagamenti divisi</b>
+  <button id="excel" type="button" disabled>⬇ Esporta in Excel</button>
+  <button id="stampa" class="pri" type="button" disabled>🖨 Stampa</button>
+</div>
+<div class="wrap">
+  <div class="solo-stampa"><h1>Paghera Auto SRL — Pagamenti divisi</h1><div class="sotto" id="periodo-stampa"></div></div>
+  <div class="box filtri no-print">
+    <label>Dal<input type="date" id="dal"></label>
+    <label>Al<input type="date" id="al"></label>
+    <label>Data da usare<select id="quale"><option value="scheda">Data della scheda</option><option value="chiusura">Data di chiusura</option></select></label>
+    <label>Ordina per<select id="ordine"><option value="data">Data</option><option value="veicolo">Veicolo (con totale per veicolo)</option></select></label>
+    <label class="sp"><input type="checkbox" id="intere"> Aggiungi le schede tutte a carico di Vendite</label>
+    <button id="cerca" class="pri" type="button">Aggiorna</button>
+  </div>
+  <div id="stato" class="box sotto" role="status">Carico…</div>
+  <div class="somme" id="somme" hidden></div>
+  <div class="box tab" id="tab" hidden style="margin-top:14px"></div>
+  <div class="sotto no-print">Nel riepilogo entrano le schede dove hai acceso «Pagamento diviso». «A carico di Vendite» è senza IVA; «Paga il cliente» è IVA compresa.</div>
+</div>
+<script>
+const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
+const $ = i => document.getElementById(i);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const eur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
+const gg = iso => String(iso || '').slice(0, 10).split('-').reverse().join('/');
+const giornoRoma = t => { try { const d = new Date(t); return isNaN(d.getTime()) ? '' : d.toLocaleDateString('sv-SE', { timeZone:'Europe/Rome' }); } catch(e){ return ''; } };
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+let righe = [];
+
+function stato(t, err){ $('stato').textContent = t || ''; $('stato').hidden = !t; $('stato').className = 'box sotto' + (err ? ' err' : ''); }
+
+async function carica(){
+  const dal = $('dal').value, al = $('al').value, chius = $('quale').value === 'chiusura';
+  if (!dal || !al || dal > al){ stato('Controlla le due date.', true); return; }
+  stato('Carico…'); $('somme').hidden = true; $('tab').hidden = true; $('excel').disabled = $('stampa').disabled = true;
+  try {
+    const campi = 'id, numero, tipo, divisione, data, chiusa_at, targa, modello, cliente_nome, fattura_a_nome, imponibile, totale, quota_vendite, totale_cliente, doc_promek';
+    let q = _sb.from('rapportini').select(campi).not('stato', 'in', '("prova","eliminata")');
+    q = $('intere').checked ? q.or('quota_vendite.gt.0,divisione.eq.VENDITE') : q.gt('quota_vendite', 0);
+    // per data di chiusura si filtra dopo (l'ora va portata al giorno italiano): si prende un giorno in più ai due lati
+    if (chius) q = q.gte('chiusa_at', new Date(new Date(dal + 'T00:00:00Z').getTime() - 86400000).toISOString()).lte('chiusa_at', new Date(new Date(al + 'T00:00:00Z').getTime() + 2 * 86400000).toISOString());
+    else q = q.gte('data', dal).lte('data', al);
+    const r = await q.order('data', { ascending: true }).limit(5000);
+    if (r.error) throw r.error;
+    righe = (r.data || []).filter(s => s.tipo !== 'S').map(s => {
+      const intera = !(Number(s.quota_vendite) > 0);              // scheda Vendite non divisa: tutta a carico di Vendite
+      return { id:s.id, numero:s.numero || '', giorno: chius ? giornoRoma(s.chiusa_at) : String(s.data || '').slice(0, 10), targa:String(s.targa || '').toUpperCase(), modello:s.modello || '',
+        cliente:s.cliente_nome || '', fattA:s.fattura_a_nome || '', totale:r2(s.totale), paga: intera ? 0 : r2(s.totale_cliente), vendite: intera ? r2(s.imponibile) : r2(s.quota_vendite),
+        doc:s.doc_promek || '', stato: s.tipo ? 'chiusa' : 'aperta', intera };
+    }).filter(x => !chius || (x.giorno >= dal && x.giorno <= al));
+    disegna();
+  } catch(e){ stato('Dati non letti: ' + (e.message || e) + '. Se continua, rientra nel gestionale e riprova.', true); }
+}
+
+function disegna(){
+  const perVei = $('ordine').value === 'veicolo';
+  const num = x => { const m = String(x.numero).match(/^(\d+)\/(\d+)/); return m ? m[1] * 1000000 + Number(m[2]) : 0; };
+  righe.sort((a, b) => perVei ? (a.targa.localeCompare(b.targa) || a.giorno.localeCompare(b.giorno) || num(a) - num(b)) : (a.giorno.localeCompare(b.giorno) || num(a) - num(b)));
+  const periodo = 'Dal ' + gg($('dal').value) + ' al ' + gg($('al').value) + ' (' + ($('quale').value === 'chiusura' ? 'data di chiusura' : 'data della scheda') + ')';
+  $('periodo-stampa').textContent = periodo;
+  if (!righe.length){ stato('Nessuna scheda con pagamento diviso nel periodo. ' + periodo + '.'); $('somme').hidden = true; $('tab').hidden = true; $('excel').disabled = $('stampa').disabled = true; return; }
+  const som = l => ({ n:l.length, totale:r2(l.reduce((a, x) => a + x.totale, 0)), paga:r2(l.reduce((a, x) => a + x.paga, 0)), vendite:r2(l.reduce((a, x) => a + x.vendite, 0)) });
+  const t = som(righe);
+  $('somme').innerHTML = '<div><small>Schede</small><b>' + t.n + '</b></div><div><small>Totale schede (IVA compresa)</small><b>' + eur(t.totale) + '</b></div><div><small>Paga il cliente (IVA compresa)</small><b>' + eur(t.paga) + '</b></div><div class="v"><small>A carico di Vendite (senza IVA)</small><b>' + eur(t.vendite) + '</b></div>';
+  const riga = x => '<tr><td>' + esc(gg(x.giorno)) + '</td><td><a href="scheda.html?id=' + encodeURIComponent(x.id) + '">' + esc(x.numero) + '</a>' + (x.stato === 'aperta' ? ' <span class="sotto">aperta</span>' : '') + '</td><td><b>' + esc(x.targa) + '</b></td><td>' + esc(x.modello) + '</td><td>' + esc(x.cliente) + (x.fattA ? '<br><span class="sotto">fatt. a ' + esc(x.fattA) + '</span>' : '') + '</td><td class="r">' + eur(x.totale) + '</td><td class="r">' + (x.intera ? '—' : eur(x.paga)) + '</td><td class="r"><b>' + eur(x.vendite) + '</b>' + (x.intera ? '<br><span class="sotto">scheda Vendite</span>' : '') + '</td><td>' + esc(x.doc) + '</td></tr>';
+  let corpo = '';
+  if (perVei){
+    const gruppi = {}; righe.forEach(x => { (gruppi[x.targa] = gruppi[x.targa] || []).push(x); });
+    Object.keys(gruppi).sort().forEach(k => { const l = gruppi[k], s = som(l);
+      corpo += l.map(riga).join('') + '<tr class="sub"><td colspan="5">Totale ' + esc(k) + (l[0].modello ? ' — ' + esc(l[0].modello) : '') + ' (' + s.n + (s.n === 1 ? ' scheda' : ' schede') + ')</td><td class="r">' + eur(s.totale) + '</td><td class="r">' + eur(s.paga) + '</td><td class="r">' + eur(s.vendite) + '</td><td></td></tr>'; });
+  } else corpo = righe.map(riga).join('');
+  $('tab').innerHTML = '<table><thead><tr><th>Data</th><th>Scheda</th><th>Targa</th><th>Veicolo</th><th>Cliente</th><th class="r">Totale scheda</th><th class="r">Paga il cliente</th><th class="r">A carico Vendite</th><th>Documento ProMEK</th></tr></thead><tbody>'
+    + corpo + '<tr class="tot"><td colspan="5">TOTALE — ' + esc(periodo) + '</td><td class="r">' + eur(t.totale) + '</td><td class="r">' + eur(t.paga) + '</td><td class="r">' + eur(t.vendite) + '</td><td></td></tr></tbody></table>';
+  stato(''); $('somme').hidden = false; $('tab').hidden = false; $('excel').disabled = $('stampa').disabled = false;
+}
+
+// File per Excel: testo separato da punto e virgola, con i numeri all'italiana (virgola), così Excel lo apre già in colonne
+function esporta(){
+  const n = v => r2(v).toFixed(2).replace('.', ','), c = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const out = [['Data', 'Scheda', 'Stato', 'Targa', 'Veicolo', 'Cliente', 'Fatturare a', 'Totale scheda (IVA compresa)', 'Paga il cliente (IVA compresa)', 'A carico Vendite (senza IVA)', 'A carico Vendite (con IVA)', 'Documento ProMEK'].map(c).join(';')];
+  righe.forEach(x => out.push([c(gg(x.giorno)), c(x.numero), c(x.intera ? 'scheda Vendite' : x.stato), c(x.targa), c(x.modello), c(x.cliente), c(x.fattA), n(x.totale), n(x.paga), n(x.vendite), n(x.vendite * 1.22), c(x.doc)].join(';')));
+  const blob = new Blob(['\uFEFF' + out.join('\r\n')], { type:'text/csv;charset=utf-8' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'pagamenti-divisi_' + $('dal').value + '_' + $('al').value + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+(async function(){
+  const oggi = giornoRoma(Date.now());
+  $('dal').value = oggi.slice(0, 8) + '01'; $('al').value = oggi;
+  $('cerca').addEventListener('click', carica);
+  ['dal', 'al', 'quale', 'intere'].forEach(i => $(i).addEventListener('change', carica));
+  $('ordine').addEventListener('change', disegna);
+  $('stampa').addEventListener('click', () => window.print());
+  $('excel').addEventListener('click', esporta);
+  let s = null; try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
+  if (!s){ location.replace('login.html?next=' + encodeURIComponent('pagamenti-divisi.html')); return; }
+  carica();
+})();
+</script>
+</body>
+</html>
