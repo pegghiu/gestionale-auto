@@ -47,8 +47,38 @@
   async function compila(job){
     var avvisi = [];
     var nome = job.tipo === 'fattura' ? 'Fattura' : (job.dnf_tipo === 'sf' ? 'Documento non fiscale (segue fattura)' : 'Documento non fiscale (scontrino)');
-    barra('<b>Gestionale Paghera Auto</b> — compilo ' + nome + ' dalla scheda ' + esc(job.numero) + '… non toccare la pagina.');
+    var nol = job.origine === 'noleggio';
+    var rif = (nol ? 'dal noleggio ' : 'dalla scheda ') + esc(job.numero);
+    barra('<b>Gestionale Paghera Auto</b> — compilo ' + nome + ' ' + rif + '… non toccare la pagina.');
     try {
+      // 0. Noleggio (dal Planning Flotta Noleggio): numerazione -N e cliente scelto per nome, non dalla targa
+      if(nol){
+        var $ser = $('select[name="head[numerazione_multipla_id]"]'), vs = null;
+        $ser.find('option').each(function(){ if($(this).text().trim() === (job.serie || '-N')) vs = this.value; });
+        if(vs != null){ $ser.val(vs).trigger('change'); await quieto(5000); }
+        else avvisi.push('Numerazione ' + (job.serie || '-N') + ' non trovata: sceglila a mano prima di salvare.');
+        var cn = String(job.cliente_nome || '').toUpperCase().replace(/\s+/g, ' ').trim(), preso = false, $li = $();
+        if(cn.length >= 3){
+          var $n = fuori('head[nominativo]');
+          $n.val(cn).trigger('input');
+          try { $n.autocomplete('search', cn); } catch(e){}
+          for(var q = 0; q < 40; q++){
+            await pausa(150);
+            try { $li = $n.autocomplete('widget').find('li'); } catch(e){ $li = $(); }
+            if($li.length || (q > 8 && $.active === 0)) break;
+          }
+          var $giuste = $li.filter(function(){ var t = $(this).text().toUpperCase().replace(/\s+/g, ' ').trim(); return t === cn || t.indexOf(cn + ' - ') === 0; });
+          var $una = $giuste.length === 1 ? $giuste : ($li.length === 1 ? $li : $());
+          if($una.length){
+            var $c = $una.find('a,div').first(); if(!$c.length) $c = $una;
+            $c.trigger('mouseenter').trigger('click');
+            await quieto(10000);
+            preso = !!($('[name="head[anagrafiche_id]"]').val() || '');
+          } else { try { $n.autocomplete('close'); } catch(e){} }
+        }
+        if(!preso) avvisi.push('Cliente ' + (cn || '(mancante)') + ' non scelto in automatico' + ($li.length > 1 ? ' (' + $li.length + ' nomi simili)' : $li.length ? '' : ' (non trovato in anagrafica)') + ': sceglilo a mano nel campo del nominativo.');
+      }
+
       // 1. Veicolo e cliente dalla targa (anagrafica ProMEK, non consuma crediti)
       var targa = String(job.targa || '').toUpperCase().replace(/\s+/g, '');
       var agganciata = false;
@@ -73,7 +103,7 @@
           $t.val('');
         }
       }
-      if(!agganciata) avvisi.push('Targa ' + (targa || '(mancante)') + ' non trovata nell’anagrafica ProMEK: scegli cliente e veicolo a mano' + (job.cliente ? ' (in scheda: ' + job.cliente + ')' : '') + '.');
+      if(!agganciata && !nol) avvisi.push('Targa ' + (targa || '(mancante)') + ' non trovata nell’anagrafica ProMEK: scegli cliente e veicolo a mano' + (job.cliente ? ' (in scheda: ' + job.cliente + ')' : '') + '.');
       if($('#modal-scelta-veicolo:visible').length) avvisi.push('Il cliente ha più veicoli: scegli quello giusto nella finestra aperta.');
 
       // 2. Km
@@ -125,7 +155,7 @@
 
       // 5. Nota interna (non va in stampa)
       var $nota = $('textarea[name="head[nota_non_in_stampa]"]');
-      if($nota.length && !$nota.val()) metti($nota, 'Scheda gestionale ' + job.numero);
+      if($nota.length && !$nota.val()) metti($nota, (nol ? 'Noleggio ' : 'Scheda gestionale ') + job.numero);
 
       // 6. Arrotondamento della scheda, con la finestra di ProMEK (solo verso il basso)
       await quieto(4000);
@@ -147,10 +177,10 @@
       // 7. Controllo del totale
       var tot = arrotondato ? leggiTotale('#totale_arrotondato') : leggiTotale(), atteso = Number(job.totale) || 0;
       var uguale = Math.abs(tot - atteso) <= 0.02;
-      if(!uguale) avvisi.push('Totale diverso: scheda ' + euro(atteso) + ', ProMEK ' + euro(tot) + '.');
+      if(!uguale) avvisi.push('Totale diverso: ' + (nol ? 'planner ' : 'scheda ') + euro(atteso) + ', ProMEK ' + euro(tot) + '.');
       window.scrollTo(0, 0);
-      barra('<b>' + nome + ': compilato dalla scheda ' + esc(job.numero) + '</b> — totale ' + euro(tot) +
-        (uguale ? ' (uguale alla scheda)' : '') + (arrotondato ? ', arrotondato da ' + euro(pieno) : '') + '. Non è salvata: controlla e premi «Salva e continua».' +
+      barra('<b>' + nome + ': compilato ' + rif + '</b> — totale ' + euro(tot) +
+        (uguale ? (nol ? ' (uguale al planner)' : ' (uguale alla scheda)') : '') + (arrotondato ? ', arrotondato da ' + euro(pieno) : '') + '. Non è salvata: controlla e premi «Salva e continua».' +
         (avvisi.length ? '<br>⚠️ ' + avvisi.map(esc).join('<br>⚠️ ') : '') +
         ' <a href="#" id="pmk-chiudi" style="color:#FFF;margin-left:10px;text-decoration:underline">nascondi</a>',
         avvisi.length ? '#B82020' : '#1F7A35');
