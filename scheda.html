@@ -3632,12 +3632,11 @@ function pagMostra(){
   if (!vedi) return;
   const dt = document.getElementById('pagData'); if (dt && !dt.value) dt.value = _pagOggi();
   document.getElementById('pagLista').innerHTML = p.lista.length ? p.lista.map((x, i) =>
-    `<div style="display:flex;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid #CFE8D8">
-       <span style="min-width:84px">${_pagData(x.data)}</span>
-       <span style="min-width:96px">${PAG_METODI[x.metodo] || 'Altro'}</span>
-       <span style="flex:1;color:var(--text-m)">${escapeHtml(x.nota || '')}</span>
-       <b>${fmt(parseFloat(x.importo) || 0)}</b>
-       <button type="button" class="btn btn-g btn-sm" onclick="pagTogli(${i})" title="Togli questo pagamento">✕</button>
+    `<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #CFE8D8">
+       <span style="flex:1;min-width:0;line-height:1.3">${_pagData(x.data)} · ${PAG_METODI[x.metodo] || 'Altro'}${x.nota ? `<br><small style="color:var(--text-m);overflow-wrap:anywhere">${escapeHtml(x.nota)}</small>` : ''}</span>
+       <b style="flex:none;white-space:nowrap">${fmt(parseFloat(x.importo) || 0)}</b>
+       <button type="button" onclick="pagTogli(${i})" title="Cancella questo pagamento" aria-label="Cancella questo pagamento"
+         style="flex:none;width:28px;height:28px;padding:0;border:1px solid #B82020;border-radius:6px;background:#FBE9E9;color:#B82020;font-size:15px;font-weight:800;line-height:1;cursor:pointer">✕</button>
      </div>`).join('') : '<div style="color:var(--text-m)">Nessun pagamento segnato.</div>';
   document.getElementById('pagDovuto').textContent = fmt(p.dovuto);
   document.getElementById('pagPagato').textContent = fmt(p.pagato);
