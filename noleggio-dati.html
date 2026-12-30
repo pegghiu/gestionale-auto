@@ -134,10 +134,10 @@ details summary{cursor:pointer;font-weight:600}
       <p class="sub" id="iNum"></p>
     </div>
     <div class="card"><h2>Da dove lo mando?</h2>
-      <a class="btn" id="iWaEnrico" target="_blank" rel="noopener">Il mio WhatsApp</a>
-      <p class="sub">Parte dal WhatsApp di chi lo manda: si apre su questo dispositivo con il messaggio già scritto, premi tu Invio.</p>
+      <a class="btn" id="iWaEnrico" target="_blank" rel="noopener">WhatsApp di questo dispositivo</a>
+      <p class="sub">Parte dal numero del WhatsApp che c'è qui: sul PC di Enrico il suo, sul PC dell'ufficio quello dell'officina. Si apre con il messaggio già scritto, premi tu Invio.</p>
       <button class="btn sec" type="button" id="iWaOff">WhatsApp dell'officina</button>
-      <p class="sub" id="iOffNota">Parte da solo dal WhatsApp del PC dell'ufficio, con il numero dell'officina.</p>
+      <p class="sub" id="iOffNota">Da qualsiasi dispositivo: parte da solo dal WhatsApp del PC dell'ufficio, con il numero dell'officina.</p>
       <div class="msg" id="iMsg" hidden></div>
     </div>
     <div class="card"><h2>Altri modi</h2>
@@ -191,16 +191,20 @@ details summary{cursor:pointer;font-weight:600}
       $('#iWaEnrico').href='https://wa.me/'+iTel+'?text='+encodeURIComponent(r.testo);
       $('#iMail').href='https://mail.google.com/mail/?authuser=officina.paghera@gmail.com&view=cm&fs=1&bcc='+encodeURIComponent('officina.paghera@gmail.com,amministrazione.paghera@gmail.com')+'&su='+encodeURIComponent('Paghera Auto - dati per il noleggio')+'&body='+encodeURIComponent(r.testo);
       var off=$('#iWaOff'),nota=$('#iOffNota');
-      if(!iTel){off.disabled=true;nota.textContent='Per il WhatsApp dell\'officina serve il cellulare nella prenotazione. Con «Il mio WhatsApp» scegli tu il contatto.';}
+      if(!iTel){off.disabled=true;nota.textContent='Per il WhatsApp dell\'officina serve il cellulare nella prenotazione. Con «WhatsApp di questo dispositivo» scegli tu il contatto.';}
       else if(!r.pc_ultimo_contatto||Date.now()-Date.parse(r.pc_ultimo_contatto)>3*60000){nota.textContent='Attenzione: il PC dell\'ufficio non risulta collegato. Il messaggio resta in coda e parte quando il PC torna acceso e sbloccato.';}
     }).catch(function(){errore('Non riesco a collegarmi. Controlla la connessione e riapri dal planner.');});
-    $('#iWaEnrico').addEventListener('click',function(){var b=$('#iMsg');b.hidden=false;b.className='msg ok';b.textContent='✓ WhatsApp aperto con il messaggio pronto: premi Invio lì.';});
+    function scelta(v){try{if(v)localStorage.setItem('nol_wa',v);v=localStorage.getItem('nol_wa');}catch(e){}
+      $('#iWaEnrico').className='btn'+(v==='off'?' sec':'');$('#iWaOff').className='btn'+(v==='off'?'':' sec');}
+    scelta();
+    $('#iWaEnrico').addEventListener('click',function(){scelta('qui');var b=$('#iMsg');b.hidden=false;b.className='msg ok';b.textContent='✓ WhatsApp aperto con il messaggio pronto: premi Invio lì.';});
     $('#iWaOff').addEventListener('click',function(){
       var off=$('#iWaOff'),b=$('#iMsg');off.disabled=true;b.hidden=false;b.className='msg';b.textContent='Un momento…';
       rpc('nol_wa_officina',{p_dati:mi[1],p_firma:mi[2],p_numero:iTel,p_firma_wa:mi[4]}).then(function(r){
         if(!r||!r.ok)throw new Error('coda');
+        scelta('off');
         b.className='msg ok';b.textContent=r.gia?'✓ Era già in coda: parte dal WhatsApp dell\'officina.':'✓ Messo in coda: parte da solo dal WhatsApp dell\'officina entro un minuto.';
-      }).catch(function(){off.disabled=false;b.className='msg ko';b.textContent='Non sono riuscito a metterlo in coda. Riprova, oppure usa «Il mio WhatsApp».';});
+      }).catch(function(){off.disabled=false;b.className='msg ko';b.textContent='Non sono riuscito a metterlo in coda. Riprova, oppure usa «WhatsApp di questo dispositivo».';});
     });
     function copia(testo,ok){var msg=$('#iCopiaMsg');msg.hidden=false;
       (navigator.clipboard?navigator.clipboard.writeText(testo):Promise.reject()).then(function(){msg.textContent=ok;},function(){msg.textContent='Copia non riuscita: seleziona il testo e premi Ctrl+C.';});}
