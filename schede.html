@@ -202,6 +202,8 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
       <option value="CP">-CP Pagata</option>
       <option value="G">-G Non pagata (garanzia / contestazione)</option>
       <option value="V">Vendite (aperte e -V chiuse)</option>
+      <option value="Y">-Y Noleggiatore, chiusa</option>
+      <option value="YF">-YF Noleggiatore, fatturata</option>
       <option value="R">-R Scontrino</option>
       <option value="F">-F Fatturata</option>
       <option value="FF">-FF Fatturata altro</option>
@@ -284,6 +286,8 @@ const TIPI = {
   'CAF':{ label:'-CAF',    col:'#A8341A', bg:'#FCEAE3' },
   'CP': { label:'-CP',     col:'#1A4FAA', bg:'#EBF0FD' },
   'V':  { label:'-V',      col:'#534AB7', bg:'#EEEDFE' },
+  'Y':  { label:'-Y',      col:'#0B6E7A', bg:'#DEF1F4' },   // noleggiatore, scheda chiusa (30/12/2026)
+  'YF': { label:'-YF',     col:'#0B6E7A', bg:'#DEF1F4' },   // noleggiatore, fatturata
   'R':  { label:'-R',      col:'#1F7A35', bg:'#E6F5EB' },
   'F':  { label:'-F',      col:'#1F7A35', bg:'#E6F5EB' },
   'FF': { label:'-FF',     col:'#706C65', bg:'#F0EDE8' },
@@ -296,14 +300,14 @@ const TIPI = {
 // DIVISIONI
 // ══════════════════════════════════════════════════════════
 // Officina / Vendite / noleggiatori. Determinano il prefisso del numero
-// (V, Y) e chi emette la fattura. Caricate dalla tabella `divisioni`,
+// e chi emette la fattura. Noleggiatori: aperta senza sigla, chiusa -Y, Ayvens fatturata -YF (30/12/2026). Caricate dalla tabella `divisioni`,
 // con fallback locale se non raggiungibile.
 let DIVISIONI = {
   OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  colore:'#706C65', ordine:10 },
   VENDITE:  { codice:'VENDITE',  prefisso:'',   etichetta:'Vendite',  fatturazione:'interna', colore:'#534AB7', ordine:20 },
-  AYVENS:   { codice:'AYVENS',   prefisso:'Y',  etichetta:'Ayvens',   fatturazione:'promek',  colore:'#0B6E7A', ordine:30 },
-  ARVAL:    { codice:'ARVAL',    prefisso:'Y',  etichetta:'Arval',    fatturazione:'portale', colore:'#854F0B', ordine:40 },
-  ALPHABET: { codice:'ALPHABET', prefisso:'Y',  etichetta:'Alphabet', fatturazione:'portale', colore:'#1A4FAA', ordine:50 }
+  AYVENS:   { codice:'AYVENS',   prefisso:'',   etichetta:'Ayvens',   fatturazione:'promek',  tipi_ammessi:['','Y','YF'], colore:'#0B6E7A', ordine:30 },
+  ARVAL:    { codice:'ARVAL',    prefisso:'',   etichetta:'Arval',    fatturazione:'portale', tipi_ammessi:['','Y'], colore:'#854F0B', ordine:40 },
+  ALPHABET: { codice:'ALPHABET', prefisso:'',   etichetta:'Alphabet', fatturazione:'portale', tipi_ammessi:['','Y'], colore:'#1A4FAA', ordine:50 }
 };
 
 const FATT_LABEL = {
@@ -766,7 +770,7 @@ function renderLista(){
     // noleggio = le righe blu (noleggiatori: Arval, Ayvens, Alphabet…): in fondo a «In officina» (Gianluca, 30/12/2026)
     const noleggio = s => classeRiga(s) === 'riga-noleggio';
     const gruppo  = s => noleggio(s) ? 3 : vendita(s) ? 2 : (s.tipo ? 1 : 0);        // aperte, chiuse, vendite, noleggio
-    const ordIn   = (a,b) => gruppo(a) - gruppo(b) || perData(dIngresso)(a,b);
+    const ordIn   = (a,b) => gruppo(a) - gruppo(b) || (a.tipo ? 1 : 0) - (b.tipo ? 1 : 0) || perData(dIngresso)(a,b);   // dentro ogni gruppo prima le aperte (le -Y sono chiuse)
     const rigaIn  = s => rigaScheda(s, { data: dIngresso(s), tit: IN_OFFICINA[s.id] ? 'data di ingresso del veicolo' : 'veicolo non passato dal registro ingressi: data di inserimento della scheda' });
     const rigaOut = s => rigaScheda(s, { data: dChiusura(s), tit: s.chiusaAt ? 'data di chiusura della scheda' : 'scheda senza data di chiusura: data della scheda' });
     lista.innerHTML = blocco('In officina', 'doppio clic su «Uscito» quando il veicolo va via', inOff.slice().sort(ordIn), 'Ingresso', rigaIn)
@@ -814,11 +818,12 @@ function promekScheda(id, e){
     ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : '';
   // Come dentro la scheda: alla scelta del documento si mette il suffisso (scontrino R, segue fattura SF, fattura F), quindi la scheda è chiusa
   const prima = async (tipo, sub) => {
-    const voluto = tipo === 'fattura' ? 'F' : (sub === 'sf' ? 'SF' : 'R');
+    let voluto = tipo === 'fattura' ? 'F' : (sub === 'sf' ? 'SF' : 'R');
     const { data:r, error } = await _sb.from('rapportini').select('numero_base, tipo').eq('id', s.id).single();
     if (error) throw error;
     const attuale = r.tipo || '', ammessi = Array.isArray(div.tipi_ammessi) ? div.tipi_ammessi : [];
-    const cambiabile = ['', 'CA', 'CAA', 'CAF', 'CP', 'G'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
+    if (!ammessi.includes(voluto) && ammessi.includes('Y' + voluto)) voluto = 'Y' + voluto;   // noleggiatori: fattura = -YF
+    const cambiabile = ['', 'CA', 'CAA', 'CAF', 'CP', 'G', 'Y'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
     if (!r.numero_base || !ammessi.includes(voluto) || !cambiabile || attuale === voluto) return;
     const numero = r.numero_base + '-' + (div.prefisso || '') + voluto;
     const { data:u, error:e2 } = await _sb.from('rapportini').update({ tipo:voluto, numero }).eq('id', s.id).eq('tipo', attuale).select('id');

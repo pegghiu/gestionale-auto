@@ -439,7 +439,7 @@ async function prefillDaScheda(schedaId){
 function mappaTipoScheda(t){
   const k=String(t||'').toUpperCase();
   if(k==='R') return 'scontrino';
-  if(k==='F'||k==='FF'||k==='CAF') return 'fattura';
+  if(k==='F'||k==='FF'||k==='CAF'||k==='YF') return 'fattura';
   if(k==='S') return 'preventivo';
   return '';
 }

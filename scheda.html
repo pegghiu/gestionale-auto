@@ -1528,6 +1528,8 @@ const TIPI_SCHEDA = {
   'CAF':{ label:'-CAF',   desc:'Conclusa da fatturare — lavoro chiuso, fattura da emettere (di solito a fine mese, raggruppata)', colore:'#A8341A', bg:'#FCEAE3' },
   'CP': { label:'-CP',    desc:'Pagata — incasso ricevuto, fattura non ancora emessa',               colore:'#1A4FAA', bg:'#EBF0FD' },
   'V':  { label:'-V',     desc:'Vendite — scheda chiusa, si può riaprire',                                   colore:'#534AB7', bg:'#EEEDFE' },
+  'Y':  { label:'-Y',     desc:'Noleggiatore (Arval / Ayvens / Alphabet) — scheda chiusa, si può riaprire',  colore:'#0B6E7A', bg:'#DEF1F4' },
+  'YF': { label:'-YF',    desc:'Noleggiatore fatturata — fattura emessa e collegata a questa scheda',       colore:'#0B6E7A', bg:'#DEF1F4' },
   'SF': { label:'-SF',   desc:'Segue fattura — documento non fiscale emesso, la fattura arriva dopo',     colore:'#A8341A', bg:'#FCEAE3' },
   'R':  { label:'-R',     desc:'Pagata con scontrino fiscale — chiusa con corrispettivo',            colore:'#1F7A35', bg:'#E6F5EB' },
   'F':  { label:'-F',     desc:'Fatturata — fattura emessa e collegata a questa scheda',             colore:'#1F7A35', bg:'#E6F5EB' },
@@ -1543,16 +1545,16 @@ const TIPI_SCHEDA = {
 // La divisione arriva dalla colonna N del Google Form ORE COMMESSE ed è
 // salvata in `rapportini.divisione`. Determina:
 //   - il PREFISSO del suffisso nel numero scheda
-//     OFFICINA 26/0041 · VENDITE 26/0041 (chiusa -V) · AYVENS 26/0041-Y (poi -YF)
-//     ARVAL 26/0041-Y · ALPHABET 26/0041-Y
+//     OFFICINA 26/0041 · VENDITE 26/0041 (chiusa -V)
+//     AYVENS, ARVAL, ALPHABET 26/0041 aperta, chiusa -Y (Gianluca, 30/12/2026: le -Y sono chiuse), Ayvens fatturata -YF
 //   - quali suffissi di stato (tipo) sono selezionabili
 // Fallback hardcoded se la tabella `divisioni` non è raggiungibile.
 let DIVISIONI = {
   OFFICINA: { codice:'OFFICINA', prefisso:'',   etichetta:'Officina', fatturazione:'promek',  tipi_ammessi:['','CA','CAA','CAF','CP','R','SF','F','FF','G','S'], colore:'#706C65', ordine:10 },
   VENDITE:  { codice:'VENDITE',  prefisso:'',   etichetta:'Vendite',  fatturazione:'interna', tipi_ammessi:['','V'],  colore:'#534AB7', ordine:20 },
-  AYVENS:   { codice:'AYVENS',   prefisso:'Y',  etichetta:'Ayvens',   fatturazione:'promek',  tipi_ammessi:['','F'],  colore:'#0B6E7A', ordine:30 },
-  ARVAL:    { codice:'ARVAL',    prefisso:'Y',  etichetta:'Arval',    fatturazione:'portale', tipi_ammessi:[''],      colore:'#854F0B', ordine:40 },
-  ALPHABET: { codice:'ALPHABET', prefisso:'Y',  etichetta:'Alphabet', fatturazione:'portale', tipi_ammessi:[''],      colore:'#1A4FAA', ordine:50 }
+  AYVENS:   { codice:'AYVENS',   prefisso:'',   etichetta:'Ayvens',   fatturazione:'promek',  tipi_ammessi:['','Y','YF'], colore:'#0B6E7A', ordine:30 },
+  ARVAL:    { codice:'ARVAL',    prefisso:'',   etichetta:'Arval',    fatturazione:'portale', tipi_ammessi:['','Y'],  colore:'#854F0B', ordine:40 },
+  ALPHABET: { codice:'ALPHABET', prefisso:'',   etichetta:'Alphabet', fatturazione:'portale', tipi_ammessi:['','Y'],  colore:'#1A4FAA', ordine:50 }
 };
 
 const FATT_LABEL = {
@@ -1653,10 +1655,12 @@ function setDivisione(codice){
 async function cambiaDivisione(codice){
   const da = divCorrente(), a = DIVISIONI[codice] || DIVISIONI.OFFICINA, chiusa = !!SL.tipo;
   const ammessi = Array.isArray(a.tipi_ammessi) && a.tipi_ammessi.length ? a.tipi_ammessi : [''];
-  const tieniChiusa = chiusa && a.codice === 'VENDITE';
+  // sigla con cui la scheda resta chiusa nella nuova divisione: -V per le vendite, -Y per i noleggiatori (30/12/2026)
+  const sigChiusa = a.codice === 'VENDITE' ? 'V' : (ammessi.includes('Y') ? 'Y' : '');
+  const tieniChiusa = chiusa && !!sigChiusa && !ammessi.includes(SL.tipo);
   if (chiusa && !tieniChiusa && !ammessi.includes(SL.tipo) && !confirm(`La scheda è chiusa (-${SL.tipo}). Passando a ${a.etichetta} si riapre e torna a ricevere ore e ricambi. Continuo?`)) { popolaTendinaDivisioni(); return; }
   setDivisione(a.codice);
-  if (tieniChiusa) setTipoScheda('V');
+  if (tieniChiusa) setTipoScheda(sigChiusa);
   const nome = String(SL.cliente.nome || '').trim(), c = document.getElementById('cNome');
   if (a.codice === 'VENDITE' && !nome) SL.cliente.nome = 'VENDITE';
   else if (da.codice === 'VENDITE' && !SL.cliente.id && nome === 'VENDITE') SL.cliente.nome = '';
@@ -1684,8 +1688,8 @@ function setTipoScheda(tipo){
   SL.tipo = tipo;
   // Numero = numero_base + '-' + prefisso divisione + suffisso stato
   //   officina: 26/0041 · 26/0041-CAF
-  //   Ayvens:   26/0041-Y · 26/0041-YF
-  //   vendite:  26/0041 · chiusa 26/0041-V · Arval: 26/0041-Y · Alphabet: 26/0041-Y
+  //   vendite:  26/0041 · chiusa 26/0041-V
+  //   noleggiatori (Arval, Ayvens, Alphabet): 26/0041 · chiusa 26/0041-Y · Ayvens fatturata 26/0041-YF
   const suff = (divCorrente().prefisso || '') + (tipo || '');
   SL.numero = suff ? SL.numeroBase + '-' + suff : SL.numeroBase;
 
@@ -1724,9 +1728,9 @@ function setTipoScheda(tipo){
   // Veicoli in vendita: un tasto solo per chiudere e riaprire
   const bv = document.getElementById('btnVendita');
   if (bv) {
-    const vend = divCorrente().codice === 'VENDITE';
-    bv.style.display = vend ? '' : 'none';
-    bv.textContent = tipo ? '↻ Riapri scheda' : '✓ Chiudi (-V)';
+    const vend = divCorrente().codice === 'VENDITE', sc = siglaChiusura();
+    bv.style.display = sc ? '' : 'none';
+    bv.textContent = tipo ? '↻ Riapri scheda' : '✓ Chiudi (-' + sc + ')';
     bv.title = tipo ? 'Riapre la scheda: torna a ricevere ore e ricambi' : 'Chiude la scheda: non riceve più ore e ricambi finché non la riapri';
     if (selTipo && vend) selTipo.style.display = 'none';
   }
@@ -1741,15 +1745,22 @@ function setTipoScheda(tipo){
   dirty();
 }
 
+// Sigla con cui si chiude la scheda col tasto unico: -V per le vendite, -Y per i noleggiatori (Gianluca, 30/12/2026: le -Y sono chiuse)
+function siglaChiusura(){
+  const d = divCorrente(), amm = Array.isArray(d.tipi_ammessi) ? d.tipi_ammessi : [];
+  return d.codice === 'VENDITE' ? 'V' : (amm.includes('Y') ? 'Y' : '');
+}
+
 async function chiudiRiapriVendita(){
-  if (divCorrente().codice !== 'VENDITE') return;
+  const sc = siglaChiusura();
+  if (!sc) return;
   if (!SL.targa) { toast('Inserisci la targa','err'); return; }
   const chiudo = !SL.tipo, b = document.getElementById('btnVendita');
   b.disabled = true;
   try {
-    setTipoScheda(chiudo ? 'V' : '');
+    setTipoScheda(chiudo ? sc : '');
     await salvaBozza();
-    toast(chiudo ? '✓ Scheda chiusa: ora è -V. Per aggiungere altro usa "Riapri scheda"' : '✓ Scheda riaperta: riceve di nuovo ore e ricambi', 'ok');
+    toast(chiudo ? '✓ Scheda chiusa: ora è -' + sc + '. Per aggiungere altro usa "Riapri scheda"' : '✓ Scheda riaperta: riceve di nuovo ore e ricambi', 'ok');
   } finally { b.disabled = false; }
 }
 
@@ -3052,7 +3063,7 @@ const RIEP_CAT_LABEL = {
 
 // Posizione di un ricambio nell'ordine fisso dei tagliandi (numero più basso = più in alto)
 function rangoTagliando(el){
-  if (el.tipo_riga === 'testo') return 90;   // le righe di testo stanno in fondo ai materiali, nell'ordine in cui sono state scritte
+  if (el.tipo_riga === 'testo') return 90;   // le righe di testo stanno in fondo, dopo la manodopera, nell'ordine in cui sono state scritte
   const d = ' ' + String(el.descrizione||'').toLowerCase() + ' ';
   const ant = /\bant|anterior/.test(d), post = /\bpost|posterior/.test(d);
   const filtro = /filtr/.test(d);
@@ -3798,6 +3809,7 @@ function renderRiepilogo(){
   let html = '';
   let totRic = 0;        // somma subtotali LORDI (qty × prezzo)
   let totRicFinale = 0;  // somma subtotali FINALI (dopo sconto)
+  let htmlTesto = '';    // righe di solo testo: vanno dopo la manodopera (30/12/2026)
   // Ordine fisso chiesto da Gianluca (28/12/2026): olio, filtro olio, antipolline, gasolio, aria, candele,
   // dischi ant., pastiglie ant., dischi post., pastiglie post., poi il resto (per categoria, come prima)
   const ordinati = ordinaRicambiTagliando(ricambi.map((el,idx)=>({...el, _idx:idx})));
@@ -3806,7 +3818,7 @@ function renderRiepilogo(){
     righe.forEach(el=>{
       // Riga di solo testo (28/12/2026): una nota libera al posto di un ricambio, senza quantità né prezzo
       if (el.tipo_riga === 'testo') {
-        html += `
+        htmlTesto += `
         <tr style="background:#FBFAF7">
           <td style="font-size:11px;color:var(--text-m);font-weight:700;letter-spacing:.04em">TESTO</td>
           <td colspan="${(mostraNetti ? 11 : 9) - 2}">
@@ -3964,7 +3976,7 @@ function renderRiepilogo(){
   // Con netti: + Netto + %Ric = 11
   const nCol = mostraNetti ? 11 : 9;
 
-  if (!ricambi.length) {
+  if (!ricambi.some(x => x.tipo_riga !== 'testo')) {
     html = `<tr><td colspan="${nCol}" style="text-align:center;color:var(--text-l);padding:14px">Nessun materiale</td></tr>`;
   }
 
@@ -4013,7 +4025,7 @@ function renderRiepilogo(){
       </td>
       <td style="text-align:right;font-size:15px;font-weight:700;color:${mdSconto>0?'var(--accent)':'var(--text)'}" title="${mdSconto>0?'Lordo €'+md.toFixed(2)+' − sconto = €'+mdFinale.toFixed(2):''}">${fmt(mdFinale)}</td>
       <td style="text-align:center;white-space:nowrap">${divisoTasto(rip.manodopera_vendite === true, 'md')}</td>
-    </tr>
+    </tr>${htmlTesto}
     <tr style="background:var(--dark);color:#FFF">
       <td colspan="${nCol-2}" style="color:rgba(255,255,255,.7);font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Totale materiali + manodopera</td>
       <td style="text-align:right;font-size:17px;font-weight:800;color:#FFF">${fmt(totRicFinale+mdFinale)}</td>
@@ -5488,16 +5500,15 @@ function _stampaPrepara(){
   const mdEuro  = parseFloat(rip.manodopera_totale)||0;
 
   const tbody = document.getElementById('pLines');
-  const rowsRicambi = ricambi.map(el => {
-    const qty    = parseFloat(el.qty)||0;
-    const prezzo = parseFloat(el.prezzo)||0;
-    if (el.tipo_riga === 'testo') {
-      return el.descrizione ? `
+  // righe di solo testo: in stampa dopo la manodopera (30/12/2026)
+  const rowsTesto = ricambi.filter(el => el.tipo_riga === 'testo' && el.descrizione).map(el => `
       <tr>
         <td class="pdoc-col-codice"></td>
         <td colspan="5" style="font-style:italic">${escapeHtml(el.descrizione)}</td>
-      </tr>` : '';
-    }
+      </tr>`).join('');
+  const rowsRicambi = ricambi.filter(el => el.tipo_riga !== 'testo').map(el => {
+    const qty    = parseFloat(el.qty)||0;
+    const prezzo = parseFloat(el.prezzo)||0;
     const lordo  = qty * prezzo;
     const subtot = calcolaScontato(lordo, el.sconto, el.sconto_tipo);
     const scRiga = lordo - subtot > 0.004
@@ -5526,7 +5537,7 @@ function _stampaPrepara(){
         <td class="pdoc-col-subtot">${fmt(mdNetto)}</td>
       </tr>` : '';
 
-  tbody.innerHTML = (rowsRicambi + rowManodopera) ||
+  tbody.innerHTML = (rowsRicambi + rowManodopera + rowsTesto) ||
     '<tr><td colspan="6" style="text-align:center;color:#999;padding:12px">Nessun elemento</td></tr>';
 
   // Totali stampa
@@ -5917,12 +5928,12 @@ function _scTesto(maxRighe){
       out.push('- ' + (n ? 'altre ' : '') + resto.length + (resto.length === 1 ? ' voce' : ' voci') + ': ' + eur(resto.reduce((s, r) => s + r.v, 0)));
     }
   }
-  note.forEach(t => out.push('- ' + t));
   const mdOre = parseFloat(rip.manodopera_ore)||0, mdEuro = parseFloat(rip.manodopera_totale)||0;
   if (mdEuro > 0 || mdOre > 0){
     out.push(''); out.push('MANODOPERA');
     out.push('- ' + PromekUI.descrManodopera(rip.manodopera_descrizione) + (mdOre > 0 ? ' (' + num(mdOre) + ' ore)' : '') + ': ' + eur(calcolaScontato(mdEuro, rip.manodopera_sconto, rip.manodopera_sconto_tipo)));
   }
+  if (note.length){ out.push(''); note.forEach(t => out.push('- ' + t)); }
   out.push('');
   const sc = SL._scontoTotale;
   if (sc && sc.attivo) out.push(testoScontoTotale(sc) + ': ' + (sc.differenza > 0 ? '- ' : '+ ') + eur(Math.abs(sc.differenza)) + ' (IVA compresa)');
@@ -6977,10 +6988,11 @@ function scriviSuPromek(){
   // Prima di aprire ProMEK: suffisso del documento scelto (scontrino R, segue fattura SF, fattura F) e salvataggio,
   // così in ProMEK la nota "Scheda gestionale ..." porta già il numero giusto (richiesta del 28/12/2026).
   const prima = async (tipo, sub) => {
-    const voluto = tipo === 'fattura' ? 'F' : (sub === 'sf' ? 'SF' : 'R');
     const ammessi = Array.isArray(div.tipi_ammessi) ? div.tipi_ammessi : [];
+    let voluto = tipo === 'fattura' ? 'F' : (sub === 'sf' ? 'SF' : 'R');
+    if (!ammessi.includes(voluto) && ammessi.includes('Y' + voluto)) voluto = 'Y' + voluto;   // noleggiatori: fattura = -YF
     const attuale = SL.tipo || '';
-    const cambiabile = ['', 'CA', 'CAA', 'CAF', 'CP', 'G'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
+    const cambiabile = ['', 'CA', 'CAA', 'CAF', 'CP', 'G', 'Y'].includes(attuale) || (attuale === 'SF' && voluto === 'F');
     if (ammessi.includes(voluto) && cambiabile && attuale !== voluto) { setTipoScheda(voluto); SL._dirty = true; }
     clearTimeout(_salvaTimer);
     await salvaBozzaSilente();
