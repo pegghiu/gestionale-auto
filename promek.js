@@ -151,7 +151,7 @@
     }
 
     return {
-      tipo:tipo, dnf_tipo:(tipo === 'dnf' ? (sub || '-') : null), numero:s.numero || '', targa:s.targa || '', km:s.km || '', cliente:s.cliente_nome || '',
+      tipo:tipo, dnf_tipo:(tipo === 'dnf' ? (sub || '-') : null), scheda_id:s.id, numero:s.numero || '', targa:s.targa || '', km:s.km || '', cliente:s.cliente_nome || '',
       arrotonda:arrotonda, totale:r2(s.totale), lavoro:String(s.problema || '').replace(/\s*—\s*(LAVORO CONCLUSO|DA CONCLUDERE:.*)$/, '').trim(), manodopera:manodopera, ricambi:ricambi
     };
   }
@@ -172,6 +172,7 @@
 
   // Finestra di scelta. scheda = {id, numero, targa, cliente, totale, avviso}
   function apri(sb, scheda){
+    _sbUltimo = sb || _sbUltimo;
     chiudi();
     var o = document.createElement('div');
     o.id = 'pmkOverlay';
@@ -235,6 +236,35 @@
       };
     });
   }
+
+  // Documento salvato in ProMEK: l'estensione ne legge numero e data e li passa qui; si scrivono subito sulla scheda
+  // (campo doc_promek + riga nelle note interne). Il controllo serale resta come rete di sicurezza.
+  var _sbUltimo = null, _docFatti = {};
+  function sbPagina(){ if(_sbUltimo) return _sbUltimo; try { return typeof _sb !== 'undefined' ? _sb : null; } catch(e){ return null; } }
+  async function scriviDoc(p){
+    if(!p || !p.id || !p.schedaId || !p.doc || !p.data || _docFatti[p.id]) return;
+    var sb = sbPagina(); if(!sb) return;
+    _docFatti[p.id] = 1;
+    try {
+      var r = await sb.rpc('doc_promek_scrivi', { p_scheda:p.schedaId, p_doc:p.doc, p_data:p.data });
+      if(r.error || !r.data || !r.data.ok){
+        delete _docFatti[p.id];
+        // scheda che non esiste più: inutile riprovare
+        if(r.data && r.data.errore === 'scheda non trovata') window.postMessage({ source:'pmk-gestionale', type:'PMK_DOC_FATTO', id:p.id }, location.origin);
+        return;
+      }
+      window.postMessage({ source:'pmk-gestionale', type:'PMK_DOC_FATTO', id:p.id }, location.origin);
+      avviso('Scheda ' + (r.data.numero || p.numero || '') + ': ' + p.doc + ' del ' + p.data.split('-').reverse().join('/'), 'ok');
+      try { window.dispatchEvent(new CustomEvent('pmk-doc', { detail:{ schedaId:p.schedaId, doc:p.doc, data:p.data, doc_promek:r.data.doc_promek, doc_promek_data:r.data.doc_promek_data } })); } catch(e){}
+    } catch(e){ delete _docFatti[p.id]; }
+  }
+  window.addEventListener('message', function(ev){
+    if(ev.source !== window || !ev.data || ev.data.source !== 'pmk-ext' || ev.data.type !== 'PMK_DOC' || !Array.isArray(ev.data.pronti)) return;
+    ev.data.pronti.forEach(scriviDoc);
+  });
+  // all'apertura della pagina: ci sono documenti letti mentre il gestionale era chiuso?
+  function chiediDoc(){ if(collegato()) window.postMessage({ source:'pmk-gestionale', type:'PMK_DOC_CHIEDI' }, location.origin); }
+  if(document.readyState === 'complete') setTimeout(chiediDoc, 1500); else window.addEventListener('load', function(){ setTimeout(chiediDoc, 1500); });
 
   window.PromekUI = { apri:apri, prepara:prepara, descrManodopera:descrManodopera, eRevisione:eRevisione, REVISIONE:REVISIONE, TIPI:TIPI };
 })();

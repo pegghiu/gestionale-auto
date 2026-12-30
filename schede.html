@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Schede di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261229e"></script>
+<script src="promek.js?v=20261230a"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -877,6 +877,13 @@ function docPkMostra(el, tocco){
 }
 function docPkNascondi(){ const p = document.getElementById('docPkPop'); if (p) p.style.display = 'none'; }
 window.addEventListener('scroll', docPkNascondi, true);
+// documento appena salvato in ProMEK (lo passa promek.js): l'icona compare subito, senza ricaricare
+window.addEventListener('pmk-doc', function(ev){
+  const d = ev.detail || {}, s = TUTTE.find(x => String(x.id) === String(d.schedaId));
+  if (!s) return;
+  s.docPromek = d.doc_promek || d.doc || ''; s.docPromekData = d.doc_promek_data || d.data || '';
+  renderLista();
+});
 
 function fmtData(d){
   if(!d) return '—';

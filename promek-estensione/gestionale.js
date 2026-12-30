@@ -1,6 +1,13 @@
 // Gira sulle pagine del gestionale: segnala che il collegamento c'è e passa la scheda all'estensione.
 (function(){
   document.documentElement.setAttribute('data-pmk-ext', chrome.runtime.getManifest().version);
+  // documento ProMEK appena salvato: numero e data vanno alla pagina, che li scrive sulla scheda
+  function passaDoc(pronti){ if(pronti && pronti.length) window.postMessage({ source:'pmk-ext', type:'PMK_DOC', pronti:pronti }, location.origin); }
+  chrome.runtime.onMessage.addListener(function(m, s, rispondi){ if(m && m.type === 'PMK_DOC'){ passaDoc(m.pronti); rispondi({ ok:true }); } });
+  window.addEventListener('message', function(ev){
+    if(ev.source !== window || !ev.data || ev.data.source !== 'pmk-gestionale' || ['PMK_DOC_CHIEDI','PMK_DOC_FATTO'].indexOf(ev.data.type) < 0) return;
+    try { chrome.runtime.sendMessage({ type:ev.data.type, id:ev.data.id }, function(r){ if(!chrome.runtime.lastError && ev.data.type === 'PMK_DOC_CHIEDI' && r) passaDoc(r.pronti); }); } catch(e){}
+  });
   // veicolo dall'anagrafica ProMEK
   function passa(p){ window.postMessage({ source:'pmk-ext', type:'VEI_PRONTO', pronto:p }, location.origin); }
   chrome.runtime.onMessage.addListener(function(m, s, rispondi){ if(m && m.type === 'VEI_PRONTO'){ passa(m.pronto); rispondi({ ok:true }); }

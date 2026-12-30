@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Paghera Auto - ProMEK e GCAT",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Collega il gestionale Paghera Auto a ProMEK: apre la fattura o il documento non fiscale già compilato dalla scheda, riporta in scheda i dati dei veicoli dell'anagrafica ProMEK (e prepara l'inserimento di quelli nuovi), cerca e prepara i clienti nuovi, legge lo storico documenti di un veicolo e, per le richieste ricambi, cerca le pastiglie su GCAT. Non salva e non invia nulla su ProMEK.",
   "permissions": [
     "storage",

@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261229e"></script>
+<script src="promek.js?v=20261230a"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -6049,6 +6049,17 @@ function fmtDataOra(iso){
   const ora  = d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
   return data + ' · ' + ora;
 }
+
+// Documento appena salvato in ProMEK (lo passa promek.js): il database ha già la riga nelle note interne;
+// la aggiungo anche qui, così un «Salva» successivo non la cancella. Non segna la scheda come modificata.
+window.addEventListener('pmk-doc', function(ev){
+  const d = ev.detail || {};
+  if (!SL.id || String(SL.id) !== String(d.schedaId) || !d.doc || !d.data) return;
+  const riga = 'ProMEK: ' + d.doc + ' del ' + String(d.data).split('-').reverse().join('/');
+  if (String(SL.note_interne || '').indexOf('ProMEK: ' + d.doc + ' del ') >= 0) return;
+  SL.note_interne = (SL.note_interne ? SL.note_interne.replace(/\s+$/, '') + '\n' : '') + riga;
+  const el = document.getElementById('noteInt'); if (el) el.value = SL.note_interne;
+});
 
 function dirty(){
   // Durante il caricamento della scheda i setter (setTipoScheda, onTarga, ...)

@@ -49,7 +49,7 @@ async function chiudi(job, esito){
   var k = await chiave(); if(!k) return;
   await rpc('ric_esito', { p_chiave: k, p_id: job.id, p_esito: esito });
 }
-chrome.alarms.onAlarm.addListener(function(a){ if(a.name === 'gcat') controlla(); });
+chrome.alarms.onAlarm.addListener(function(a){ if(a.name === 'gcat'){ controlla(); pmkControlla(); } });
 
 // se la scheda della ricerca finisce fuori da ProMEK / GCAT (es. pagina di accesso), la ricerca è fallita
 chrome.tabs.onUpdated.addListener(async function(tabId, info){
@@ -119,6 +119,7 @@ async function cliCerca(c){
 
 chrome.runtime.onMessage.addListener(function(msg, sender, rispondi){
   if(!msg) return;
+  if(msg.type === 'PMK_DOC_CHIEDI' || msg.type === 'PMK_DOC_FATTO') return;      // risponde il blocco 4, in fondo
   // --- veicolo ---
   if(msg.type === 'VEI_APRI' && msg.job && sender.tab){
     var nj = { targa: msg.job.targa, schedaId: msg.job.schedaId, clienteId: msg.job.clienteId || null, cliente: msg.job.cliente || null, gestTab: sender.tab.id, ts: Date.now() };
@@ -194,7 +195,86 @@ chrome.runtime.onMessage.addListener(function(msg, sender, rispondi){
   chrome.storage.local.set({ pmk_job: job }, function(){
     var opz = { url: PAGINE[job.tipo] };
     if(sender.tab){ opz.index = sender.tab.index + 1; opz.windowId = sender.tab.windowId; }
-    chrome.tabs.create(opz, function(){ rispondi({ok:true}); });
+    chrome.tabs.create(opz, function(tab){ rispondi({ok:true}); if(!chrome.runtime.lastError && tab) pmkAspetta(job, tab.id); });
   });
   return true; // risposta asincrona
+});
+
+// 4) Documento salvato in ProMEK: numero e data tornano subito sulla scheda del gestionale.
+//    Solo letture su ProMEK (l'elenco dei documenti). pmk_attese = documenti aperti dal gestionale e non ancora visti salvati;
+//    pmk_doc_pronti = numeri letti, tenuti finché una pagina del gestionale non conferma di averli scritti sulla scheda.
+var PMK_ELENCO = { fattura:'https://app.promekevolution.it/documenti-fiscali/api/fatture?page=1', dnf:'https://app.promekevolution.it/documenti-fiscali/api/dnf?page=1' };
+var PMK_ATTESA_MAX = 90 * 60000, PMK_PRONTI_MAX = 7 * 86400000;
+var GESTIONALE = 'https://pegghiu.github.io/gestionale-auto/*';
+async function pmkElenco(tipo){
+  try {
+    var r = await fetch(PMK_ELENCO[tipo], { credentials:'include', headers:{ 'X-Requested-With':'XMLHttpRequest', 'Accept':'application/json' } });
+    if(!r.ok || r.redirected) return null;
+    var j = await r.json();
+    return j && Array.isArray(j.data) ? j.data : null;
+  } catch(e){ return null; }
+}
+function pmkTarga(t){ return String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+async function pmkAspetta(job, tabId){
+  if(!job.scheda_id) return;
+  var elenco = await pmkElenco(job.tipo);
+  if(!elenco) return;                                  // senza punto di partenza non si indovina: ci pensa il controllo serale
+  var base = elenco.reduce(function(m, d){ return Math.max(m, Number(d.id) || 0); }, 0);
+  var att = (await prendi('pmk_attese')) || [];
+  att = att.filter(function(a){ return Date.now() - a.ts < PMK_ATTESA_MAX && a.schedaId !== job.scheda_id; });
+  att.push({ schedaId: job.scheda_id, numero: job.numero, tipo: job.tipo, targa: pmkTarga(job.targa), totale: Number(job.arrotonda || job.totale) || 0, base: base, tabId: tabId, ts: Date.now() });
+  await metti('pmk_attese', att);
+}
+var _pmkInCorso = false;
+async function pmkControlla(){
+  if(_pmkInCorso) return; _pmkInCorso = true;
+  try {
+    var att = ((await prendi('pmk_attese')) || []).filter(function(a){ return Date.now() - a.ts < PMK_ATTESA_MAX; });
+    var restano = [], nuovi = [], elenchi = {};
+    for(var i = 0; i < att.length; i++){
+      var a = att[i];
+      if(!(a.tipo in elenchi)) elenchi[a.tipo] = await pmkElenco(a.tipo);
+      var el = elenchi[a.tipo];
+      if(!el){ restano.push(a); continue; }
+      var dopo = el.filter(function(d){ return Number(d.id) > a.base; });
+      var perTarga = a.targa.length >= 4 ? dopo.filter(function(d){ return pmkTarga(d.cliente && d.cliente.veicolo && d.cliente.veicolo.targa) === a.targa; }) : [];
+      var perTotale = function(l){ return l.filter(function(d){ return Math.abs((parseFloat(d.totale) || 0) - a.totale) <= 0.02; }); };
+      var scelti = perTarga.length > 1 ? perTotale(perTarga) : perTarga;
+      if(!perTarga.length && a.totale > 0) scelti = perTotale(dopo);          // cliente scelto a mano, senza veicolo: vale il totale
+      if(scelti.length !== 1){ restano.push(a); continue; }
+      var d = scelti[0], g = String(d.data || '').split('/');
+      if(g.length !== 3){ restano.push(a); continue; }
+      var num = String(d.numerazione == null ? '' : d.numerazione).replace(/\s+/g, '');
+      if(!num){ restano.push(a); continue; }
+      var doc = a.tipo === 'fattura' ? 'Fattura ' + num : 'DNF ' + num + (String(d.tipo_ricevuta || '').toLowerCase() === 'sf' ? ' SF' : '');
+      nuovi.push({ id: 'd' + d.id + '-' + a.schedaId, schedaId: a.schedaId, numero: a.numero, doc: doc, data: g[2] + '-' + g[1] + '-' + g[0], ts: Date.now() });
+    }
+    await metti('pmk_attese', restano.length ? restano : null);
+    if(nuovi.length){
+      var pr = ((await prendi('pmk_doc_pronti')) || []).filter(function(p){ return Date.now() - p.ts < PMK_PRONTI_MAX && !nuovi.some(function(n){ return n.id === p.id; }); });
+      await metti('pmk_doc_pronti', pr.concat(nuovi));
+    }
+    await pmkConsegna();
+  } finally { _pmkInCorso = false; }
+}
+async function pmkPronti(){ return ((await prendi('pmk_doc_pronti')) || []).filter(function(p){ return Date.now() - p.ts < PMK_PRONTI_MAX; }); }
+async function pmkConsegna(){
+  var pr = await pmkPronti(); if(!pr.length) return;
+  chrome.tabs.query({ url: GESTIONALE }, function(tabs){
+    if(chrome.runtime.lastError || !tabs) return;
+    tabs.forEach(function(t){ chrome.tabs.sendMessage(t.id, { type:'PMK_DOC', pronti: pr }, function(){ void chrome.runtime.lastError; }); });
+  });
+}
+// «Salva e continua» fa lasciare il modulo di inserimento: è il momento di guardare l'elenco (anche quando la scheda viene chiusa)
+async function pmkMia(tabId){ return ((await prendi('pmk_attese')) || []).some(function(a){ return a.tabId === tabId; }); }
+chrome.tabs.onUpdated.addListener(async function(tabId, info){
+  if(!info.url && info.status !== 'complete') return;
+  if(await pmkMia(tabId)) setTimeout(pmkControlla, 1500);
+});
+chrome.tabs.onRemoved.addListener(async function(tabId){ if(await pmkMia(tabId)) pmkControlla(); });
+chrome.runtime.onMessage.addListener(function(msg, sender, rispondi){
+  if(!msg || (msg.type !== 'PMK_DOC_CHIEDI' && msg.type !== 'PMK_DOC_FATTO')) return;
+  if(msg.type === 'PMK_DOC_CHIEDI'){ pmkPronti().then(function(pr){ rispondi({ pronti: pr }); pmkControlla(); }); return true; }
+  pmkPronti().then(async function(pr){ pr = pr.filter(function(p){ return p.id !== msg.id; }); await metti('pmk_doc_pronti', pr.length ? pr : null); rispondi({ ok:true }); });
+  return true;
 });
