@@ -172,6 +172,10 @@ const _pronto = new Promise(function(ok){
       const b = fromRow(a.data), i = bookings.findIndex(x => x.id === id); if (i >= 0) bookings[i] = b; else bookings.push(b); return b;
     },
     async link(id){ if (DEMO) return { ok:false, demo:true }; const r = await _sb.rpc('nol_link_prenotazione', { p_id:id }); if (r.error) throw r.error; return r.data || {}; },
+    async anagrafica(id, azione, cliente){
+      if (DEMO) return azione === 'aggiungi' ? { ok:true, stato:'aggiunto', cliente:{ nome:'DEMO' } } : { ok:true, stato:'nuovo', simili:[] };
+      const r = await _sb.rpc('nol_anagrafica', { p_id:id, p_azione:azione || 'controlla', p_cliente:cliente || null }); if (r.error) throw r.error; return r.data || {};
+    },
     async arrivati(id){ if (DEMO) return { ok:true, stato:'in_attesa' }; const r = await _sb.rpc('nol_dati_in_prenotazione', { p_id:id }); if (r.error) throw r.error; return r.data || {}; }
   };
   function finti(){
@@ -184,7 +188,7 @@ const _pronto = new Promise(function(ok){
                { nome:'Master', corrispondenze:['master'], giorno:90, settimana:500, mese:1200, weekend:140, km_giorno:100, km_settimana:500, km_mese:1500, km_weekend:200 }],
       bookings:[
         fromRow({ id:'d1', car_id:'car04', cliente:'Rossi Mario', tel:'333 1234567', dal:t, ora_dal:'09:00', al:addDays(t, 2), ora_al:'18:00', stato:'confermata', dati:{} }),
-        fromRow({ id:'d2', car_id:'car02', cliente:'Edil Bianchi SRL', tipo_cliente:'azienda', tel:'0376 111222', dal:addDays(t, -4), ora_dal:'08:30', al:t, ora_al:'18:00', stato:'ritirata', dati:{ kmOut:45200, fuelOut:'Pieno', kmLimite:100, kmPer:'giorno', conducenti:[{ nome:'Bianchi Luca', cf:'BNCLCU80A01F205X', natoIl:'1980-01-01', natoA:'Mantova', resVia:'Via Roma', resComune:'Medole', patente:'MN1234567A', patenteScad:'2031-05-01', docTipo:'Passaporto', docNumero:'YA1234567', docScad:'2030-02-01', patImg:'x' }] } }),
+        fromRow({ id:'d2', car_id:'car02', cliente:'Edil Bianchi SRL', tipo_cliente:'azienda', tel:'0376 111222', dal:addDays(t, -4), ora_dal:'08:30', al:t, ora_al:'18:00', stato:'ritirata', dati:{ kmOut:45200, fuelOut:'Pieno', kmLimite:100, kmPer:'giorno', piva:'01234567890', conducenti:[{ nome:'Bianchi Luca', cf:'BNCLCU80A01F205X', natoIl:'1980-01-01', natoA:'Mantova', resVia:'Via Roma', resComune:'Medole', patente:'MN1234567A', patenteScad:'2031-05-01', docTipo:'Passaporto', docNumero:'YA1234567', docScad:'2030-02-01', patImg:'x' }] } }),
         fromRow({ id:'d0', car_id:'car10', cliente:'Gialli Sara', tel:'340 1010101', dal:addDays(t, -60), ora_dal:'09:00', al:addDays(t, -55), ora_al:'18:00', stato:'chiusa', dati:{ conducenti:[{ nome:'Gialli Sara', cf:'GLLSRA85A41F205X', natoIl:'1985-01-01', natoA:'Brescia', resVia:'Via Po', resComune:'Guidizzolo', patente:'BS7654321B', patenteScad:'2031-11-30', docTipo:'Permesso di soggiorno', docNumero:'I12345678', docScad:'2027-01-03', altriDoc:['y'] }] } }),
         fromRow({ id:'d3', car_id:'car10', cliente:'Verdi Anna', tel:'347 7654321', dal:addDays(t, 5), ora_dal:'10:00', al:addDays(t, 12), ora_al:'10:00', stato:'opzione', dati:{} })]
     };
@@ -509,6 +513,36 @@ const _pronto = new Promise(function(ok){
     scelte.append(s1, s2, msg, s3); box.append(scelte);
     return box;
   }
+  // anagrafica clienti del gestionale: prima di aggiungere controllo che il cliente non ci sia già (codice fiscale, partita IVA, nome e telefono)
+  function bloccoAnagrafica(b){
+    const c = condDi(b) || {}, d = b.dati || {};
+    const basta = b.tipoCliente === 'azienda' ? String(d.piva || '').replace(/\D/g, '').length >= 8 : /^[A-Za-z0-9]{16}$/.test(String(c.cf || '').trim());
+    if (!basta && !d.clienteId) return null;
+    const box = el('div', 'blocco'), corpo = el('div', 'elenco'); box.append(el('h2', null, 'Anagrafica clienti'), corpo);
+    function mostra(r){
+      corpo.replaceChildren();
+      if (!r || !r.ok || r.stato === 'dati_mancanti'){ corpo.append(el('p', 'spiega', 'Il controllo in anagrafica si fa quando ci sono codice fiscale o partita IVA.')); return; }
+      if (r.stato === 'trovato' || r.stato === 'aggiunto'){
+        corpo.append(el('div', 'avviso ok', r.stato === 'aggiunto' ? '✓ Aggiunto all\'anagrafica clienti: ' + r.cliente.nome + '.' : '✓ È già in anagrafica: ' + r.cliente.nome + (r.cliente.comune ? ' (' + r.cliente.comune + ')' : '') + '. Non viene inserito due volte.'));
+        if (r.differenze && r.differenze.length) corpo.append(el('div', 'avviso prova', 'In anagrafica qualcosa è diverso: ' + r.differenze.join('; ') + '. Non ho cambiato niente: avvisa l\'ufficio se va aggiornato.'));
+        return;
+      }
+      const aggiungi = el('button', 'btn sec', r.stato === 'forse' ? 'No, è un altro: aggiungilo come nuovo' : 'Aggiungi all\'anagrafica clienti'); aggiungi.type = 'button';
+      aggiungi.addEventListener('click', () => fai('aggiungi'));
+      if (r.stato === 'forse'){
+        corpo.append(el('p', 'spiega', 'In anagrafica c\'è già qualcuno con lo stesso nome. È la stessa persona? Tocca quella giusta.'));
+        r.simili.forEach(x => { const s = scelta('👤', x.nome, [x.comune, x.tel].filter(Boolean).join(' · ') || 'Senza altri dati', null, 'piccola'); s.addEventListener('click', () => fai('collega', x.id)); corpo.append(s); });
+      } else corpo.append(el('p', 'spiega', 'Ho controllato: questo cliente non è ancora in anagrafica.'));
+      corpo.append(aggiungi);
+    }
+    async function fai(azione, cliente){
+      corpo.replaceChildren(el('p', 'spiega', 'Controllo in anagrafica…'));
+      try { mostra(await api.anagrafica(b.id, azione, cliente)); }
+      catch(x){ corpo.replaceChildren(el('div', 'avviso err', 'Non riesco a controllare l\'anagrafica. Riprova più tardi.')); }
+    }
+    fai('controlla');
+    return box;
+  }
   async function controllaDati(id, msg){
     msg.hidden = false; msg.className = 'avviso nota'; msg.textContent = 'Controllo…';
     try {
@@ -598,7 +632,7 @@ const _pronto = new Promise(function(ok){
     const pezzi = [];
     if (appenaSalvata === id) pezzi.push(el('div', 'avviso ok', haDati(b) ? '✓ Prenotazione salvata. Dati e documenti del cliente ci sono già: hai finito.' : '✓ Prenotazione salvata. Ultimo passo: i dati e i documenti del cliente.'));
     pezzi.push(testa);
-    if (b.stato !== 'chiusa') pezzi.push(bloccoDati(b));
+    if (b.stato !== 'chiusa'){ pezzi.push(bloccoDati(b)); pezzi.push(bloccoAnagrafica(b)); }
     if (b.stato === 'opzione' || b.stato === 'confermata'){
       const vicino = b.dal >= addDays(t, -3) && b.dal <= addDays(t, 3);
       if (vicino){
