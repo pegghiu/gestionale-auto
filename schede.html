@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Schede di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261231a"></script>
+<script src="promek.js?v=20261231b"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -96,6 +96,11 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .scheda-row.riga-noleggio{ background:#DDEBFB; border-left:5px solid #2F6FCB; }
 .scheda-row.riga-vendita { background:#FFF4BF; border-left:5px solid #D9A800; }
 .scheda-row[class*="riga-"] .sc-cell{ border-right-color:rgba(0,0,0,.07); }
+/* violetto = scheda -CAF da fatturare a fine mese (Gianluca, 31/12/2026): vince sugli altri colori */
+.scheda-row.riga-caf{ background:#E9DBFA; border-left:5px solid #7A3FC6; }
+.sc-caf{flex:none;border:1.5px solid #5B2A9E;background:#FFF;color:#5B2A9E;border-radius:999px;padding:2px 9px;font:600 12px inherit;font-family:inherit;white-space:nowrap;cursor:pointer}
+.sc-caf:hover{background:#5B2A9E;color:#FFF}
+.sc-caf:disabled{opacity:.5;cursor:wait}
 .legenda-colori{ display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-m); margin:0 0 10px 2px; }
 .legenda-colori span{ display:inline-flex; align-items:center; gap:6px; }
 .legenda-colori i{ width:14px; height:14px; border-radius:3px; border:1px solid rgba(0,0,0,.15); display:inline-block; }
@@ -242,6 +247,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
     <span><i style="background:#E1F4E5"></i>Suffisso assegnato</span>
     <span><i style="background:#DDEBFB"></i>Noleggio</span>
     <span><i style="background:#FFF4BF"></i>Vendite</span>
+    <span><i style="background:#E9DBFA"></i>-CAF da fatturare a fine mese</span>
   </div>
 
   <!-- LISTA SCHEDE -->
@@ -468,6 +474,46 @@ async function segnaUscito(schedaId, e){
   delete IN_OFFICINA[schedaId]; renderLista(); toast(v.targa + ' segnato come uscito', 'ok');
 }
 
+// ─── Schede -CAF da fatturare a fine mese (Gianluca, 31/12/2026) ───
+// L'ultimo giorno lavorativo del mese (lun-ven, non festa nazionale) le -CAF salgono in cima alla lista, in violetto.
+// Con «Domani» o «Mese dopo» l'avviso di una scheda si rimanda: rapportini.caf_avviso_dal = giorno da cui torna in cima.
+// Senza rimando valgono dall'ultimo giorno lavorativo fino a fine mese; una scheda rimandata resta in cima dal suo giorno finché è -CAF.
+function cafIso(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function cafPasqua(y){
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+        h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, (h + l - 7 * m + 114) % 31 + 1);
+}
+function cafLavorativo(d){
+  if (d.getDay() === 0 || d.getDay() === 6) return false;
+  if (['1-1','1-6','4-25','5-1','6-2','8-15','11-1','12-8','12-25','12-26'].includes((d.getMonth() + 1) + '-' + d.getDate())) return false;
+  const p = cafPasqua(d.getFullYear()), lun = new Date(p.getFullYear(), p.getMonth(), p.getDate() + 1);
+  return cafIso(d) !== cafIso(p) && cafIso(d) !== cafIso(lun);
+}
+function cafUltimoLavorativo(anno, mese){     // mese 0-11 (anche 12 = gennaio dell'anno dopo)
+  const d = new Date(anno, mese + 1, 0);
+  while (!cafLavorativo(d)) d.setDate(d.getDate() - 1);
+  return cafIso(d);
+}
+function cafOggi(){ const m = giornoRoma(Date.now()).split('-').map(Number); return new Date(m[0], m[1] - 1, m[2]); }
+function cafDaFatturare(s){
+  if (s.tipo !== 'CAF') return false;
+  const o = cafOggi();
+  return cafIso(o) >= (s.cafDal || cafUltimoLavorativo(o.getFullYear(), o.getMonth()));
+}
+async function cafRimanda(schedaId, quando, e){
+  if (e) { e.preventDefault(); e.stopPropagation(); }
+  const s = TUTTE.find(x => String(x.id) === String(schedaId)); if (!s) return;
+  const o = cafOggi(); let al;
+  if (quando === 'mese') al = cafUltimoLavorativo(o.getFullYear(), o.getMonth() + 1);
+  else { const d = new Date(o.getFullYear(), o.getMonth(), o.getDate() + 1); while (!cafLavorativo(d)) d.setDate(d.getDate() + 1); al = cafIso(d); }   // domani = primo giorno lavorativo dopo oggi
+  const b = e && e.currentTarget; if (b) b.disabled = true;
+  const { data, error } = await _sb.from('rapportini').update({ caf_avviso_dal: al }).eq('id', s.id).eq('tipo', 'CAF').select('id');
+  if (error || !data || !data.length) { if (b) b.disabled = false; toast('Avviso non rimandato: ' + ((error && error.message) || 'la scheda non è più -CAF, aggiorna la pagina'), 'err'); return; }
+  s.cafDal = al; renderLista();
+  toast(s.numero + ': avviso rimandato a ' + new Date(al + 'T12:00:00').toLocaleDateString('it-IT', { weekday:'long', day:'numeric', month:'long' }), 'ok');
+}
+
 async function caricaDaSupabase(){
   try {
     const { data, error } = await _sb
@@ -500,6 +546,17 @@ async function caricaDaSupabase(){
       docPromek: s.doc_promek||'',          // documento ProMEK (lo scrive il controllo serale)
       docPromekData: s.doc_promek_data||''
     }));
+
+    // ─── Schede -CAF: avviso di fatturazione rimandato (colonna caf_avviso_dal, non è nella vista) ───
+    try {
+      const idCaf = TUTTE.filter(s => s.tipo === 'CAF').map(s => s.id);
+      for (let i = 0; i < idCaf.length; i += 200) {
+        const { data: rc, error: eCaf } = await _sb.from('rapportini').select('id, caf_avviso_dal').in('id', idCaf.slice(i, i + 200));
+        if (eCaf) throw eCaf;
+        const mC = {}; (rc||[]).forEach(r => { mC[r.id] = r.caf_avviso_dal || ''; });
+        TUTTE.forEach(s => { if (s.id in mC) s.cafDal = mC[s.id]; });
+      }
+    } catch(e){ console.warn('avviso -CAF rimandato (non critico):', e); }
 
     // ─── Backfill divisione ───
     // La vista `schede_aperte` potrebbe essere stata creata prima della colonna
@@ -770,14 +827,14 @@ function renderLista(){
   const dIngresso = s => (IN_OFFICINA[s.id] && IN_OFFICINA[s.id].dalIso) || giornoRoma(s.creata) || String(s.data||'').slice(0,10);
   const dChiusura = s => giornoRoma(s.chiusaAt) || String(s.dataAttivita || s.data || '').slice(0,10);
   const perData = f => (a,b) => f(b).localeCompare(f(a)) || nOrd(b) - nOrd(a);
-  const schede     = _filtrate.filter(s=>s.tipo!=='S').sort(ordina);
+  let schede       = _filtrate.filter(s=>s.tipo!=='S').sort(ordina);
   const preventivi = _filtrate.filter(s=>s.tipo==='S').sort(ordina);
 
   document.getElementById('risultati').textContent =
     `${_filtrate.length} schede${_filtrate.length!==TUTTE.length?' (filtrate)':''}${_autoOra ? ' · aggiornata alle ' + _autoOra : ''}`;
 
   const lista = document.getElementById('listaSchede');
-  if(!schede.length){
+  if(!schede.length){     // (le -CAF da fatturare fanno parte di schede fino al blocco sotto)
     lista.innerHTML = `<div class="empty-state">
       <div class="empty-state-icon">📋</div>
       <div class="empty-state-title">Nessuna scheda trovata</div>
@@ -799,6 +856,11 @@ function renderLista(){
     // Vendite (Gianluca, 29/12/2026): in fondo a «In officina», e ci restano finché la scheda è aperta, anche se il veicolo è uscito o mai registrato
     const vendita = s => divDi(s).codice === 'VENDITE';
     const dentro  = s => IN_OFFICINA[s.id] || (vendita(s) && !s.tipo);
+    // -CAF da fatturare a fine mese: in cima, in violetto, tolte dalle due liste sotto
+    const daFatt  = schede.filter(cafDaFatturare).sort((a,b) => String(a.fatturaA || a.cliente || '').localeCompare(String(b.fatturaA || b.cliente || '')) || nOrd(a) - nOrd(b));
+    const totFatt = daFatt.reduce((t,s) => t + (s.totCli != null && s.quotaV > 0 ? s.totCli : Number(s.tot) || 0), 0);
+    const rigaCaf = s => rigaScheda(s, { data: String(s.data||'').slice(0,10), tit: 'data della scheda', caf: true });
+    schede = schede.filter(s => !cafDaFatturare(s));
     const inOff   = schede.filter(dentro);
     // noleggio = le righe blu (noleggiatori: Arval, Ayvens, Alphabet…): in fondo a «In officina» (Gianluca, 30/12/2026)
     const noleggio = s => classeRiga(s) === 'riga-noleggio';
@@ -806,7 +868,8 @@ function renderLista(){
     const ordIn   = (a,b) => gruppo(a) - gruppo(b) || (a.tipo ? 1 : 0) - (b.tipo ? 1 : 0) || perData(dIngresso)(a,b);   // dentro ogni gruppo prima le aperte (le -Y sono chiuse)
     const rigaIn  = s => rigaScheda(s, { data: dIngresso(s), tit: IN_OFFICINA[s.id] ? 'data di ingresso del veicolo' : 'veicolo non passato dal registro ingressi: data di inserimento della scheda' });
     const rigaOut = s => rigaScheda(s, { data: dChiusura(s), tit: s.chiusaAt ? 'data di chiusura della scheda' : 'scheda senza data di chiusura: data della scheda' });
-    lista.innerHTML = blocco('In officina', 'doppio clic su «Uscito» quando il veicolo va via (solo a scheda chiusa)', inOff.slice().sort(ordIn), 'Ingresso', rigaIn)
+    lista.innerHTML = blocco('Da fatturare a fine mese — schede -CAF', 'totale ' + fmt(totFatt) + ' · «Domani» e «Mese dopo» rimandano l’avviso', daFatt, 'Data', rigaCaf)
+                    + blocco('In officina', 'doppio clic su «Uscito» quando il veicolo va via (solo a scheda chiusa)', inOff.slice().sort(ordIn), 'Ingresso', rigaIn)
                     + blocco('Consegnate', '', schede.filter(s => !dentro(s)).sort(perData(dChiusura)), 'Chiusura', rigaOut);
   }
 
@@ -934,7 +997,7 @@ function rigaScheda(s, dl){     // dl = { data, tit }: data da mostrare in quest
     return String(d);
   };
 
-  return `<a href="${urlScheda(`id=${s.id}`)}" class="scheda-row ${classeRiga(s)}">
+  return `<a href="${urlScheda(`id=${s.id}`)}" class="scheda-row ${dl && dl.caf ? 'riga-caf' : classeRiga(s)}">
     <div class="sc-cell">
       <div class="sc-riga" title="${dl ? dl.tit : s.dataFonte === 'ddt' ? 'data presa dal DDT' : !s.dataFonte ? 'data inserita a mano' : ''}"><span class="sc-data-short">${fmtDataShort(dl ? dl.data : (s.dataAttivita || s.data))}</span>
       ${ora && !dl ? `<span style="font-size:12px;color:var(--text-m);font-family:monospace">${ora}</span>` : ''}</div>
@@ -953,7 +1016,8 @@ function rigaScheda(s, dl){     // dl = { data, tit }: data da mostrare in quest
       <div style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${veicolo || '—'}</div>
     </div>
     <div class="sc-cell note-cell">
-      <div class="sc-riga" style="justify-content:space-between">${esitoPillola(s)}<span class="note-text">${s.note || '—'}</span>${IN_OFFICINA[s.id] ? `<span class="sc-riga" style="flex:none;font-size:12px;color:var(--text-m)">dal ${IN_OFFICINA[s.id].dal}${s.tipo ? `<button type="button" class="sc-dentro" onclick="segnaUscito('${s.id}',event)" title="Doppio clic quando il veicolo esce dall'officina">Uscito</button>` : `<button type="button" class="sc-dentro bloccato" onclick="uscitaBloccata(event)" title="Scheda ancora aperta: l'uscita si segna solo dopo averla chiusa">Uscito</button>`}</span>` : ''}</div>
+      <div class="sc-riga" style="justify-content:space-between">${esitoPillola(s)}<span class="note-text">${s.note || '—'}</span>${IN_OFFICINA[s.id] ? `<span class="sc-riga" style="flex:none;font-size:12px;color:var(--text-m)">dal ${IN_OFFICINA[s.id].dal}${s.tipo ? `<button type="button" class="sc-dentro" onclick="segnaUscito('${s.id}',event)" title="Doppio clic quando il veicolo esce dall'officina">Uscito</button>` : `<button type="button" class="sc-dentro bloccato" onclick="uscitaBloccata(event)" title="Scheda ancora aperta: l'uscita si segna solo dopo averla chiusa">Uscito</button>`}</span>` : ''}</div>${dl && dl.caf ? `
+      <div class="sc-riga" style="margin-top:4px;gap:6px"><span style="font-size:12px;font-weight:700;color:#5B2A9E">Da fatturare · rimanda a:</span><button type="button" class="sc-caf" onclick="cafRimanda('${s.id}','domani',event)" title="Togli l'avviso per oggi: torna in cima il prossimo giorno lavorativo">Domani</button><button type="button" class="sc-caf" onclick="cafRimanda('${s.id}','mese',event)" title="Togli l'avviso per questo mese: torna in cima l'ultimo giorno lavorativo del mese prossimo">Mese dopo</button></div>` : ''}
     </div>
     <div class="sc-cell" style="align-items:flex-end">
       <div class="sc-tot">${s.tot>0?fmt(s.tot):'—'}</div>${s.quotaV > 0 ? `<div class="sc-div" title="Pagamento diviso: il cliente paga ${fmt(s.totCli||0)} IVA compresa, a carico di Vendite ${fmt(s.quotaV)} + IVA">➗ cliente ${fmt(s.totCli||0)}<br>Vendite ${fmt(s.quotaV)}</div>` : ''}

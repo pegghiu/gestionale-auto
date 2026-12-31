@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261231a"></script>
+<script src="promek.js?v=20261231b"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -5564,7 +5564,9 @@ async function chiudiScheda(){
   // si salva e prende il suffisso, quindi è chiusa. Prima portava a fattura.html, la vecchia pagina mai collegata.
   if(!validaPerChiusura()) return;
   if(!SL.id){ clearTimeout(_salvaTimer); try { await salvaBozzaSilente(); } catch(e){ return; } }
-  scriviSuPromek();
+  // Dal 31/12/2026 (Gianluca): scelto il documento la scheda è chiusa; appena ProMEK ha dato il numero al documento
+  // (verificato sul database) si torna da soli alla lista schede.
+  scriviSuPromek(true);
 }
 
 function buildPayload(){
@@ -7040,6 +7042,93 @@ window.addEventListener('pmk-doc', function(ev){
   SL.note_interne = (SL.note_interne ? SL.note_interne.replace(/\s+$/, '') + '\n' : '') + riga;
   const el = document.getElementById('noteInt'); if (el) el.value = SL.note_interne;
 });
+window.addEventListener('pmk-doc', function(ev){
+  const d = ev.detail || {};
+  if (SL.id && String(SL.id) === String(d.schedaId) && d.doc && pmkAttesaLeggi()) pmkAttesaFine(d.doc);
+});
+
+// ── Chiudi & Fattura: dopo la scelta del documento si aspetta che ProMEK gli dia il numero, poi si torna alla lista ──
+// L'attesa sta in sessionStorage (regge un ricaricamento della pagina) e dura al massimo 90 minuti, come nell'estensione.
+// Il numero arriva dall'estensione (evento pmk-doc); in più ogni 15 secondi si rilegge doc_promek dal database,
+// così vale anche se a scriverlo è stata un'altra pagina del gestionale.
+const PMK_ATTESA_CHIAVE = 'pmk_attesa_lista', PMK_ATTESA_DURATA = 90 * 60000;
+let _pmkAttesaTimer = null, _pmkAttesaChiusa = false;
+function pmkAttesaLeggi(){
+  try {
+    const a = JSON.parse(sessionStorage.getItem(PMK_ATTESA_CHIAVE) || 'null');
+    if (a && SL.id && String(a.id) === String(SL.id) && Date.now() - a.ts < PMK_ATTESA_DURATA) return a;
+  } catch(e){}
+  return null;
+}
+function pmkAttesaTogli(){
+  clearInterval(_pmkAttesaTimer); _pmkAttesaTimer = null;
+  try { sessionStorage.removeItem(PMK_ATTESA_CHIAVE); } catch(e){}
+  const b = document.getElementById('pmkAttesaBarra'); if (b) b.style.display = 'none';
+}
+function pmkAttesaBarra(){
+  let b = document.getElementById('pmkAttesaBarra');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'pmkAttesaBarra';
+    b.style.cssText = 'position:fixed;left:0;right:0;bottom:64px;z-index:210;background:#FFF3C4;border-top:2px solid #E0B400;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px;box-shadow:0 -4px 14px rgba(0,0,0,.08)';
+    b.innerHTML = '<span id="pmkAttesaTesto"></span>' +
+      '<span style="display:flex;gap:8px"><button type="button" class="btn btn-s btn-sm" onclick="pmkAttesaTogli()">Resta qui</button>' +
+      '<button type="button" class="btn btn-p btn-sm" onclick="pmkAttesaVai()">Torna alla lista adesso</button></span>';
+    document.body.appendChild(b);
+  }
+  b.style.display = 'flex';
+  document.getElementById('pmkAttesaTesto').innerHTML = 'Scheda <b>' + (SL.numero || '') + '</b> chiusa. Salva il documento in ProMEK: appena ha il numero torno da solo alla lista schede.';
+}
+async function pmkAttesaAvvia(){
+  if (!SL.id) return;
+  let base = '';
+  try { const r = await _sb.from('rapportini').select('doc_promek').eq('id', SL.id).single(); if (!r.error && r.data) base = r.data.doc_promek || ''; } catch(e){}
+  try { sessionStorage.setItem(PMK_ATTESA_CHIAVE, JSON.stringify({ id: SL.id, ts: Date.now(), base: base })); } catch(e){}
+  pmkAttesaRiprendi();
+}
+function pmkAttesaRiprendi(){
+  if (!pmkAttesaLeggi()) return;
+  _pmkAttesaChiusa = false;
+  pmkAttesaBarra();
+  clearInterval(_pmkAttesaTimer);
+  _pmkAttesaTimer = setInterval(pmkAttesaControlla, 15000);
+}
+async function pmkAttesaControlla(){
+  const a = pmkAttesaLeggi();
+  if (!a) { pmkAttesaTogli(); return; }
+  if (_pmkAttesaChiusa) return;
+  try {
+    const r = await _sb.from('rapportini').select('doc_promek,note_interne').eq('id', SL.id).single();
+    if (r.error || !r.data) return;
+    const ora = r.data.doc_promek || '';
+    if (!ora || ora === (a.base || '')) return;                       // ProMEK non ha ancora dato il numero
+    // le righe "ProMEK: ..." scritte dal database nelle note interne: le riporto qui, così un salvataggio non le cancella
+    String(r.data.note_interne || '').split('\n').filter(function(x){ return /^ProMEK: /.test(x.trim()); }).forEach(function(x){
+      x = x.trim();
+      if (String(SL.note_interne || '').indexOf(x) < 0) SL.note_interne = (SL.note_interne ? SL.note_interne.replace(/\s+$/, '') + '\n' : '') + x;
+    });
+    const el = document.getElementById('noteInt'); if (el) el.value = SL.note_interne;
+    const nuovo = ora.split(' + ').filter(function(x){ return String(a.base || '').split(' + ').indexOf(x) < 0; }).pop() || ora;
+    pmkAttesaFine(nuovo);
+  } catch(e){}
+}
+async function pmkAttesaFine(doc){
+  if (_pmkAttesaChiusa) return;
+  _pmkAttesaChiusa = true;
+  clearInterval(_pmkAttesaTimer); _pmkAttesaTimer = null;
+  const t = document.getElementById('pmkAttesaTesto');
+  if (t) t.innerHTML = 'ProMEK ha assegnato <b>' + String(doc).replace(/[<>&]/g, '') + '</b> alla scheda <b>' + (SL.numero || '') + '</b>: torno alla lista schede…';
+  // modifiche rimaste in sospeso: si salvano prima di uscire; se il salvataggio non riesce si resta sulla scheda
+  if (SL._dirty) {
+    try { clearTimeout(_salvaTimer); await salvaBozzaSilente(); }
+    catch(e){ _pmkAttesaChiusa = false; pmkAttesaTogli(); return; }
+  }
+  try { sessionStorage.removeItem(PMK_ATTESA_CHIAVE); } catch(e){}
+  setTimeout(function(){ window.location.href = 'schede.html'; }, 1800);
+}
+function pmkAttesaVai(){ pmkAttesaTogli(); window.location.href = 'schede.html'; }
+// pagina ricaricata mentre si aspettava: l'attesa riprende quando la scheda è caricata
+window.addEventListener('load', function(){ let n = 0; const t = setInterval(function(){ n++; if (SL.id && !SL._loading) { clearInterval(t); pmkAttesaRiprendi(); } else if (n > 20) clearInterval(t); }, 1000); });
 
 function dirty(){
   // Durante il caricamento della scheda i setter (setTipoScheda, onTarga, ...)
@@ -7156,7 +7245,7 @@ function creaDocumento(){
   window.location.href = `documento.html?scheda_id=${SL.id}&_v=${Date.now()}`;
 }
 // ── Scrivi su ProMEK: scelta immediata Fattura / Documento non fiscale ──
-function scriviSuPromek(){
+function scriviSuPromek(poiLista){
   if(!window.PromekUI){ toast('Ricarica la pagina e riprova','err'); return; }
   if(!SL.id){ toast('Salva prima la scheda, poi scrivila su ProMEK','err'); return; }
   const div = divCorrente();
@@ -7175,7 +7264,7 @@ function scriviSuPromek(){
   };
   const avviso = div.fatturazione !== 'promek'
     ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : '';
-  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', fatturaA:(SL.fattura_a&&SL.fattura_a.nome)||'', totale:SL._tot||0, cliente_paga:SL._diviso ? SL._diviso.cliente : null, avviso, prima });
+  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', fatturaA:(SL.fattura_a&&SL.fattura_a.nome)||'', totale:SL._tot||0, cliente_paga:SL._diviso ? SL._diviso.cliente : null, avviso, prima, dopo: poiLista === true ? pmkAttesaAvvia : null });
 }
 function _dcPretty(x){ return x ? String(x).replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()) : ''; }
 function _dcStato(d){

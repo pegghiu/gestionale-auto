@@ -249,7 +249,9 @@
           var job = await prepara(sb, scheda.id, tipo, b.getAttribute('data-sub'));
           if(!job.manodopera.length && !job.ricambi.length){ scrivi('La scheda non ha né ore né ricambi: non c’è niente da scrivere.', '#B82020'); blocca(false); return; }
           var esito = await invia(job);
-          if(esito.ok){ chiudi(); avviso('ProMEK aperto: ' + TIPI[tipo] + ' della scheda ' + (job.numero||''), 'ok'); }
+          if(esito.ok){ chiudi(); avviso('ProMEK aperto: ' + TIPI[tipo] + ' della scheda ' + (job.numero||''), 'ok');
+            // Chiudi & Fattura: la pagina della scheda aspetta il numero del documento e poi torna alla lista
+            if(typeof scheda.dopo === 'function'){ try { scheda.dopo(tipo, b.getAttribute('data-sub')); } catch(e){} } }
           else { scrivi('Il collegamento con ProMEK non ha risposto: ricarica questa pagina e riprova.', '#B82020'); blocca(false); }
         } catch(e){
           scrivi('Non riesco a leggere la scheda: ' + ((e && e.message) || e) + '. Ricarica la pagina e riprova.', '#B82020'); blocca(false);
