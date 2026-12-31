@@ -604,7 +604,7 @@ function renderKpi(d){
 async function caricaOrfaniCount(){
   try {
     const { data: ddts, error: e1 } = await _sb.from('ddt_in_arrivo')
-      .select('targa_estratta')
+      .select('targa_estratta, tipo_movimento:ddt_estratto->>tipo_movimento')
       .eq('stato','da_confermare')
       .not('targa_estratta','is',null);
     if(e1) throw e1;
@@ -612,6 +612,7 @@ async function caricaOrfaniCount(){
     const { data: schede, error: e2 } = await _sb.from('rapportini')
       .select('targa')
       .eq('stato','bozza')
+      .or('tipo.is.null,tipo.eq.')   // una scheda chiusa (con suffisso) non riceve più ricambi: stessa regola di ddt.html
       .not('targa','is',null);
     if(e2) throw e2;
 
@@ -621,7 +622,7 @@ async function caricaOrfaniCount(){
 
     const nOrfani = (ddts||[]).filter(d => {
       const t = norm(d.targa_estratta);
-      return isValida(t) && !targheBozza.has(t);
+      return t.length >= 4 && d.tipo_movimento !== 'reso' && !targheBozza.has(t);
     }).length;
 
     // Aggiorna UI

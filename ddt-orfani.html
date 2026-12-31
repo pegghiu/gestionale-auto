@@ -172,7 +172,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 
 
   <!-- KPI -->
   <div class="kpis">
-    <div class="kpi"><div class="kpi-val" id="kTotal" style="color:var(--warn)">—</div><div class="kpi-lbl">DDT orfani totali</div></div>
+    <div class="kpi"><div class="kpi-val" id="kTotal" style="color:var(--warn)">—</div><div class="kpi-lbl">DDT senza scheda</div></div>
     <div class="kpi"><div class="kpi-val" id="kFornitori">—</div><div class="kpi-lbl">Fornitori distinti</div></div>
     <div class="kpi"><div class="kpi-val" id="kTarghe">—</div><div class="kpi-lbl">Targhe distinte</div></div>
   </div>
@@ -369,7 +369,7 @@ async function caricaOrfani(){
           ddt_estratto: ddtE,
           targa: targa,
           targa_valida: isTargaValida(targa),
-          fornitore: ddtE.fornitore || d.email_da || '',
+          fornitore: /paghera/i.test(ddtE.fornitore || d.email_da || '') ? '' : (ddtE.fornitore || d.email_da || ''),   // il lettore a volte scrive noi come fornitore
           numero_ddt: ddtE.numero || '',
           data_ddt: ddtE.data || '',
           modello: ddtE.modello || '',
@@ -377,7 +377,7 @@ async function caricaOrfani(){
           righe: Array.isArray(ddtE.righe) ? ddtE.righe : []
         };
       })
-      .filter(d => d.targa_valida && !targheConBozza.has(d.targa));
+      .filter(d => d.targa.length >= 4 && d.ddt_estratto.tipo_movimento !== 'reso' && !targheConBozza.has(d.targa));
 
     aggiornaKpi();
     aggiornaFiltroFornitori();

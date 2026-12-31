@@ -173,6 +173,8 @@ textarea{resize:vertical;min-height:70px;line-height:1.6}
 .fbar{position:fixed;bottom:0;left:0;right:0;background:#FFF;border-top:1px solid var(--border);padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:200;box-shadow:0 -4px 20px rgba(0,0,0,.07)}
 .fbar-stato{font-size:12px;color:var(--text-m)}
 
+/* 31/12/2026: i riquadri in alto e "Scorte basse" leggevano dati di esempio, non il database: nascosti */
+#kpis,#alertScorte{display:none!important}
 .eq-item{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;gap:14px;transition:background .1s}
 .eq-item:last-child{border-bottom:none}
 .eq-item:hover{background:#FAFAF8}
@@ -197,7 +199,7 @@ textarea{resize:vertical;min-height:70px;line-height:1.6}
   </div>
   <div class="hdr-r">
     <span id="alertScorte" class="badge b-warn" style="display:none">⚠ Scorte basse</span>
-    <span id="badgeEmail"  class="badge b-info" style="display:none;cursor:pointer" onclick="goTab('ddt',document.querySelector('.tab'))">✉ <span id="badgeEmailN">0</span> DDT in arrivo</span>
+    <span id="badgeEmail"  class="badge b-info" style="display:none;cursor:pointer" onclick="goTab('ddt',document.querySelector('.tab'))"><span id="badgeEmailN">0</span> DDT da sistemare</span>
     <button class="btn-back" onclick="location.href='index.html'">← Menu</button>
   </div>
 </header>
@@ -236,11 +238,11 @@ textarea{resize:vertical;min-height:70px;line-height:1.6}
     </button>
     <button class="btn-filtro-ddt" data-filtro="email" onclick="filtroDdt('email')"
       style="padding:6px 12px;border:1px solid var(--border);background:#FFF;border-radius:6px;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600;display:inline-flex;align-items:center;gap:6px">
-      📧 Email <span class="cnt-email" style="background:#1A6FA5;color:#FFF;border-radius:10px;padding:1px 6px;font-size:10px">0</span>
+      ⏳ In entrata <span class="cnt-email" style="background:#1A6FA5;color:#FFF;border-radius:10px;padding:1px 6px;font-size:10px">0</span>
     </button>
     <button class="btn-filtro-ddt" data-filtro="orfani" onclick="filtroDdt('orfani')"
       style="padding:6px 12px;border:1px solid var(--border);background:#FFF;border-radius:6px;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600;display:inline-flex;align-items:center;gap:6px">
-      🚨 Orfani <span class="cnt-orfani" style="background:#A04A1A;color:#FFF;border-radius:10px;padding:1px 6px;font-size:10px">0</span>
+      🚨 Senza scheda <span class="cnt-orfani" style="background:#A04A1A;color:#FFF;border-radius:10px;padding:1px 6px;font-size:10px">0</span>
     </button>
     <button class="btn-filtro-ddt" data-filtro="senzatarga" onclick="filtroDdt('senzatarga')"
       style="padding:6px 12px;border:1px solid var(--border);background:#FFF;border-radius:6px;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600;display:inline-flex;align-items:center;gap:6px">
@@ -256,12 +258,15 @@ textarea{resize:vertical;min-height:70px;line-height:1.6}
     .btn-filtro-ddt:hover:not(.on){background:#F5F2EE}
   </style>
 
+  <div id="ddtTuttoOk" class="card" style="display:none"><div style="padding:22px;text-align:center;font-size:14px;color:var(--text-m)">Nessun DDT da sistemare 👍 Le bolle arrivate sono già tutte nelle schede.</div></div>
+
   <!-- ── CODA DDT DA EMAIL ─────────────────────────────────── -->
   <div class="card" id="cardEmailQueue" style="display:none">
     <div class="ch">
       <div style="display:flex;align-items:center;gap:10px">
-        <span class="ct">DDT ricevute via email</span>
-        <span class="badge b-info" id="emailQueueCount">0 in attesa</span>
+        <span class="ct">⏳ DDT in entrata</span>
+        <span class="badge b-info" id="emailQueueCount">0</span>
+        <span style="font-size:11px;color:var(--text-m)">Hanno targa e scheda aperta: entrano in scheda da soli. Qui anche quelli con errore di lettura</span>
       </div>
       <button class="btn btn-g btn-sm" onclick="pollEmailQueue()">↻ Aggiorna</button>
     </div>
@@ -272,9 +277,9 @@ textarea{resize:vertical;min-height:70px;line-height:1.6}
   <div class="card" id="cardOrfani" style="display:none">
     <div class="ch">
       <div style="display:flex;align-items:center;gap:10px">
-        <span class="ct">🚨 DDT orfani</span>
+        <span class="ct">🚨 DDT senza scheda</span>
         <span class="badge" id="orfaniCount" style="background:#FFE8DC;color:#A04A1A">0</span>
-        <span style="font-size:11px;color:var(--text-m)">Targa valida ma nessuna scheda bozza esistente</span>
+        <span style="font-size:11px;color:var(--text-m)">Hanno la targa ma non c'è una scheda aperta per quel veicolo</span>
       </div>
       <button class="btn btn-g btn-sm" onclick="caricaOrfani()">↻ Aggiorna</button>
     </div>
@@ -1837,34 +1842,79 @@ let EMAIL_QUEUE = [
 
 let _pollTimer = null;
 
+// ── CARICAMENTO UNICO DEI DDT DA SISTEMARE (31/12/2026) ──────────────────
+// Prima c'erano 4 letture separate e l'elenco "email" ripeteva tutti i DDT
+// degli altri elenchi: il contatore "Tutti" li contava due volte.
+// Ora ogni DDT sta in un solo elenco:
+//   reso        = conferma di reso del fornitore
+//   senzatarga  = nessuna targa letta
+//   orfani      = targa presente ma nessuna scheda aperta (senza suffisso)
+//   email       = in entrata (targa + scheda aperta) oppure errore di lettura
+let _catPend = {};          // id DDT -> categoria
+let _pendInCorso = null, _pendDaRifare = false;
+
+function fornDdt(e, altro){
+  // il lettore a volte scrive come fornitore il destinatario (noi): non lo mostro
+  const f = String((e && e.fornitore) || altro || '').trim();
+  return /paghera/i.test(f) ? '' : f;
+}
+function qtaRiga(r){ const n = parseFloat(String(r.qty ?? r.qta ?? 1).replace(',','.')); return isNaN(n) ? 1 : n; }
+function totNettoDdt(righe){ return (righe||[]).reduce((s,r)=>s + qtaRiga(r) * (parseFloat(String(r.prezzo_netto ?? r.prezzo ?? 0).replace(',','.'))||0), 0); }
+
 function startEmailPolling(){
-  pollEmailQueue();
-  caricaOrfani();
-  caricaSenzaTarga();
-  caricaDdtReso();
-  // Aggiorno contatori filtri dopo che le cache si popolano
-  setTimeout(aggiornaContiFiltri, 1500);
-  // Polling ogni 45 secondi (queue email + orfani + senza targa + ddt reso)
+  caricaPendenti();
+  // ogni 45 secondi; salto il giro se si sta scrivendo una targa in un elenco (prima il testo veniva cancellato)
   _pollTimer = setInterval(()=>{
-    pollEmailQueue();
-    caricaOrfani();
-    caricaSenzaTarga();
-    caricaDdtReso();
-    setTimeout(aggiornaContiFiltri, 1500);
+    const campi = [...document.querySelectorAll('#emailQueueList input,#orfaniList input,#senzaTargaList input,#ddtResoList input')];
+    if (campi.some(i => i.value || i === document.activeElement)) return;
+    caricaPendenti();
   }, 45000);
 }
 
-async function pollEmailQueue(){
+function caricaPendenti(){
+  if (_pendInCorso) { _pendDaRifare = true; return _pendInCorso; }
+  _pendInCorso = _caricaPendenti().finally(()=>{
+    _pendInCorso = null;
+    if (_pendDaRifare) { _pendDaRifare = false; caricaPendenti(); }
+  });
+  return _pendInCorso;
+}
+// i vecchi nomi restano: sono richiamati dai tasti "Aggiorna" e dopo ogni azione
+function pollEmailQueue(){ return caricaPendenti(); }
+function caricaOrfani(){ return caricaPendenti(); }
+function caricaSenzaTarga(){ return caricaPendenti(); }
+function caricaDdtReso(){ return caricaPendenti(); }
+
+async function _caricaPendenti(){
   try {
-    const { data, error } = await _sb
-      .from('ddt_in_arrivo')
-      .select('id,created_at,email_da,email_oggetto,email_data,ddt_estratto,stato,errore,targa_estratta')
-      .in('stato',['da_confermare','errore'])
-      .order('created_at',{ascending:false});
+    const [rd, rs] = await Promise.all([
+      _sb.from('ddt_in_arrivo')
+        .select('id,created_at,email_da,email_oggetto,email_data,ddt_estratto,stato,errore,targa_estratta')
+        .in('stato',['da_confermare','errore'])
+        .order('email_data',{ascending:false,nullsFirst:false})
+        .order('created_at',{ascending:false}),
+      _sb.from('rapportini').select('targa')
+        .eq('stato','bozza')
+        .or('tipo.is.null,tipo.eq.')   // una scheda chiusa (con suffisso) non riceve più ricambi
+    ]);
+    if (rd.error) throw rd.error;
+    if (rs.error) throw rs.error;
+    const data = rd.data || [];
+    const targheAperte = new Set((rs.data||[]).map(x => normTarga(x.targa)).filter(Boolean));
 
-    if(error) throw error;
+    const cat = {}, orfani = [], senza = [], resi = [];
+    data.forEach(d => {
+      const t = normTarga(d.targa_estratta);
+      let c;
+      if (d.stato === 'errore') c = 'email';
+      else if (d.ddt_estratto?.tipo_movimento === 'reso') { c = 'reso'; resi.push(d); }
+      else if (t.length < 4) { c = 'senzatarga'; senza.push(d); }
+      else if (!targheAperte.has(t)) { c = 'orfani'; orfani.push(d); }
+      else c = 'email';
+      cat[d.id] = c;
+    });
 
-    EMAIL_QUEUE = (data||[]).map(d=>{
+    EMAIL_QUEUE = data.map(d=>{
       // Estrai targa da più posti possibili per compatibilità con vecchie DDT
       const ddt = d.ddt_estratto || {};
       const targa = normTarga(
@@ -1874,8 +1924,6 @@ async function pollEmailQueue(){
         trovaTargaInTesto(d.email_oggetto||'') ||
         ''
       );
-      const targaValida = /^[A-Z]{2}\d{3}[A-Z]{2}$/.test(targa) ? targa : (targa||'');
-
       return {
         id:           d.id,
         created_at:   d.created_at,
@@ -1883,10 +1931,10 @@ async function pollEmailQueue(){
         email_oggetto:d.email_oggetto,
         stato:        d.stato,
         errore:       d.errore,
-        targa:        targaValida,
+        targa:        targa,
         telaio:       ddt.telaio || '',
         modello:      ddt.modello || '',
-        fornitore:    ddt.fornitore || d.email_da || '',
+        fornitore:    fornDdt(ddt, d.email_da),
         numero_ddt:   ddt.numero || '',
         data_ddt:     ddt.data || '',
         n_righe:      (ddt.righe||[]).length,
@@ -1894,10 +1942,17 @@ async function pollEmailQueue(){
         ddt_estratto: ddt
       };
     });
+    _catPend = cat;
+    ORFANI_CACHE = orfani;
+    SENZA_TARGA_CACHE = senza;
+    DDT_RESO_CACHE = resi;
+    // i resi segnati nelle schede servono solo se c'è un DDT di reso da abbinare
+    if (resi.length) await caricaResiPendenti(); else RESI_PENDENTI_CACHE = [];
 
-    renderEmailQueue();
+    applicaFiltroDdt();
   } catch(e){
-    console.error('Poll DDT error:', e);
+    console.error('caricaPendenti:', e);
+    toast('Errore nel caricamento dei DDT da sistemare','err');
   }
 }
 
@@ -1923,18 +1978,21 @@ function renderEmailQueue(){
   const badge = document.getElementById('badgeEmail');
   const badgeN= document.getElementById('badgeEmailN');
 
-  const pending = EMAIL_QUEUE.filter(d => d.stato === 'da_confermare' || d.stato === 'errore');
+  // in questo elenco solo i DDT che non stanno già negli altri tre
+  const pending = EMAIL_QUEUE.filter(d => (_catPend[d.id] || 'email') === 'email');
+
+  // in alto: tutti i DDT da sistemare, contati una volta sola
+  badge.style.display = EMAIL_QUEUE.length ? '' : 'none';
+  badgeN.textContent  = EMAIL_QUEUE.length;
 
   if(pending.length === 0){
     card.style.display = 'none';
-    badge.style.display = 'none';
+    list.innerHTML = '';
     return;
   }
 
   card.style.display = '';
-  badge.style.display = '';
-  badgeN.textContent  = pending.length;
-  count.textContent   = pending.length + (pending.length===1?' DDT in attesa':' DDT in attesa');
+  count.textContent   = pending.length;
 
   list.innerHTML = pending.map(d => {
     const targaPill = d.targa
@@ -1954,7 +2012,7 @@ function renderEmailQueue(){
       ? `<span class="eq-pill" style="font-family:monospace;font-size:10px">${d.telaio}</span>`
       : '';
     const righePill = d.n_righe
-      ? `<span class="eq-pill">${d.n_righe} righe</span>`
+      ? `<span class="eq-pill">${d.n_righe} ${d.n_righe===1?'riga':'righe'} · € ${totNettoDdt(d.righe).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`
       : '';
     const errMsg = d.errore
       ? `<div class="eq-err">⚠ ${d.errore}</div>`
@@ -1965,8 +2023,8 @@ function renderEmailQueue(){
 
     return `<div class="eq-item">
       <div class="eq-meta">
-        <div class="eq-from">${d.email_da} · ${ts}</div>
-        <div class="eq-sogg">${d.email_oggetto}</div>
+        <div class="eq-from">${[d.email_da, ts].filter(Boolean).join(' · ')}</div>
+        <div class="eq-sogg">${d.email_oggetto || ''}</div>
         <div class="eq-info">
           ${targaPill}${modelloPill}${telaioPill}
           ${d.numero_ddt?`<span class="eq-pill">DDT ${d.numero_ddt}</span>`:''}
@@ -2016,52 +2074,6 @@ function caricaDDTEmailConTarga(id){
 // ══════════════════════════════════════════════════════════
 let ORFANI_CACHE = [];
 
-async function caricaOrfani(){
-  try {
-    // 1. Carico tutti i DDT da_confermare con targa
-    const { data: pendenti } = await _sb.from('ddt_in_arrivo')
-      .select('id, email_oggetto, email_da, email_data, targa_estratta, ddt_estratto, stato')
-      .eq('stato','da_confermare')
-      .not('targa_estratta','is',null)
-      .order('email_data',{ascending:false})
-      .limit(200);
-
-    if (!pendenti || !pendenti.length) {
-      ORFANI_CACHE = [];
-      renderOrfani();
-      return;
-    }
-
-    // 2. Targhe candidate (uppercase, trim)
-    const targhe = [...new Set(pendenti
-      .map(d => String(d.targa_estratta||'').toUpperCase().trim())
-      .filter(t => t.length >= 4))];
-
-    // 3. Carico le schede BOZZA per quelle targhe (in batch)
-    const { data: schede } = await _sb.from('rapportini')
-      .select('id, numero, targa, stato, data')
-      .in('targa', targhe)
-      .eq('stato','bozza')
-      .or('tipo.is.null,tipo.eq.');   // una scheda chiusa (con suffisso) non riceve più ricambi
-    const targheConBozza = new Set((schede||[]).map(s => String(s.targa||'').toUpperCase()));
-
-    // 4. Filtro: orfani = pendenti con targa MA senza scheda bozza per quella targa
-    const orfani = pendenti.filter(d => {
-      const t = String(d.targa_estratta||'').toUpperCase().trim();
-      if (t.length < 4) return false;
-      // tipo_movimento reso → non è orfano, è da gestire manualmente
-      if (d.ddt_estratto?.tipo_movimento === 'reso') return false;
-      return !targheConBozza.has(t);
-    });
-
-    ORFANI_CACHE = orfani;
-    renderOrfani();
-  } catch(e){
-    console.error('caricaOrfani:', e);
-    toast('Errore caricamento DDT orfani','err');
-  }
-}
-
 function renderOrfani(){
   const card  = document.getElementById('cardOrfani');
   const list  = document.getElementById('orfaniList');
@@ -2083,20 +2095,20 @@ function renderOrfani(){
     const telaio = d.ddt_estratto?.telaio || '';
     const modello = d.ddt_estratto?.modello || '';
     const numDdt = d.ddt_estratto?.numero || '';
-    const fornitore = d.ddt_estratto?.fornitore || '';
+    const fornitore = fornDdt(d.ddt_estratto);
     const nRighe = (d.ddt_estratto?.righe||[]).length;
-    const totRighe = (d.ddt_estratto?.righe||[]).reduce((s,r)=>s+((+r.qta||1)*(+r.prezzo_netto||0)),0);
+    const totRighe = totNettoDdt(d.ddt_estratto?.righe);
 
     return `<div class="eq-item">
       <div class="eq-meta">
-        <div class="eq-from">${ts} · ${fornitore || '—'}</div>
+        <div class="eq-from">${[ts, fornitore].filter(Boolean).join(' · ')}</div>
         <div class="eq-sogg">${d.email_oggetto || ''}</div>
         <div class="eq-info">
           <span class="eq-pill eq-targa">${targa}</span>
           ${modello ? `<span class="eq-pill" style="background:var(--accent-l);color:var(--accent-d);font-size:11px">${modello}</span>` : ''}
           ${telaio ? `<span class="eq-pill" style="font-family:monospace;font-size:10px">${telaio}</span>` : ''}
           ${numDdt ? `<span class="eq-pill">DDT ${numDdt}</span>` : ''}
-          ${nRighe ? `<span class="eq-pill">${nRighe} righe · €${totRighe.toFixed(2)}</span>` : ''}
+          ${nRighe ? `<span class="eq-pill">${nRighe} ${nRighe===1?'riga':'righe'} · € ${totRighe.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>` : ''}
         </div>
         ${righeDdt(d)}
       </div>
@@ -2254,31 +2266,6 @@ async function orfanoIgnora(ddtId, btn){
 // ══════════════════════════════════════════════════════════
 let SENZA_TARGA_CACHE = [];
 
-async function caricaSenzaTarga(){
-  try {
-    const { data } = await _sb.from('ddt_in_arrivo')
-      .select('id, email_oggetto, email_da, email_data, targa_estratta, ddt_estratto, stato')
-      .eq('stato','da_confermare')
-      .order('email_data',{ascending:false})
-      .limit(200);
-
-    // Filtro: senza targa valida E non reso
-    const senzaTarga = (data||[]).filter(d => {
-      const t = String(d.targa_estratta||'').toUpperCase().trim();
-      const targaValida = t.length >= 4;
-      if (targaValida) return false;
-      if (d.ddt_estratto?.tipo_movimento === 'reso') return false;
-      return true;
-    });
-
-    SENZA_TARGA_CACHE = senzaTarga;
-    renderSenzaTarga();
-  } catch(e){
-    console.error('caricaSenzaTarga:', e);
-    toast('Errore caricamento DDT senza targa','err');
-  }
-}
-
 function renderSenzaTarga(){
   const card  = document.getElementById('cardSenzaTarga');
   const list  = document.getElementById('senzaTargaList');
@@ -2298,26 +2285,26 @@ function renderSenzaTarga(){
       : '';
     const telaio = d.ddt_estratto?.telaio || '';
     const numDdt = d.ddt_estratto?.numero || '';
-    const fornitore = d.ddt_estratto?.fornitore || '';
+    const fornitore = fornDdt(d.ddt_estratto);
     const righe = d.ddt_estratto?.righe || [];
-    const totVal = righe.reduce((s,r)=>s+((+r.qta||1)*(+r.prezzo_netto||0)),0);
+    const totVal = totNettoDdt(righe);
 
     // Mostro le prime 2 righe come anteprima
     const anteprima = righe.slice(0,2).map(r=>{
       const desc = String(r.descrizione||'').slice(0,50);
-      const qta = r.qta || 1;
+      const qta = qtaRiga(r);
       return `<div style="font-size:11px;color:var(--text-m);font-family:monospace">  ${qta}× ${desc}${desc.length>=50?'…':''}</div>`;
     }).join('');
     const altrePoche = righe.length > 2 ? `<div style="font-size:11px;color:var(--text-l);font-style:italic">  +${righe.length-2} altre righe…</div>` : '';
 
     return `<div class="eq-item">
       <div class="eq-meta">
-        <div class="eq-from">${ts} · ${fornitore || '—'}</div>
+        <div class="eq-from">${[ts, fornitore].filter(Boolean).join(' · ')}</div>
         <div class="eq-sogg">${d.email_oggetto || ''}</div>
         <div class="eq-info">
           ${telaio ? `<span class="eq-pill" style="font-family:monospace;font-size:10px;background:#FFF8E6;color:#806000" title="Telaio rilevato — può aiutare a identificare il veicolo">VIN ${telaio}</span>` : ''}
           ${numDdt ? `<span class="eq-pill">DDT ${numDdt}</span>` : ''}
-          <span class="eq-pill">${righe.length} righe · €${totVal.toFixed(2)}</span>
+          <span class="eq-pill">${righe.length} ${righe.length===1?'riga':'righe'} · € ${totVal.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
         </div>
         ${righeDdt(d)}
       </div>
@@ -2497,74 +2484,51 @@ let _filtroDdtAttivo = 'tutti';
 
 function filtroDdt(filtro){
   _filtroDdtAttivo = filtro;
+  const card = applicaFiltroDdt();
+  if (card) setTimeout(()=>card.scrollIntoView({behavior:'smooth', block:'start'}), 100);
+}
 
-  // Stato attivo dei bottoni
+// Ridisegna i 4 elenchi, aggiorna i contatori e tiene il filtro scelto
+// (prima, a ogni aggiornamento automatico, il filtro si perdeva e ricomparivano tutti gli elenchi).
+function applicaFiltroDdt(){
+  const filtro = _filtroDdtAttivo;
   document.querySelectorAll('.btn-filtro-ddt').forEach(b=>{
     b.classList.toggle('on', b.dataset.filtro === filtro);
   });
+  renderEmailQueue(); renderOrfani(); renderSenzaTarga(); renderDdtReso();
+  aggiornaContiFiltri();
 
-  // Mappa filtro → card da mostrare
-  const cards = {
-    'email':      document.getElementById('cardEmailQueue'),
-    'orfani':     document.getElementById('cardOrfani'),
-    'senzatarga': document.getElementById('cardSenzaTarga'),
-    'reso':       document.getElementById('cardDdtReso')
+  const elenchi = {
+    'email':      ['cardEmailQueue','emailQueueList'],
+    'orfani':     ['cardOrfani','orfaniList'],
+    'senzatarga': ['cardSenzaTarga','senzaTargaList'],
+    'reso':       ['cardDdtReso','ddtResoList']
   };
+  const vuoto = document.getElementById('ddtTuttoOk');
+  if (vuoto) vuoto.style.display = (filtro === 'tutti' && !EMAIL_QUEUE.length) ? '' : 'none';
+  if (filtro === 'tutti') return null;
 
-  if (filtro === 'tutti') {
-    // Mostra tutte: lascio che ogni render*() decida da sé se la card ha contenuti.
-    // Forzo solo la rimozione di display='none' impostato dai filtri esclusivi.
-    Object.entries(cards).forEach(([k, card])=>{
-      if (!card) return;
-      // Rimuovo eventuale display:none inline, ma chiamo subito il render
-      // che farà display:none di nuovo se la cache è vuota.
-      if (k==='email'  && typeof renderEmailQueue==='function') renderEmailQueue();
-      if (k==='orfani' && typeof renderOrfani==='function')     renderOrfani();
-      if (k==='senzatarga' && typeof renderSenzaTarga==='function') renderSenzaTarga();
-      if (k==='reso'   && typeof renderDdtReso==='function')    renderDdtReso();
-    });
-  } else {
-    // Mostra solo quella selezionata
-    Object.entries(cards).forEach(([k, card])=>{
-      if (!card) return;
-      if (k === filtro) {
-        // Forzo render per essere sicuro che mostri i contenuti
-        if (k==='email'  && typeof renderEmailQueue==='function') renderEmailQueue();
-        if (k==='orfani' && typeof renderOrfani==='function')     renderOrfani();
-        if (k==='senzatarga' && typeof renderSenzaTarga==='function') renderSenzaTarga();
-        if (k==='reso'   && typeof renderDdtReso==='function')    renderDdtReso();
-
-        // Se la card è nascosta perché vuota, la mostro lo stesso con un placeholder
-        if (card.style.display === 'none') {
-          card.style.display = '';
-          // Inietto placeholder se non già presente
-          const listId = ({
-            'email':'emailQueueList','orfani':'orfaniList',
-            'senzatarga':'senzaTargaList','reso':'ddtResoList'
-          })[k];
-          const list = document.getElementById(listId);
-          if (list && !list.querySelector('.filtro-empty')) {
-            list.innerHTML = `<div class="filtro-empty" style="padding:24px;text-align:center;color:var(--text-l);font-size:13px">Nessun DDT in questa categoria 👍</div>`;
-          }
-        }
-        // Scroll alla card
-        setTimeout(()=>card.scrollIntoView({behavior:'smooth', block:'start'}), 100);
-      } else {
-        card.style.display = 'none';
-      }
-    });
-  }
+  let scelta = null;
+  Object.entries(elenchi).forEach(([k, ids])=>{
+    const card = document.getElementById(ids[0]), list = document.getElementById(ids[1]);
+    if (!card) return;
+    if (k !== filtro) { card.style.display = 'none'; return; }
+    scelta = card;
+    if (card.style.display === 'none') {   // elenco vuoto: lo mostro lo stesso, con un avviso
+      card.style.display = '';
+      const badge = card.querySelector('.ch .badge'); if (badge) badge.textContent = '0';
+      if (list) list.innerHTML = `<div class="filtro-empty" style="padding:24px;text-align:center;color:var(--text-l);font-size:13px">Nessun DDT in questo elenco 👍</div>`;
+    }
+  });
+  return scelta;
 }
 
 function aggiornaContiFiltri(){
-  // Email: i pendenti dalla queue
-  const nEmail = (typeof EMAIL_QUEUE !== 'undefined')
-    ? EMAIL_QUEUE.filter(d=>d.stato==='da_confermare'||d.stato==='errore').length
-    : 0;
-  const nOrfani = (typeof ORFANI_CACHE !== 'undefined') ? ORFANI_CACHE.length : 0;
-  const nSenza  = (typeof SENZA_TARGA_CACHE !== 'undefined') ? SENZA_TARGA_CACHE.length : 0;
-  const nReso   = (typeof DDT_RESO_CACHE !== 'undefined') ? DDT_RESO_CACHE.length : 0;
-  const nTutti  = nEmail + nOrfani + nSenza + nReso;
+  const nEmail  = EMAIL_QUEUE.filter(d => (_catPend[d.id] || 'email') === 'email').length;
+  const nOrfani = ORFANI_CACHE.length;
+  const nSenza  = SENZA_TARGA_CACHE.length;
+  const nReso   = DDT_RESO_CACHE.length;
+  const nTutti  = EMAIL_QUEUE.length;   // ogni DDT contato una volta sola (= somma dei quattro)
 
   const set = (cls, val) => {
     document.querySelectorAll('.'+cls).forEach(el=>el.textContent = val);
@@ -2574,28 +2538,6 @@ function aggiornaContiFiltri(){
   set('cnt-senzatarga', nSenza);
   set('cnt-reso', nReso);
   set('cnt-tutti', nTutti);
-}
-
-async function caricaDdtReso(){
-  try {
-    // 1. Carico DDT pendenti con tipo_movimento=reso (BL-RCL-*)
-    const { data } = await _sb.from('ddt_in_arrivo')
-      .select('id, email_oggetto, email_data, targa_estratta, ddt_estratto, stato')
-      .eq('stato','da_confermare')
-      .order('email_data',{ascending:false})
-      .limit(200);
-
-    const resi = (data||[]).filter(d => d.ddt_estratto?.tipo_movimento === 'reso');
-    DDT_RESO_CACHE = resi;
-
-    // 2. Carico tutti i resi pendenti dalle schede
-    await caricaResiPendenti();
-
-    renderDdtReso();
-  } catch(e){
-    console.error('caricaDdtReso:', e);
-    toast('Errore caricamento DDT reso','err');
-  }
 }
 
 async function caricaResiPendenti(){
@@ -2688,9 +2630,9 @@ function renderDdtReso(){
       ? new Date(d.email_data).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'2-digit'})
       : '';
     const numDdt = d.ddt_estratto?.numero || '';
-    const fornitore = d.ddt_estratto?.fornitore || '';
+    const fornitore = fornDdt(d.ddt_estratto);
     const righe = d.ddt_estratto?.righe || [];
-    const totVal = righe.reduce((s,r)=>s+((+r.qty||+r.qta||1)*(+r.prezzo_netto||+r.prezzo||0)),0);
+    const totVal = totNettoDdt(righe);
 
     // Match per ogni riga
     const matches = righe.map(r=>trovaMatchReso(r));
@@ -2726,11 +2668,11 @@ function renderDdtReso(){
     return `<div class="eq-item" style="flex-direction:column;align-items:stretch">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;width:100%">
         <div class="eq-meta">
-          <div class="eq-from">${ts} · ${fornitore || '—'}</div>
+          <div class="eq-from">${[ts, fornitore].filter(Boolean).join(' · ')}</div>
           <div class="eq-sogg">${d.email_oggetto || ''}</div>
           <div class="eq-info">
             ${numDdt ? `<span class="eq-pill">DDT ${numDdt}</span>` : ''}
-            <span class="eq-pill">${righe.length} righe · €${totVal.toFixed(2)}</span>
+            <span class="eq-pill">${righe.length} ${righe.length===1?'riga':'righe'} · € ${totVal.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
             <span class="eq-pill" style="background:${tutteMatchate?'#D8F0DD':'#FFEACA'};color:${tutteMatchate?'#0E5A2A':'#7A4D00'}">
               ${matchOk}/${righe.length} match
             </span>
@@ -2880,18 +2822,19 @@ function caricaDDTEmail(id){
   }, 100);
 }
 
-function scartaDDTEmail(id){
+async function scartaDDTEmail(id){
   if(!confirm('Scartare questa DDT? Non verrà caricata nel sistema.')) return;
-
-  // ─── TODO SUPABASE ──────────────────────────────────────
-  // await _sb.from('ddt_in_arrivo')
-  //   .update({ stato: 'scartato' })
-  //   .eq('id', id)
-  // ────────────────────────────────────────────────────────
-
-  EMAIL_QUEUE = EMAIL_QUEUE.filter(d => d.id !== id);
-  renderEmailQueue();
-  toast('DDT scartata', 'ok');
+  try {
+    const { error } = await _sb.from('ddt_in_arrivo')
+      .update({ stato: 'scartato', confermato_at: new Date().toISOString(), confermato_da: 'scartato-a-mano' })
+      .eq('id', id);
+    if (error) throw error;
+    toast('DDT scartata', 'ok');
+  } catch(e){
+    console.error('scartaDDTEmail:', e);
+    toast('Errore: ' + (e.message||e), 'err');
+  }
+  caricaPendenti();
 }
 
 async function segnaEmailConfermata(emailId){
@@ -2906,7 +2849,7 @@ async function segnaEmailConfermata(emailId){
 
   // Rimuovi dalla lista locale
   EMAIL_QUEUE = EMAIL_QUEUE.filter(d => d.id !== emailId);
-  renderEmailQueue();
+  caricaPendenti();
 }
 
 
@@ -3119,7 +3062,7 @@ function aggArticoliSelect(){
 // ║  TAB SWITCH                                              ║
 // ╚══════════════════════════════════════════════════════════╝
 function goTab(name,btn){
-  ['ddt','mag','mov','for'].forEach(t=>{
+  ['ddt','mag','mov','for','resi'].forEach(t=>{
     document.getElementById('tab-'+t).style.display=t===name?'':'none';
   });
   document.querySelectorAll('.tab').forEach(b=>b.classList.remove('on'));
@@ -3127,6 +3070,7 @@ function goTab(name,btn){
   if(name==='mag')renderMag();
   if(name==='mov')renderMov();
   if(name==='for')renderFor();
+  if(name==='resi')renderResi();
 }
 
 // ╔══════════════════════════════════════════════════════════╗
