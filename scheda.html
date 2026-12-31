@@ -217,6 +217,15 @@ button.btn-blocked:hover{background:var(--ok)}
 .ac-targa-item .m{font-size:12px;color:var(--text-m)}
 .ac-targa-item .c{font-size:11px;color:var(--text-l);font-style:italic}
 
+/* Ricerca mentre si scrive: i suggerimenti devono uscire dal riquadro, senza essere tagliati (31/12/2026) */
+.card:has(.ac-targa-wrap){overflow:visible}
+.ac-targa-item .n{font-weight:700;font-size:14px;color:var(--text)}
+#acClienteResults,#acTargaResults{min-width:280px;right:auto;width:100%}
+#veicoliCliente{margin-top:12px;border:1px solid var(--border);border-radius:var(--rs);overflow:hidden}
+#veicoliCliente .vc-t{padding:8px 12px;font-size:13px;font-weight:700;background:var(--accent-l);color:var(--accent-d)}
+#veicoliCliente input{width:calc(100% - 24px);margin:8px 12px}
+#veicoliClienteLista{max-height:280px;overflow-y:auto}
+
 /* ── PRINT DOC ───────────────────────────────────────────── */
 #printDoc{display:none}
 @media print{#printDoc{display:block}}
@@ -507,8 +516,13 @@ button.btn-blocked:hover{background:var(--ok)}
       <div class="g3">
         <div class="field sp2">
           <label>Ragione sociale / Nome *</label>
-          <input type="text" id="cNome" placeholder="Cerca o inserisci..."
-            oninput="SL.cliente.nome=this.value;dirty();avvisoNuovoCliente()">
+          <div class="ac-targa-wrap">
+            <input type="text" id="cNome" placeholder="Scrivi il nome o la targa..." autocomplete="off" style="width:100%"
+              oninput="SL.cliente.nome=this.value;dirty();avvisoNuovoCliente();acClienteCerca(this.value)"
+              onkeydown="acClienteTasti(event)"
+              onblur="setTimeout(acClienteChiudi,200)">
+            <div class="ac-targa-results" id="acClienteResults"></div>
+          </div>
         </div>
         <div class="field">
           <label>Telefono</label>
@@ -624,6 +638,8 @@ button.btn-blocked:hover{background:var(--ok)}
             oninput="SL.km=this.value;dirty()">
         </div>
       </div>
+      <!-- Veicoli del cliente scelto: compare se la scheda non ha ancora la targa -->
+      <div id="veicoliCliente" style="display:none"></div>
       <!-- Bottone "Annulla modifica": visibile solo se c'è anagrafica a cui tornare -->
       <div id="veicoloEditActions" style="display:none;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)">
         <button class="btn btn-g btn-sm" onclick="annullaModificaVeicolo()" title="Scarta le modifiche e torna ai dati anagrafica">↩️ Annulla modifica</button>
@@ -1800,6 +1816,7 @@ function onTarga(v){
   const btnCerca = document.getElementById('btnCercaCollegati');
   if(btnCerca) btnCerca.style.display = t.length===7 ? '' : 'none';
   aggiornaTastoPromek();
+  proponiVeicoliCliente();
 
   dirty();
 }
@@ -6654,6 +6671,125 @@ function chiudiAcTarga(){
   if (box) { box.style.display = 'none'; box.innerHTML = ''; }
 }
 
+// ── Cliente o targa mentre si scrive, nel campo del cliente (Gianluca, 31/12/2026) ──
+const CAMPI_VEICOLO = 'targa, marca, modello, versione, motore, telaio, data_immatricolazione, fonte, cliente_id';
+let _acCliTimer = null, _acCliGiro = 0, _acCliVoci = [], _acCliSel = -1;
+function acClienteChiudi(){
+  clearTimeout(_acCliTimer); _acCliGiro++; _acCliVoci = []; _acCliSel = -1;
+  const b = document.getElementById('acClienteResults'); if (b) { b.style.display = 'none'; b.textContent = ''; }
+}
+function acClienteCerca(testo){
+  acClienteChiudi();
+  // via i caratteri che hanno un significato nella ricerca di Supabase
+  const parole = String(testo || '').replace(/[,()%*_"'\\]/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 5);
+  if (parole.join('').length < 2) return;
+  const giro = _acCliGiro;
+  _acCliTimer = setTimeout(async () => {
+    try {
+      let qc = _sb.from('clienti').select(CAMPI_CLIENTE);
+      // ogni parola deve comparire: più .or() di seguito valgono insieme
+      parole.forEach(p => { qc = qc.or(['ragione_sociale','cognome','nome','cf','piva'].map(c => `${c}.ilike.%${p}%`).join(',')); });
+      const targa = parole.join('').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const cercaTarga = targa.length >= 2 && targa.length <= 17;
+      const [rc, rv] = await Promise.all([
+        qc.limit(200),
+        cercaTarga ? _sb.from('veicoli_anagrafica').select(CAMPI_VEICOLO + ', clienti:cliente_id(' + CAMPI_CLIENTE + ')').ilike('targa', `%${targa}%`).limit(8) : { data: [] }
+      ]);
+      if (giro !== _acCliGiro) return;   // nel frattempo si è scritto altro
+      if (rc.error || rv.error) throw (rc.error || rv.error);
+      const p0 = parole[0].toUpperCase(), inizia = c => nomeCliente(c).toUpperCase().startsWith(p0) ? 0 : 1;
+      const clienti = (rc.data || []).sort((a,b) => inizia(a) - inizia(b) || nomeCliente(a).localeCompare(nomeCliente(b))).slice(0, 10).map(c => ({ c }));
+      const veicoli = (rv.data || []).filter(v => v.clienti || !_targaPulita()).map(v => ({ v }));
+      // se c'è una cifra si sta scrivendo una targa: i veicoli vanno per primi
+      _acCliVoci = /\d/.test(targa) ? veicoli.concat(clienti) : clienti.concat(veicoli);
+      acClienteMostra();
+    } catch(e){ console.warn('acClienteCerca:', e); }
+  }, 200);
+}
+function _rigaVeicolo(v, sotto){
+  const r = document.createElement('div'); r.className = 'ac-targa-item';
+  [['t', v.targa], ['m', [v.marca, v.modello].filter(Boolean).join(' ') || '—'], ['c', sotto]].forEach(([k, x]) => {
+    if (!x) return; const d = document.createElement('div'); d.className = k; d.textContent = x; r.append(d);
+  });
+  return r;
+}
+function acClienteMostra(){
+  const b = document.getElementById('acClienteResults'); if (!b) return;
+  b.textContent = '';
+  _acCliVoci.forEach((x, i) => {
+    let r;
+    if (x.v) r = _rigaVeicolo(x.v, nomeCliente(x.v.clienti) || 'senza cliente');
+    else {
+      r = document.createElement('div'); r.className = 'ac-targa-item';
+      const n = document.createElement('div'); n.className = 'n'; n.textContent = nomeCliente(x.c) || '—';
+      const m = document.createElement('div'); m.className = 'm'; m.textContent = [x.c.comune, x.c.piva || x.c.cf, telCliente(x.c)].filter(Boolean).join(' · ');
+      r.append(n, m);
+    }
+    r.onmousedown = e => e.preventDefault();   // il campo non perde il cursore prima del clic
+    r.onclick = () => acClienteScegli(i);
+    b.append(r);
+  });
+  b.style.display = _acCliVoci.length ? 'block' : 'none';
+}
+function acClienteTasti(e){
+  if (!_acCliVoci.length) return;
+  if (e.key === 'Escape') { acClienteChiudi(); return; }
+  if (e.key === 'Enter') { if (_acCliSel >= 0) { e.preventDefault(); acClienteScegli(_acCliSel); } return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const n = _acCliVoci.length;
+  _acCliSel = e.key === 'ArrowDown' ? (_acCliSel + 1) % n : (_acCliSel <= 0 ? n : _acCliSel) - 1;
+  [...document.getElementById('acClienteResults').children].forEach((r, i) => { r.classList.toggle('sel', i === _acCliSel); if (i === _acCliSel) r.scrollIntoView({ block:'nearest' }); });
+}
+function acClienteScegli(i){
+  const x = _acCliVoci[i]; if (!x) return;
+  acClienteChiudi();
+  _cercaPer = 'cliente';
+  // la scheda ha già la sua targa: da un altro veicolo si prende solo il cliente
+  if (x.v && (!_targaPulita() || _targaPulita() === x.v.targa)) scegliVeicoloCliente(x.v);
+  else selCliente(x.v ? x.v.clienti : x.c);
+}
+function scegliVeicoloCliente(v){
+  selezionaVeicoloAnagrafica(v);
+  const badge = document.getElementById('targaBadge'); if (badge) { badge.textContent = SL.targa; badge.style.display = 'inline-block'; }
+  if (SL.id) salvaDebounced('✓ Veicolo collegato alla scheda');
+}
+
+// Veicoli collegati al cliente scelto: si propongono finché la scheda non ha una targa
+let _vcCliente = null, _vcLista = [];
+async function proponiVeicoliCliente(){
+  const box = document.getElementById('veicoliCliente'); if (!box) return;
+  const id = SL.cliente && SL.cliente.id;
+  const serve = () => SL.cliente && SL.cliente.id === id && !_targaPulita() && !SL._anagVeicolo;
+  if (!id || !serve()) { box.style.display = 'none'; if (!id) _vcCliente = null; return; }
+  if (_vcCliente === id) { box.style.display = box.childElementCount && _vcLista.length ? '' : 'none'; return; }
+  _vcCliente = id; _vcLista = []; box.style.display = 'none'; box.textContent = '';
+  let lista = [];
+  try {
+    const { data, error } = await _sb.from('veicoli_anagrafica').select(CAMPI_VEICOLO + ', clienti:cliente_id(' + CAMPI_CLIENTE + ')').eq('cliente_id', id).order('targa').limit(500);
+    if (error) throw error;
+    lista = data || [];
+  } catch(e){ console.warn('proponiVeicoliCliente:', e); if (_vcCliente === id) _vcCliente = null; return; }
+  if (_vcCliente !== id || !lista.length) return;
+  _vcLista = lista;
+  const t = document.createElement('div'); t.className = 'vc-t';
+  t.textContent = lista.length === 1 ? 'Veicolo del cliente: tocca per usarlo' : 'Veicoli del cliente (' + lista.length + '): scegli quello della scheda';
+  const l = document.createElement('div'); l.id = 'veicoliClienteLista';
+  const riempi = q => {
+    const w = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    l.textContent = '';
+    lista.filter(v => w.every(p => [v.targa, v.marca, v.modello, v.versione].join(' ').toLowerCase().includes(p)))
+      .forEach(v => { const r = _rigaVeicolo(v, ''); r.onclick = () => scegliVeicoloCliente(v); l.append(r); });
+  };
+  box.append(t);
+  if (lista.length > 8) {
+    const f = document.createElement('input'); f.type = 'text'; f.placeholder = 'Filtra per targa o modello...'; f.autocomplete = 'off';
+    f.oninput = () => riempi(f.value); box.append(f);
+  }
+  box.append(l); riempi('');
+  if (serve()) box.style.display = '';
+}
+
 // Selezione veicolo da autocomplete: popola SL + passa in vista ProMEK
 function selezionaVeicoloAnagrafica(v){
   if (!v) return;
@@ -6767,6 +6903,7 @@ async function veicoloArrivato(p){
 
 // Mostra la vista veicolo ProMEK / nasconde edit
 function renderVeicoloAnagrafica(){
+  proponiVeicoliCliente();
   const view   = document.getElementById('veicoloView');
   const acts   = document.getElementById('veicoloActions');
   const edit   = document.getElementById('veicoloEdit');
@@ -6812,6 +6949,7 @@ function renderVeicoloAnagrafica(){
 
 // Mostra la vista cliente ProMEK / nasconde edit
 function renderClienteAnagrafica(){
+  proponiVeicoliCliente();
   const view   = document.getElementById('clienteView');
   const acts   = document.getElementById('clienteActions');
   const edit   = document.getElementById('clienteEdit');
@@ -7349,7 +7487,7 @@ function _dcRiga(d){
 
 <!-- Fattura dal gestionale (Openapi): SPENTA, si vede solo con &fattura=prova nell'indirizzo. -->
 <script src="fattura-xml.js?v=20261231a"></script>
-<script src="fattura.js?v=20261231a"></script>
+<script src="fattura.js?v=20261231b"></script>
 
 <!-- Tasto "Conferma ore" (ore segnate / ore fatturate → rapporto di rendimento). Non togliere questa riga. -->
 <script src="conferma-ore.js?v=20261231"></script>

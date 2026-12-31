@@ -5,7 +5,7 @@
    FatturaXml.genera(job, cliente, dati) → { xml, nomeFile, errori, avvisi, ... }
      job     = PromekUI.prepara(...)  (stesse righe che vanno su ProMEK)
      cliente = riga della tabella clienti
-     dati    = { trasmittente (se non è Aruba), numero, data:'AAAA-MM-GG', progressivo, veicolo:{modello,targa,km}, pagamento, iban, rea }
+     dati    = { trasmittente (se non è Aruba), numero, data:'AAAA-MM-GG', progressivo, veicolo:{modello,targa,km}, pagamento, iban }
    Con errori l'xml è null: meglio nessun file che uno scartato dallo SdI.
    Solo clienti italiani. IVA 22%, oppure job.margine = vendita a margine (serie -C): IVA non esposta,
    natura N5, art. 36 D.L. 41/1995 (come in ProMEK, schermate di Gianluca del 31/12/2026).
@@ -15,7 +15,7 @@
   var IVA = 22;
   var MARGINE = { natura:'N5', norma:'Regime del margine - art. 36 D.L. 41/1995 conv. L. 85/1995' };
   var TRASMITTENTE = '01879020517';   // Aruba PEC: lo chiede la guida di «Carica fatture»
-  var AZIENDA = { piva:'02630620207', nome:'PAGHERA AUTO S.R.L.', regime:'RF01', indirizzo:'VIA MEDOLE 81', cap:'46043', comune:'CASTIGLIONE DELLE STIVIERE', provincia:'MN' };
+  var AZIENDA = { piva:'02630620207', nome:'PAGHERA AUTO S.R.L.', regime:'RF01', rea:'267899', indirizzo:'VIA MEDOLE 81', cap:'46043', comune:'CASTIGLIONE DELLE STIVIERE', provincia:'MN' };
   var PAGAMENTI = { contanti:'MP01', assegno:'MP02', bonifico:'MP05', carta:'MP08', pos:'MP08' };
 
   var r2 = function(n){ n = Number(n) || 0; return Math.round((n + (n >= 0 ? 1e-9 : -1e-9)) * 100) / 100; };
@@ -118,7 +118,6 @@
     if(totale <= 0) errori.push('Il totale è zero');
     var mp = dati.pagamento ? PAGAMENTI[dati.pagamento] : '';
     if(dati.pagamento && !mp) errori.push('Modalità di pagamento non prevista: ' + dati.pagamento);
-    if(!dati.rea) avvisi.push('Manca il numero REA di Paghera Auto');
     var esito = { xml:null, nomeFile:null, imponibile:imponibile, imposta:imposta, totale:totale, errori:errori, avvisi:avvisi };
     if(errori.length) return esito;
 
@@ -136,7 +135,7 @@
       g('CedentePrestatore',
         g('DatiAnagrafici', g('IdFiscaleIVA', t('IdPaese', 'IT') + t('IdCodice', AZIENDA.piva)) + t('CodiceFiscale', AZIENDA.piva) + g('Anagrafica', t('Denominazione', AZIENDA.nome)) + t('RegimeFiscale', AZIENDA.regime)) +
         g('Sede', t('Indirizzo', AZIENDA.indirizzo) + t('CAP', AZIENDA.cap) + t('Comune', AZIENDA.comune) + t('Provincia', AZIENDA.provincia) + t('Nazione', 'IT')) +
-        (dati.rea ? g('IscrizioneREA', t('Ufficio', 'MN') + t('NumeroREA', dati.rea) + t('CapitaleSociale', '150000.00') + t('StatoLiquidazione', 'LN')) : '')) + cl.xml);
+        g('IscrizioneREA', t('Ufficio', 'MN') + t('NumeroREA', AZIENDA.rea) + t('CapitaleSociale', '150000.00') + t('SocioUnico', 'SM') + t('StatoLiquidazione', 'LN'))) + cl.xml);
     var corpo = g('FatturaElettronicaBody',
       g('DatiGenerali', g('DatiGeneraliDocumento', t('TipoDocumento', 'TD01') + t('Divisa', 'EUR') + t('Data', dati.data) + t('Numero', dati.numero) + t('ImportoTotaleDocumento', f2(totale)) + t('Causale', causale))) +
       g('DatiBeniServizi', linee + g('DatiRiepilogo', t('AliquotaIVA', f2(aliq)) + (job.margine ? t('Natura', MARGINE.natura) : '') + t('ImponibileImporto', f2(imponibile)) + t('Imposta', f2(imposta)) + (job.margine ? t('RiferimentoNormativo', MARGINE.norma) : t('EsigibilitaIVA', 'I')))) +
