@@ -494,6 +494,9 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     if(!r.data || !r.data.session){
       var next = encodeURIComponent(location.pathname.split('/').pop() + location.search);
       location.replace('login.html?next=' + next);
+    } else {
+      // venditori (Matteo, Andrea): solo noleggio e preconsegna, quindi vanno alla loro pagina di partenza (31/12/2026)
+      _sb.rpc('ufficio_completo').then(function(u){ if(u && u.data === false) location.replace('avvio.html'); });
     }
   });
   _sb.auth.onAuthStateChange(function(ev){
