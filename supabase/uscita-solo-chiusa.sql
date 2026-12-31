@@ -1,0 +1,6 @@
+-- 31/12/2026 (Gianluca): un veicolo non si può segnare «Uscito» finché la sua scheda non è chiusa (non ha il suffisso).
+-- Applicato sul database il 31/12/2026 con la migrazione `uscita_solo_scheda_chiusa`.
+-- ing_esce: se la scheda collegata all'ingresso ha `tipo` vuoto risponde ok=false, aperta=true, con il messaggio da mostrare.
+-- ing_giro: tra gli «usciti» del giro piazzale esce solo chi ha la scheda chiusa.
+-- «Registrato per sbaglio» (ing_annulla) non cambia.
+-- Il testo completo delle due funzioni è nel database (pg_get_functiondef) e nella migrazione.

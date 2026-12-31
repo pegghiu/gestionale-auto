@@ -153,6 +153,8 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .sc-dentro{flex:none;border:1.5px solid #1A1A1A;background:#FFF;color:#1A1A1A;border-radius:999px;padding:2px 9px;font:600 12px inherit;font-family:inherit;white-space:nowrap;cursor:pointer}
 .sc-dentro{min-width:76px;text-align:center}
 .sc-dentro:hover,.sc-dentro.pronto{background:#1A1A1A;color:#FFF}
+/* 31/12/2026: scheda ancora aperta = «Uscito» bloccato */
+.sc-dentro.bloccato,.sc-dentro.bloccato:hover{border-color:#C9C4BC;background:#F4F2EE;color:#9A958C;cursor:not-allowed}
 .note-cell .sc-riga:first-child{width:100%;min-width:0}
 .sc-cell.note-cell .sc-riga .note-text{min-width:0;flex:1;white-space:normal}
 .sez-lista{font-size:16px;font-weight:700;margin:18px 0 8px} .sez-lista:first-child{margin-top:0} .sez-lista span{font-weight:400;font-size:13px;color:var(--text-m);margin-left:6px}
@@ -236,7 +238,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
   <!-- LEGENDA COLORI RIGHE -->
   <div class="legenda-colori" id="legendaColori">
     <span><i style="background:#FDE4EC"></i>Aperta (senza suffisso)</span>
-    <span><b class="sc-conclusa" style="cursor:default">✔ CONCLUSA</b>aperta, ma i ragazzi hanno segnato il lavoro concluso (segnato per errore? doppio clic sulla ✕ accanto)</span>
+    <span><b class="sc-conclusa" style="cursor:default">✔ CONCLUSA</b>scheda chiusa con il veicolo ancora in officina; oppure aperta, ma i ragazzi hanno segnato il lavoro concluso (con la ✕ accanto: segnato per errore? doppio clic sulla ✕)</span>
     <span><i style="background:#E1F4E5"></i>Suffisso assegnato</span>
     <span><i style="background:#DDEBFB"></i>Noleggio</span>
     <span><i style="background:#FFF4BF"></i>Vendite</span>
@@ -411,7 +413,9 @@ async function caricaEsiti(){
   } catch(e){ console.warn('lavori conclusi (non critico):', e); }
 }
 function esitoPillola(s){
-  const e = !s.tipo && ESITI[s.id]; if (!e || !e.concluso) return '';
+  // 31/12/2026 (Gianluca): l'etichetta anche sulle schede già chiuse con il veicolo ancora in officina (senza ✕: lì non c'è niente da togliere)
+  if (s.tipo) return IN_OFFICINA[s.id] ? `<span class="sc-conclusa" title="Scheda chiusa: il veicolo è ancora in officina, si può segnare «Uscito»">✔ CONCLUSA</span>` : '';
+  const e = ESITI[s.id]; if (!e || !e.concluso) return '';
   let q = ''; try { q = new Date(e.quando).toLocaleString('it-IT', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:'Europe/Rome' }); } catch(x){}
   return `<span class="sc-conclusa" title="${docPkEsc((e.chi || 'In officina') + ' ha segnato «lavoro concluso»' + (q ? ' il ' + q : '') + ': la scheda è da chiudere')}">✔ CONCLUSA</span><button type="button" class="sc-conclusa-x" title="Segnato per errore? Doppio clic per togliere «conclusa»: le ore restano" aria-label="Togli conclusa" onclick="togliConclusa('${s.id}',event)">✕</button>`;
 }
@@ -442,6 +446,11 @@ async function caricaInOfficina(){
     ((data && data.veicoli) || []).forEach(v => { if (v.scheda_id) m[v.scheda_id] = { id: v.id, targa: v.targa, dal: String(v.entrato || '').slice(0, 5), dalIso: giornoRoma(Date.now() - (Number(v.giorni) || 0) * 86400000) }; });
     IN_OFFICINA = m;
   } catch(e){ console.warn('veicoli in officina (non critico):', e); }
+}
+// 31/12/2026 (Gianluca): niente «Uscito» finché la scheda non è chiusa. Lo rifiuta anche il database (ing_esce).
+function uscitaBloccata(e){
+  if (e) { e.preventDefault(); e.stopPropagation(); }
+  toast('Scheda ancora aperta: prima chiudila (suffisso), poi segna «Uscito»', 'err');
 }
 async function segnaUscito(schedaId, e){
   if (e) { e.preventDefault(); e.stopPropagation(); }
@@ -797,7 +806,7 @@ function renderLista(){
     const ordIn   = (a,b) => gruppo(a) - gruppo(b) || (a.tipo ? 1 : 0) - (b.tipo ? 1 : 0) || perData(dIngresso)(a,b);   // dentro ogni gruppo prima le aperte (le -Y sono chiuse)
     const rigaIn  = s => rigaScheda(s, { data: dIngresso(s), tit: IN_OFFICINA[s.id] ? 'data di ingresso del veicolo' : 'veicolo non passato dal registro ingressi: data di inserimento della scheda' });
     const rigaOut = s => rigaScheda(s, { data: dChiusura(s), tit: s.chiusaAt ? 'data di chiusura della scheda' : 'scheda senza data di chiusura: data della scheda' });
-    lista.innerHTML = blocco('In officina', 'doppio clic su «Uscito» quando il veicolo va via', inOff.slice().sort(ordIn), 'Ingresso', rigaIn)
+    lista.innerHTML = blocco('In officina', 'doppio clic su «Uscito» quando il veicolo va via (solo a scheda chiusa)', inOff.slice().sort(ordIn), 'Ingresso', rigaIn)
                     + blocco('Consegnate', '', schede.filter(s => !dentro(s)).sort(perData(dChiusura)), 'Chiusura', rigaOut);
   }
 
@@ -944,7 +953,7 @@ function rigaScheda(s, dl){     // dl = { data, tit }: data da mostrare in quest
       <div style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${veicolo || '—'}</div>
     </div>
     <div class="sc-cell note-cell">
-      <div class="sc-riga" style="justify-content:space-between">${esitoPillola(s)}<span class="note-text">${s.note || '—'}</span>${IN_OFFICINA[s.id] ? `<span class="sc-riga" style="flex:none;font-size:12px;color:var(--text-m)">dal ${IN_OFFICINA[s.id].dal}<button type="button" class="sc-dentro" onclick="segnaUscito('${s.id}',event)" title="Doppio clic quando il veicolo esce dall'officina">Uscito</button></span>` : ''}</div>
+      <div class="sc-riga" style="justify-content:space-between">${esitoPillola(s)}<span class="note-text">${s.note || '—'}</span>${IN_OFFICINA[s.id] ? `<span class="sc-riga" style="flex:none;font-size:12px;color:var(--text-m)">dal ${IN_OFFICINA[s.id].dal}${s.tipo ? `<button type="button" class="sc-dentro" onclick="segnaUscito('${s.id}',event)" title="Doppio clic quando il veicolo esce dall'officina">Uscito</button>` : `<button type="button" class="sc-dentro bloccato" onclick="uscitaBloccata(event)" title="Scheda ancora aperta: l'uscita si segna solo dopo averla chiusa">Uscito</button>`}</span>` : ''}</div>
     </div>
     <div class="sc-cell" style="align-items:flex-end">
       <div class="sc-tot">${s.tot>0?fmt(s.tot):'—'}</div>${s.quotaV > 0 ? `<div class="sc-div" title="Pagamento diviso: il cliente paga ${fmt(s.totCli||0)} IVA compresa, a carico di Vendite ${fmt(s.quotaV)} + IVA">➗ cliente ${fmt(s.totCli||0)}<br>Vendite ${fmt(s.quotaV)}</div>` : ''}

@@ -79,6 +79,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
 .vei .azioni{display:flex;gap:8px;flex-wrap:wrap}
 .vei button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:600}
 .vei button.via{color:var(--bad)}
+.vei button.via.no{color:#9A958C;border-style:dashed}
 .vei a.az{display:inline-flex;align-items:center;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:600;text-decoration:none}
 .vei a.az.pri{background:var(--accent);border-color:var(--accent);color:#FFF}
 .vei details.altro{flex:1 1 100%}
@@ -792,7 +793,9 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
                + (v.chiusa ? '' : '<button type="button" data-mod="' + v.id + '">Modifica ingresso</button>')
                + '<details class="altro"><summary>Altro</summary><div class="azioni">'
                + '<a class="az" href="storico-officina.html?targa=' + tq + '">Storico del veicolo</a>'
-               + '<button type="button" class="via" data-esce="' + v.id + '">Uscito</button>'
+               // 31/12/2026 (Gianluca): «Uscito» solo a scheda chiusa; lo rifiuta anche il database
+               + (v.chiusa ? '<button type="button" class="via" data-esce="' + v.id + '">Uscito</button>'
+                           : '<button type="button" class="via no" data-noesce="1">Uscito (scheda da chiudere)</button>')
                + (ufficio && v.foto ? '<button type="button" data-foto="' + esc(v.foto) + '">Foto</button>' : '')
                + (v.mio || ufficio ? '<button type="button" data-annulla="' + v.id + '">Registrato per sbaglio</button>' : '')
                + '</div></details>';
@@ -850,6 +853,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.mod !== undefined){ modId = b.dataset.mod; disegna(); if (modId) $('mod-targa').focus(); return; }
     if (b.dataset.g){ giro[b.dataset.id] = giro[b.dataset.id] === b.dataset.g ? undefined : b.dataset.g; disegna(); return; }
+    if (b.dataset.noesce){ toast('La scheda è ancora aperta: prima la chiude l\'ufficio, poi si segna «Uscito».'); return; }
     if (b.dataset.esce){
       const id = b.dataset.esce, v = (dati.veicoli || []).find(x => x.id === id);
       b.disabled = true;
