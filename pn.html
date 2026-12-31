@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Paghera Auto</title>
+<meta name="robots" content="noindex">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Helvetica Neue',Arial,sans-serif;background:#EDEBE6;color:#1A1A1A;font-size:14px;line-height:1.45}
+[hidden]{display:none!important}
+.hdr{background:#1A1A1A;color:#FFF;padding:12px 24px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.hdr b{font-size:16px;margin-right:auto}
+.hdr a{color:#FFF;font-size:13px;text-decoration:none;opacity:.8}
+button{font:600 14px inherit;font-family:inherit;padding:10px 16px;border-radius:6px;border:1px solid #DEDAD4;background:#FFF;color:#1A1A1A;cursor:pointer;min-height:40px}
+button.pri{background:#E85A00;border-color:#E85A00;color:#FFF}
+button:disabled{opacity:.5;cursor:default}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 60px}
+.box{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:14px 18px;margin-bottom:14px}
+.filtri{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end}
+.filtri label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#706C65;font-weight:600}
+.filtri input[type=date],.filtri select{font:15px inherit;font-family:inherit;padding:8px 10px;border:1px solid #DEDAD4;border-radius:6px;background:#FFF;min-height:40px}
+.filtri .sp{flex-direction:row;align-items:center;gap:8px;font-size:14px;color:#1A1A1A;font-weight:400;min-height:40px;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;accent-color:#E85A00}
+.somme{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.somme div{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:12px 16px}
+.somme small{display:block;font-size:12px;color:#706C65;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.somme b{font-size:22px;font-variant-numeric:tabular-nums}
+.somme .v b{color:#1F7A35}
+.auto{font-size:11px;color:#706C65}
+h1{font-size:20px;margin-bottom:4px}
+.sotto{color:#706C65;font-size:13px}
+.tab{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;color:#706C65;border-bottom:2px solid #BBB;padding:6px 8px;white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid #EEE;vertical-align:top}
+.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.sub td{background:#FFF8E6;font-weight:700;border-bottom:2px solid #E0B400}
+tr.tot td{background:#1A1A1A;color:#FFF;font-weight:800;font-size:14px}
+td a{color:#C04800;font-weight:700;text-decoration:none;font-family:monospace;font-size:14px}
+.err{background:#FBE9E9;border-color:#E3B4B4;color:#8C1D1D}
+.solo-stampa{display:none}
+@page{size:A4 portrait;margin:10mm}
+@media print{
+  body{background:#FFF;font-size:10pt}.hdr,.no-print{display:none!important}.solo-stampa{display:block;margin-bottom:4mm}
+  .wrap{max-width:none;padding:0}.box{border:0;padding:0;margin:0 0 4mm}.somme div{border:1px solid #999;padding:2mm 3mm}.somme b{font-size:13pt}
+  table{font-size:9pt}thead{display:table-header-group}tr{break-inside:avoid}td a{color:#000}
+  tr.tot td{background:#FFF;color:#000;border-top:2px solid #000}tr.sub td{background:#FFF;border-bottom:1px solid #000}
+}
+</style>
+</head>
+<body hidden>
+<!-- PRIMA NOTA CONTANTI (31/12/2026, chiesta da Gianluca): gli incassi in contanti delle schede.
+     Entrano: i pagamenti in contanti segnati nel riquadro «Pagamenti» della scheda (acconti delle -CAA, saldi,
+     pagamento automatico del -CP) e, per le schede -CP senza nessun pagamento segnato, il totale della scheda
+     con la data di chiusura (regola: -CP = pagata in contanti quel giorno). Per ora solo entrate dalle schede.
+     RISERVATA (Gianluca, 31/12/2026): si apre solo con l'accesso personale di Gianluca (elenco SOLO qui sotto); con
+     qualsiasi altro accesso la pagina resta vuota e rimanda alla lista schede. Nome del file e titolo sono anonimi
+     apposta. Attenzione: è un blocco della pagina, non dei dati: i singoli pagamenti restano visibili dentro le schede. -->
+<div class="hdr"><a href="schede.html">‹ Lista schede</a><b>Prima nota contanti</b>
+  <button id="excel" type="button" disabled>⬇ Esporta in Excel</button>
+  <button id="stampa" class="pri" type="button" disabled>🖨 Stampa</button>
+</div>
+<div class="wrap">
+  <div class="solo-stampa"><h1>Paghera Auto SRL — Prima nota contanti</h1><div class="sotto" id="periodo-stampa"></div></div>
+  <div class="box filtri no-print">
+    <label>Dal<input type="date" id="dal"></label>
+    <label>Al<input type="date" id="al"></label>
+    <button id="cerca" class="pri" type="button">Aggiorna</button>
+  </div>
+  <div id="stato" class="box sotto" role="status">Carico…</div>
+  <div class="somme" id="somme" hidden></div>
+  <div class="box tab" id="tab" hidden style="margin-top:14px"></div>
+  <div class="sotto no-print">Entrano gli incassi in contanti delle schede: quelli segnati con il tasto «Pagamenti» (acconti delle -CAA, saldi) e le schede -CP, che valgono come pagate in contanti il giorno in cui prendono il -CP. Gli importi sono IVA compresa. Pagamenti con POS, bonifico o assegno non entrano.</div>
+</div>
+<script>
+const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
+const SOLO = ['pegghiu@gmail.com'];   // accessi che possono aprire questa pagina (stesso elenco in schede.html, icona)
+const $ = i => document.getElementById(i);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const eur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
+const gg = iso => String(iso || '').slice(0, 10).split('-').reverse().join('/');
+const giornoRoma = t => { try { const d = new Date(t); return isNaN(d.getTime()) ? '' : d.toLocaleDateString('sv-SE', { timeZone:'Europe/Rome' }); } catch(e){ return ''; } };
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const numOrd = n => { const m = String(n).match(/^(\d+)\/(\d+)/); return m ? m[1] * 1000000 + Number(m[2]) : 0; };
+let righe = [], altri = {};
+const METODI = { pos:'POS / carta', bonifico:'Bonifico', assegno:'Assegno', altro:'Altro' };
+
+function stato(t, err){ $('stato').textContent = t || ''; $('stato').hidden = !t; $('stato').className = 'box sotto' + (err ? ' err' : ''); }
+
+// Dalle schede ai movimenti di cassa. Funzione senza pagina, così si può provare da sola.
+function movimenti(schede, dal, al){
+  const out = [], altriM = {};
+  (schede || []).forEach(s => {
+    if (s.tipo === 'S') return;                                   // i preventivi non incassano
+    const dovuto = r2(s.totale_cliente != null ? s.totale_cliente : s.totale);
+    const base = { id:s.id, numero:s.numero || '', targa:String(s.targa || '').toUpperCase(), cliente:s.cliente_nome || '', tipo:s.tipo || '', doc:s.doc_promek || '' };
+    const pag = (Array.isArray(s.pagamenti) ? s.pagamenti : []).filter(p => p && Number(p.importo) > 0)
+      .map(p => ({ giorno:String(p.data || '').slice(0, 10), importo:r2(p.importo), metodo:p.metodo || 'altro', nota:p.nota || '', auto:p.auto || '' }))
+      .sort((a, b) => a.giorno.localeCompare(b.giorno));
+    if (!pag.length) {
+      // -CP senza pagamenti segnati (chiuse prima della regola, o da un'altra pagina): tutta in contanti il giorno del -CP
+      if (s.tipo === 'CP' && dovuto > 0) {
+        const g = giornoRoma(s.chiusa_at) || String(s.data || '').slice(0, 10);
+        if (g >= dal && g <= al) out.push({ ...base, giorno:g, importo:dovuto, cosa:'Saldo', nota:'', da:'dal -CP' });
+      }
+      return;
+    }
+    let cum = 0;
+    pag.forEach(p => {
+      cum = r2(cum + p.importo);
+      if (p.giorno < dal || p.giorno > al) return;
+      if (p.metodo !== 'contanti') { const m = METODI[p.metodo] ? p.metodo : 'altro'; altriM[m] = r2((altriM[m] || 0) + p.importo); return; }
+      out.push({ ...base, giorno:p.giorno, importo:p.importo, cosa: dovuto > 0 && cum >= dovuto - 0.005 ? 'Saldo' : 'Acconto', nota:p.nota, da: p.auto === 'CP' ? 'dal -CP' : '' });
+    });
+  });
+  out.sort((a, b) => a.giorno.localeCompare(b.giorno) || numOrd(a.numero) - numOrd(b.numero));
+  return { righe: out, altri: altriM };
+}
+
+async function carica(){
+  const dal = $('dal').value, al = $('al').value;
+  if (!dal || !al || dal > al){ stato('Controlla le due date.', true); return; }
+  stato('Carico…'); $('somme').hidden = true; $('tab').hidden = true; $('excel').disabled = $('stampa').disabled = true;
+  try {
+    const leggi = filtro => filtro(_sb.from('rapportini')
+      .select('id, numero, tipo, data, chiusa_at, targa, cliente_nome, totale, totale_cliente, doc_promek, pagamenti:riepilogo_override->pagamenti')
+      .not('stato', 'in', '("prova","eliminata")')).limit(5000);
+    // tutte le schede con un pagamento segnato, più le -CP; se il filtro sul riepilogo non passa, almeno le -CP e le -CAA
+    let r = await leggi(q => q.or('tipo.eq.CP,riepilogo_override->pagamenti.not.is.null'));
+    if (r.error) r = await leggi(q => q.in('tipo', ['CP', 'CAA']));
+    if (r.error) throw r.error;
+    const data = r.data;
+    const m = movimenti(data, dal, al); righe = m.righe; altri = m.altri;
+    disegna();
+  } catch(e){ stato('Dati non letti: ' + (e.message || e) + '. Se continua, rientra nel gestionale e riprova.', true); }
+}
+
+function disegna(){
+  const periodo = 'Dal ' + gg($('dal').value) + ' al ' + gg($('al').value);
+  $('periodo-stampa').textContent = periodo;
+  const altriTxt = Object.keys(METODI).filter(k => altri[k]).map(k => METODI[k] + ' ' + eur(altri[k])).join(' · ');
+  if (!righe.length){ stato('Nessun incasso in contanti nel periodo. ' + periodo + '.' + (altriTxt ? ' Incassi non in contanti: ' + altriTxt + '.' : '')); $('somme').hidden = true; $('tab').hidden = true; $('excel').disabled = $('stampa').disabled = true; return; }
+  const tot = r2(righe.reduce((a, x) => a + x.importo, 0));
+  $('somme').innerHTML = '<div><small>Movimenti</small><b>' + righe.length + '</b></div><div class="v"><small>Entrate in contanti</small><b>' + eur(tot) + '</b></div>'
+    + (altriTxt ? '<div><small>Fuori dalla prima nota</small><span class="sotto">' + esc(altriTxt) + '</span></div>' : '');
+  let corpo = '', giorno = '', sub = 0, n = 0, prog = 0;
+  const chiudi = () => { if (giorno && n > 1) corpo += '<tr class="sub"><td colspan="5">Totale del ' + esc(gg(giorno)) + '</td><td class="r">' + eur(sub) + '</td><td colspan="2"></td></tr>'; };
+  righe.forEach(x => {
+    if (x.giorno !== giorno){ chiudi(); giorno = x.giorno; sub = 0; n = 0; }
+    sub = r2(sub + x.importo); n++; prog = r2(prog + x.importo);
+    corpo += '<tr><td>' + esc(gg(x.giorno)) + '</td><td><a href="scheda.html?id=' + encodeURIComponent(x.id) + '">' + esc(x.numero) + '</a></td><td><b>' + esc(x.targa) + '</b></td><td>' + esc(x.cliente) + '</td><td>' + esc(x.cosa) + (x.da ? ' <span class="auto">(' + esc(x.da) + ')</span>' : '') + (x.nota ? '<br><span class="sotto">' + esc(x.nota) + '</span>' : '') + '</td><td class="r"><b>' + eur(x.importo) + '</b></td><td class="r">' + eur(prog) + '</td><td>' + (x.doc ? esc(x.doc) : '<span style="color:#B82020">da fare</span>') + '</td></tr>';
+  });
+  chiudi();
+  $('tab').innerHTML = '<table><thead><tr><th>Data</th><th>Scheda</th><th>Targa</th><th>Cliente</th><th>Movimento</th><th class="r">Entrata</th><th class="r">Progressivo</th><th>Documento ProMEK</th></tr></thead><tbody>'
+    + corpo + '<tr class="tot"><td colspan="5">TOTALE CONTANTI — ' + esc(periodo) + '</td><td class="r">' + eur(tot) + '</td><td colspan="2"></td></tr></tbody></table>';
+  stato(''); $('somme').hidden = false; $('tab').hidden = false; $('excel').disabled = $('stampa').disabled = false;
+}
+
+// File per Excel: punto e virgola e numeri con la virgola, così Excel lo apre già in colonne
+function esporta(){
+  const n = v => r2(v).toFixed(2).replace('.', ','), c = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const out = [['Data', 'Scheda', 'Targa', 'Cliente', 'Movimento', 'Nota', 'Entrata contanti', 'Documento ProMEK'].map(c).join(';')];
+  righe.forEach(x => out.push([c(gg(x.giorno)), c(x.numero), c(x.targa), c(x.cliente), c(x.cosa + (x.da ? ' (' + x.da + ')' : '')), c(x.nota), n(x.importo), c(x.doc)].join(';')));
+  const blob = new Blob(['\uFEFF' + out.join('\r\n')], { type:'text/csv;charset=utf-8' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'pn_' + $('dal').value + '_' + $('al').value + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+if (typeof document !== 'undefined' && document.getElementById('cerca')) (async function(){
+  const oggi = giornoRoma(Date.now());
+  $('dal').value = oggi.slice(0, 8) + '01'; $('al').value = oggi;
+  $('cerca').addEventListener('click', carica);
+  ['dal', 'al'].forEach(i => $(i).addEventListener('change', carica));
+  $('stampa').addEventListener('click', () => window.print());
+  $('excel').addEventListener('click', esporta);
+  let s = null; try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
+  if (!s){ location.replace('login.html?next=' + encodeURIComponent('pn.html')); return; }
+  if (!SOLO.includes(String((s.user && s.user.email) || '').toLowerCase())){ location.replace('schede.html'); return; }
+  document.body.hidden = false;
+  carica();
+})();
+</script>
+</body>
+</html>

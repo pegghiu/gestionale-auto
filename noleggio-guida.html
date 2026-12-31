@@ -73,6 +73,9 @@ h1{font-size:26px;font-weight:800;letter-spacing:-.01em;line-height:1.15}
 .vuoto{text-align:center;color:var(--muted);padding:14px 8px;border:1px dashed var(--line);border-radius:14px;font-size:15px}
 .link{color:var(--accent-d);font-size:15px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;text-decoration:underline;cursor:pointer;width:100%}
 .elenco{display:flex;flex-direction:column;gap:8px}
+.mini{font-size:14px;color:var(--muted)}
+.mini.ok{color:var(--ok);font-weight:700}
+.mini.no{color:var(--warn);font-weight:700}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1A1A1A;color:#FFF;border-radius:10px;padding:12px 18px;z-index:80;max-width:92vw;font-size:16px}
 </style>
 </head>
@@ -181,9 +184,56 @@ const _pronto = new Promise(function(ok){
                { nome:'Master', corrispondenze:['master'], giorno:90, settimana:500, mese:1200, weekend:140, km_giorno:100, km_settimana:500, km_mese:1500, km_weekend:200 }],
       bookings:[
         fromRow({ id:'d1', car_id:'car04', cliente:'Rossi Mario', tel:'333 1234567', dal:t, ora_dal:'09:00', al:addDays(t, 2), ora_al:'18:00', stato:'confermata', dati:{} }),
-        fromRow({ id:'d2', car_id:'car02', cliente:'Edil Bianchi SRL', tipo_cliente:'azienda', tel:'0376 111222', dal:addDays(t, -4), ora_dal:'08:30', al:t, ora_al:'18:00', stato:'ritirata', dati:{ kmOut:45200, fuelOut:'Pieno', kmLimite:100, kmPer:'giorno', conducenti:[{ nome:'Bianchi Luca', cf:'BNCLCU80A01F205X' }] } }),
+        fromRow({ id:'d2', car_id:'car02', cliente:'Edil Bianchi SRL', tipo_cliente:'azienda', tel:'0376 111222', dal:addDays(t, -4), ora_dal:'08:30', al:t, ora_al:'18:00', stato:'ritirata', dati:{ kmOut:45200, fuelOut:'Pieno', kmLimite:100, kmPer:'giorno', conducenti:[{ nome:'Bianchi Luca', cf:'BNCLCU80A01F205X', natoIl:'1980-01-01', natoA:'Mantova', resVia:'Via Roma', resComune:'Medole', patente:'MN1234567A', patenteScad:'2031-05-01', docTipo:'Passaporto', docNumero:'YA1234567', docScad:'2030-02-01', patImg:'x' }] } }),
+        fromRow({ id:'d0', car_id:'car10', cliente:'Gialli Sara', tel:'340 1010101', dal:addDays(t, -60), ora_dal:'09:00', al:addDays(t, -55), ora_al:'18:00', stato:'chiusa', dati:{ conducenti:[{ nome:'Gialli Sara', cf:'GLLSRA85A41F205X', natoIl:'1985-01-01', natoA:'Brescia', resVia:'Via Po', resComune:'Guidizzolo', patente:'BS7654321B', patenteScad:'2031-11-30', docTipo:'Permesso di soggiorno', docNumero:'I12345678', docScad:'2027-01-03', altriDoc:['y'] }] } }),
         fromRow({ id:'d3', car_id:'car10', cliente:'Verdi Anna', tel:'347 7654321', dal:addDays(t, 5), ora_dal:'10:00', al:addDays(t, 12), ora_al:'10:00', stato:'opzione', dati:{} })]
     };
+  }
+
+  // ---------- dati del cliente: cosa c'è e cosa manca ----------
+  const CAMPI_COND = ['nome','tel','cf','natoIl','natoA','natoProv','resVia','resCivico','resComune','resCap','resProv','patente','patCat','patenteDa','patenteData','patenteScad','docTipo','docNumero','docScad'];
+  const itG = k => k ? String(k).slice(0, 10).split('-').reverse().join('/') : '';
+  // c = dati di chi guida; fino = giorno di riconsegna (la patente deve valere fino a lì); foto = true se i documenti sono arrivati dal modulo
+  function valuta(c, fino, foto){
+    const m = []; c = c || {};
+    if (!c.nome) m.push('nome e cognome');
+    if (!/^[A-Za-z0-9]{16}$/.test(String(c.cf || '').trim())) m.push('codice fiscale');
+    if (!c.natoIl || !c.natoA) m.push('data e luogo di nascita');
+    if (!c.resVia || !c.resComune) m.push('indirizzo di residenza');
+    if (!c.patente) m.push('numero della patente');
+    if (!c.patenteScad) m.push('scadenza della patente');
+    else if (fino && String(c.patenteScad).slice(0, 10) < fino) m.push('patente valida (scadenza ' + itG(c.patenteScad) + ')');
+    // documento d'identità: carta d'identità, passaporto o permesso di soggiorno, con la scadenza
+    const qualeDoc = c.docTipo === 'Passaporto' ? 'passaporto' : c.docTipo === 'Permesso di soggiorno' ? 'permesso di soggiorno' : 'carta d\'identità';
+    if (!c.docScad) m.push('scadenza del documento d\'identità (carta d\'identità, passaporto o permesso di soggiorno)');
+    else if (fino && String(c.docScad).slice(0, 10) < fino) m.push(qualeDoc + ' valid' + (c.docTipo && c.docTipo.indexOf('Carta') !== 0 ? 'o' : 'a') + ' (scadenza ' + itG(c.docScad) + ')');
+    const doc = !!foto || !!c.docDa || (c.patImg && c.patImg !== '[]') || (Array.isArray(c.altriDoc) && c.altriDoc.length > 0);
+    if (!doc) m.push('foto di patente e documento d\'identità');
+    return { completo:m.length === 0, mancano:m, foto:!!doc, qualcosa:CAMPI_COND.some(k => k !== 'nome' && k !== 'tel' && c[k]) };
+  }
+  const condDi = b => (b && b.dati && Array.isArray(b.dati.conducenti) && b.dati.conducenti[0]) || null;
+  const statoDati = b => valuta(condDi(b), b.al, !!(b.dati && b.dati.datiClienteIl));
+  // clienti già visti nel noleggio: per ogni nome tengo la prenotazione più recente che ha i dati di chi guida
+  function notiNoleggio(testo){
+    const s = stretto(testo); if (s.length < 3) return [];
+    const per = {};
+    bookings.forEach(b => {
+      const c = condDi(b), chiave = norm(b.cliente).trim(); if (!chiave) return;
+      if (!stretto([b.cliente, b.tel, b.tel2, c && c.nome, c && c.cf].join(' ')).includes(s)) return;
+      const v = per[chiave];
+      if (!v || (!!c && !condDi(v)) || (!!c === !!condDi(v) && b.dal > v.dal)) per[chiave] = b;
+    });
+    return Object.values(per).sort((a, b) => String(b.dal).localeCompare(String(a.dal))).slice(0, 5);
+  }
+  // clienti dell'officina (anagrafica del gestionale): solo nome, telefono, codice fiscale e indirizzo
+  async function notiOfficina(testo){
+    const parole = norm(testo).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(x => x.length >= 3); if (!parole.length) return [];
+    if (DEMO) return /bru/.test(norm(testo)) ? [{ ragione_sociale:'', nome:'Carla', cognome:'Bruni', cellulare:'338 5550000', cf:'BRNCRL75A41F205Z', indirizzo:'Via Roma 3', comune:'Castiglione delle Stiviere', cap:'46043', provincia:'MN', tipo:'privato' }] : [];
+    const lunga = parole.slice().sort((a, b) => b.length - a.length)[0], num = /^\d+$/.test(lunga);
+    const campi = num ? ['telefono', 'cellulare', 'piva'] : ['ragione_sociale', 'cognome', 'nome'];
+    const r = await _sb.from('clienti').select('ragione_sociale,nome,cognome,telefono,cellulare,cf,piva,codice_sdi,pec,indirizzo,cap,comune,provincia,email,tipo').or(campi.map(k => k + '.ilike.*' + lunga + '*').join(',')).limit(40);
+    if (r.error) return [];
+    return (r.data || []).filter(x => { const t = norm([x.ragione_sociale, x.cognome, x.nome, x.telefono, x.cellulare, x.piva].join(' ')); return parole.every(w => t.includes(w)); }).slice(0, 5);
   }
 
   // ---------- listino ----------
@@ -240,7 +290,7 @@ const _pronto = new Promise(function(ok){
 
   // --- nuova prenotazione, passo 1: quando ---
   function vN1(){
-    if (!N){ const t = oggi(); N = { dal:t, oraDal:'09:00', al:t, oraAl:'18:00', carId:'', cliente:'', tel:'', tipo:'privato', stato:'confermata' }; }
+    if (!N){ const t = oggi(); N = { dal:t, oraDal:'09:00', al:t, oraAl:'18:00', carId:'', cliente:'', tel:'', tipo:'privato', stato:'confermata', cond:null, azienda:null, email:'', noto:'' }; }
     const dal = inp('date', N.dal), oraDal = inp('time', N.oraDal), al = inp('date', N.al), oraAl = inp('time', N.oraAl);
     const durata = el('div', 'pillole');
     [['1 giorno', () => { al.value = dal.value; if (oraAl.value <= oraDal.value) oraAl.value = '18:00'; }],
@@ -292,14 +342,58 @@ const _pronto = new Promise(function(ok){
       lista, occupate.length ? el('div', 'gruppo', 'Non disponibili in quei giorni') : null, occupate.length ? occBox : null]);
   }
 
-  // --- passo 3: chi è il cliente ---
+  // --- passo 3: chi è il cliente (prima si cerca tra quelli già conosciuti) ---
   function vN3(){
     if (!N || !N.carId){ location.hash = '#n1'; return; }
-    const nome = inp('text', N.cliente, { autocomplete:'off', autocapitalize:'words' }), tel = inp('tel', N.tel, { inputMode:'tel', autocomplete:'off' });
-    const tipo = el('div', 'pillole'), lbl = campo('Nome e cognome', nome);
+    const nome = inp('text', N.cliente, { autocomplete:'off', autocapitalize:'words', placeholder:'Scrivi il nome: lo cerco tra i clienti' }), tel = inp('tel', N.tel, { inputMode:'tel', autocomplete:'off' });
+    const tipo = el('div', 'pillole'), lbl = campo('Nome e cognome', nome), trovati = el('div', 'elenco'), scelto = el('div', 'avviso nota');
     function disegna(){ tipo.replaceChildren(); [['privato', 'Persona'], ['azienda', 'Azienda']].forEach(([v, t]) => { const b = el('button', 'pillola' + (N.tipo === v ? ' si' : ''), t); b.type = 'button'; b.addEventListener('click', () => { N.tipo = v; disegna(); }); tipo.append(b); });
       lbl.querySelector('span').textContent = N.tipo === 'azienda' ? 'Nome dell\'azienda' : 'Nome e cognome'; }
-    disegna();
+    function mostraScelto(){
+      scelto.hidden = !N.noto; if (!N.noto) return;
+      const v = valuta(N.cond, N.al, false);
+      scelto.className = 'avviso ' + (v.completo ? 'ok' : 'prova');
+      scelto.textContent = v.completo ? '✓ Cliente già conosciuto: dati e documenti ci sono già. Non dovrai reinserirli.'
+        : 'Cliente già conosciuto, ma manca: ' + v.mancano.join(', ') + '. Dopo il salvataggio ti faccio completare.';
+    }
+    function prendi(x){
+      N.cliente = x.cliente; N.tel = x.tel || N.tel; N.tipo = x.tipo || 'privato'; N.cond = x.cond || null; N.azienda = x.azienda || null; N.email = x.email || ''; N.noto = norm(x.cliente);
+      nome.value = N.cliente; tel.value = N.tel; trovati.replaceChildren(); disegna(); mostraScelto();
+    }
+    let giro = 0, attesa = null;
+    async function cercaNoti(){
+      if (!N) return;
+      const testo = (document.activeElement === tel ? tel.value : nome.value).trim(), io = ++giro;
+      trovati.replaceChildren(); if (stretto(testo).length < 3) return;
+      const visti = new Set();
+      notiNoleggio(testo).forEach(b => {
+        const c = condDi(b), v = valuta(c, N.al, !!(b.dati && b.dati.datiClienteIl)); visti.add(norm(b.cliente).trim());
+        const riga = scelta('👤', b.cliente, 'Ha già noleggiato (' + itG(b.dal) + ')' + (b.tel ? ' · ' + b.tel : ''), null, 'piccola');
+        riga.querySelector('.t').append(el('span', 'mini ' + (v.completo ? 'ok' : 'no'), v.completo ? '✓ Dati e documenti completi' : 'Manca: ' + v.mancano.join(', ')));
+        riga.addEventListener('click', () => { const d = b.dati || {}, c2 = c ? Object.assign({}, c) : null;
+          if (c2 && d.datiClienteIl && !(c2.patImg || (c2.altriDoc || []).length)) c2 = Object.assign(c2, { docDa:b.id });
+          prendi({ cliente:b.cliente, tel:b.tel, tipo:b.tipoCliente, cond:c2, email:d.email || '',
+            azienda:b.tipoCliente === 'azienda' ? { piva:d.piva, cfAzienda:d.cfAzienda, sede:d.sede, sdi:d.sdi } : null }); });
+        trovati.append(riga);
+      });
+      let off = []; try { off = await notiOfficina(testo); } catch(e){}
+      if (io !== giro || !N) return;
+      off.forEach(x => {
+        const az = !!(x.ragione_sociale && (x.piva || x.tipo === 'azienda')), n = az ? x.ragione_sociale : ([x.cognome, x.nome].filter(Boolean).join(' ') || x.ragione_sociale || '');
+        if (!n || visti.has(norm(n).trim())) return; visti.add(norm(n).trim());
+        const t = x.cellulare || x.telefono || '';
+        const riga = scelta('🔧', n, 'Cliente dell\'officina' + (t ? ' · ' + t : '') + (x.comune ? ' · ' + x.comune : ''), null, 'piccola');
+        riga.querySelector('.t').append(el('span', 'mini no', 'Per il noleggio mancano patente e documento d\'identità'));
+        riga.addEventListener('click', () => prendi({ cliente:n, tel:t, tipo:az ? 'azienda' : 'privato', email:x.email || '',
+          cond:az ? null : { nome:n, tel:t, cf:(x.cf || '').toUpperCase(), resVia:x.indirizzo || '', resComune:x.comune || '', resCap:x.cap || '', resProv:x.provincia || '' },
+          azienda:az ? { piva:x.piva || '', cfAzienda:x.cf || '', sede:[x.indirizzo, x.cap, x.comune, x.provincia].filter(Boolean).join(' '), sdi:x.codice_sdi || x.pec || '' } : null }));
+        trovati.append(riga);
+      });
+      if (!trovati.children.length) trovati.append(el('div', 'vuoto', 'Nessun cliente già conosciuto con questo nome: è un cliente nuovo, vai avanti.'));
+    }
+    function scrive(){ if (N.noto && norm(nome.value) !== N.noto){ N.noto = ''; N.cond = null; N.azienda = null; N.email = ''; mostraScelto(); } clearTimeout(attesa); attesa = setTimeout(cercaNoti, 250); }
+    nome.addEventListener('input', scrive); tel.addEventListener('input', () => { if (!N.noto){ clearTimeout(attesa); attesa = setTimeout(cercaNoti, 250); } });
+    disegna(); mostraScelto();
     const avanti = el('button', 'btn', 'Avanti: controlla'); avanti.type = 'button';
     avanti.addEventListener('click', () => {
       N.cliente = nome.value.trim(); N.tel = tel.value.trim();
@@ -308,9 +402,9 @@ const _pronto = new Promise(function(ok){
       if (!N.tel && !window.confirm('Senza telefono non potrai mandare il link al cliente su WhatsApp. Vado avanti lo stesso?')){ tel.focus(); return; }
       location.hash = '#n4';
     });
-    const b = el('div', 'blocco'); b.append(el('span', 'etichetta', 'Il cliente è…'), tipo, lbl, campo('Telefono cellulare', tel, 'Serve per mandargli su WhatsApp il link dove inserisce i suoi dati.'));
+    const b = el('div', 'blocco'); b.append(lbl, trovati, scelto, campo('Telefono cellulare', tel, 'Serve per mandargli su WhatsApp il link dove inserisce i suoi dati.'), el('span', 'etichetta', 'Il cliente è…'), tipo);
     monta('Nuova prenotazione', '#n2', [el('div', 'passo', 'Passo 3 di 4'), el('h1', null, 'Chi è il cliente?'),
-      el('p', 'spiega', 'Bastano nome e telefono. Patente e documenti li chiediamo dopo.'), b, avanti]);
+      el('p', 'spiega', 'Inizia a scrivere il nome o il telefono. Se il cliente è già venuto compare qui sotto: toccalo e i suoi dati si riempiono da soli. Se non compare è un cliente nuovo: bastano nome e telefono.'), b, avanti]);
     if (!N.cliente) nome.focus();
   }
 
@@ -323,6 +417,8 @@ const _pronto = new Promise(function(ok){
       riga('Ritiro', quando(N.dal, N.oraDal)), riga('Riconsegna', quando(N.al, N.oraAl)));
     if (k) riep.append(riga('Prezzo', eur(k.t.ivato) + ' € ' + k.um), riga('Totale IVA compresa', eur(k.totale) + ' €'), riga('Km compresi', num(k.kmTot) + ' km'));
     else riep.append(riga('Prezzo', 'da decidere in ufficio'));
+    const vd = valuta(N.cond, N.al, false);
+    riep.append(riga('Dati e documenti', vd.completo ? 'ci sono già ✓' : vd.qualcosa ? 'da completare dopo' : 'da inserire dopo'));
     const stato = el('div', 'pillole');
     function disegna(){ stato.replaceChildren(); [['confermata', 'Sì, è sicuro'], ['opzione', 'Ci deve pensare']].forEach(([v, t]) => { const b = el('button', 'pillola' + (N.stato === v ? ' si' : ''), t); b.type = 'button'; b.addEventListener('click', () => { N.stato = v; disegna(); }); stato.append(b); }); }
     disegna();
@@ -337,6 +433,9 @@ const _pronto = new Promise(function(ok){
         if (occ.length){ errore('Nel frattempo quest\'auto è stata prenotata da ' + occ[0].cliente + '. Torna indietro e scegline un\'altra.'); salva.disabled = false; salva.textContent = 'Salva la prenotazione'; return; }
         const dati = { franchigia:PAR.franchigia, kmExtra:PAR.km_extra, pagamento:'posticipato', riparazione:false, note:'Inserita dalla pagina dei venditori' };
         if (k){ dati.kmLimite = k.t.km; dati.kmPer = k.t.kmPer; }
+        if (N.cond){ const c = Object.assign({}, N.cond); if (!c.tel && N.tel) c.tel = N.tel; dati.conducenti = [c]; }
+        if (N.email) dati.email = N.email;
+        if (N.azienda) Object.keys(N.azienda).forEach(q => { if (N.azienda[q]) dati[q] = N.azienda[q]; });
         const b = await api.inserisci({ car_id:N.carId, cliente:N.cliente, tipo_cliente:N.tipo, tel:N.tel || null, dal:N.dal, ora_dal:N.oraDal, al:N.al, ora_al:N.oraAl,
           stato:N.stato, origine:'ufficio', prezzo:k ? net(k.t.ivato) : null, prezzo_per:k ? k.t.per : null, tariffa:k ? k.t.id : null, dati });
         N = null; appenaSalvata = b.id; location.hash = '#p=' + b.id;
@@ -374,14 +473,21 @@ const _pronto = new Promise(function(ok){
   }
 
   // --- una prenotazione: dati del cliente + consegna o ritiro ---
-  const haDati = b => { const c = b.dati && Array.isArray(b.dati.conducenti) && b.dati.conducenti[0]; return !!(c && (c.cf || c.patente)); };
+  const haDati = b => statoDati(b).completo;
   function bloccoDati(b){
-    const box = el('div', 'blocco'), ok = haDati(b);
+    const box = el('div', 'blocco'), v = statoDati(b), c = condDi(b) || {};
     box.append(el('h2', null, 'Dati e documenti del cliente'));
-    if (ok){ box.append(el('div', 'avviso ok', '✓ I dati del cliente ci sono' + (b.dati.conducenti[0].nome ? ' (' + b.dati.conducenti[0].nome + ')' : '') + '.')); return box; }
-    box.append(el('p', 'spiega', 'Servono i dati di chi guida e le foto di patente e carta d\'identità, davanti e dietro. Scegli come:'));
+    const scelte = el('div', 'elenco');
+    if (v.completo){
+      box.append(el('div', 'avviso ok', '✓ Dati e documenti ci sono già' + (c.nome ? ' (' + c.nome + ')' : '') + '. Non devi inserire niente.'));
+      const cambia = el('button', 'link', 'È cambiato qualcosa (indirizzo, patente nuova…): aggiorna'); cambia.type = 'button';
+      cambia.addEventListener('click', () => { scelte.hidden = false; cambia.hidden = true; }); scelte.hidden = true; box.append(cambia);
+    } else if (v.qualcosa){
+      box.append(el('div', 'avviso prova', 'Abbiamo già una parte dei dati' + (c.nome ? ' di ' + c.nome : '') + '. Manca: ' + v.mancano.join(', ') + '.'),
+        el('p', 'spiega', 'Scegli come completarli:'));
+    } else box.append(el('p', 'spiega', 'Servono i dati di chi guida e le foto di patente e documento d\'identità (carta d\'identità, passaporto o permesso di soggiorno). Scegli come:'));
     const s1 = scelta('📲', 'Manda il link al cliente', 'Li inserisce lui dal suo telefono, quando vuole, e fotografa i documenti. Scegli questo se il cliente non è qui.', null, 'piccola');
-    const s2 = scelta('✍️', 'Li inserisco io adesso', 'Il cliente è qui davanti con patente e carta d\'identità: scrivi tu i dati e fai tu le foto.', null, 'piccola');
+    const s2 = scelta('✍️', v.qualcosa ? 'Li completo io adesso' : 'Li inserisco io adesso', 'Il cliente è qui davanti con patente e documento d\'identità: ' + (v.qualcosa ? 'trovi già scritto quello che sappiamo, controlli, aggiungi il resto' : 'scrivi tu i dati') + ' e fai tu le foto.', null, 'piccola');
     const s3 = el('button', 'link', 'Ho già mandato il link: controlla se i dati sono arrivati'); s3.type = 'button';
     const msg = el('div', 'avviso nota'); msg.hidden = true;
     async function vai(aMano){
@@ -390,12 +496,17 @@ const _pronto = new Promise(function(ok){
       try {
         const r = await api.link(b.id);
         if (!r.ok) throw new Error(r.errore || 'link');
+        if (aMano){ // quello che sappiamo già lo trova scritto nel modulo
+          const pre = {}; CAMPI_COND.forEach(k => { if (c[k]) pre[k] = c[k]; }); if (!pre.tel && b.tel) pre.tel = b.tel; if (!pre.nome && b.tipoCliente !== 'azienda') pre.nome = b.cliente;
+          if (b.dati && b.dati.email) pre.email = b.dati.email;
+          try { sessionStorage.setItem('nol_pre', JSON.stringify({ id:b.id, campi:pre, fotoOk:v.foto })); } catch(e){}
+        }
         location.href = aMano ? 'noleggio-dati.html?v=' + encodeURIComponent(b.id) + '#k=' + r.codice : r.invio;
       } catch(x){ msg.className = 'avviso err'; msg.textContent = 'Non riesco a preparare il link. Controlla la connessione e riprova.'; }
     }
     s1.addEventListener('click', () => vai(false)); s2.addEventListener('click', () => vai(true));
     s3.addEventListener('click', () => controllaDati(b.id, msg));
-    box.append(s1, s2, msg, s3);
+    scelte.append(s1, s2, msg, s3); box.append(scelte);
     return box;
   }
   async function controllaDati(id, msg){
@@ -485,7 +596,7 @@ const _pronto = new Promise(function(ok){
       riga('Auto', (v.modello || '') + ' ' + (v.targa || '')), riga('Ritiro', quando(b.dal, b.oraDal)), riga('Riconsegna', quando(b.al, b.oraAl)));
     if (b.tel){ const r = el('div', 'riga'), a = el('a', null, b.tel); a.href = 'tel:' + b.tel.replace(/[^0-9+]/g, ''); a.style.cssText = 'font-weight:700;color:inherit'; r.append(el('span', null, 'Telefono'), a); testa.append(r); }
     const pezzi = [];
-    if (appenaSalvata === id) pezzi.push(el('div', 'avviso ok', '✓ Prenotazione salvata. Ultimo passo: i dati e i documenti del cliente.'));
+    if (appenaSalvata === id) pezzi.push(el('div', 'avviso ok', haDati(b) ? '✓ Prenotazione salvata. Dati e documenti del cliente ci sono già: hai finito.' : '✓ Prenotazione salvata. Ultimo passo: i dati e i documenti del cliente.'));
     pezzi.push(testa);
     if (b.stato !== 'chiusa') pezzi.push(bloccoDati(b));
     if (b.stato === 'opzione' || b.stato === 'confermata'){
@@ -507,7 +618,7 @@ const _pronto = new Promise(function(ok){
       if (d.kmIn != null && d.kmIn !== '') box.append(riga('Km alla riconsegna', num(d.kmIn)));
       pezzi.push(box);
     }
-    const fine = el('a', 'btn sec', appenaSalvata === id ? 'Ho finito, i dati li faccio dopo' : 'Torna all\'inizio'); fine.href = 'avvio.html'; pezzi.push(fine);
+    const fine = el('a', 'btn sec', appenaSalvata === id ? (haDati(b) ? 'Ho finito' : 'Ho finito, i dati li faccio dopo') : 'Torna all\'inizio'); fine.href = 'avvio.html'; pezzi.push(fine);
     monta(b.stato === 'ritirata' ? 'Ritiro' : 'Prenotazione', appenaSalvata === id ? '#' : '#fast', pezzi);
   }
 

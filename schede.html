@@ -230,6 +230,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
     <div class="kpi-mini"><div class="kpi-mini-val" style="color:var(--purple)" id="kPrev">—</div><div class="kpi-mini-lbl">Preventivi (-S)</div></div>
     <div class="kpi-mini" style="cursor:pointer" title="Clicca per filtrare le schede dei noleggiatori" onclick="filtraNoleggio()"><div class="kpi-mini-val" style="color:#0B6E7A" id="kNol">—</div><div class="kpi-mini-lbl">Noleggio</div></div>
     <a class="kpi-mini" href="pagamenti-divisi.html" style="text-decoration:none;color:inherit" title="Riepilogo delle schede pagate in parte dal cliente e in parte da Vendite: a video, in stampa e in Excel"><div class="kpi-mini-val" style="color:#9A7B00" id="kDiv">—</div><div class="kpi-mini-lbl">Pagamenti divisi ›</div></a>
+    <a id="lnkPn" href="pn.html" hidden aria-label="Riservato" style="align-self:center;text-decoration:none;color:#B5B0A8;font-size:18px;padding:6px 10px">◦</a>
   </div>
 
   <!-- LEGENDA COLORI RIGHE -->
@@ -264,7 +265,13 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     if(!r.data || !r.data.session){
       var next = encodeURIComponent(location.pathname.split('/').pop() + location.search);
       location.replace('login.html?next=' + next);
+      return;
     }
+    // icona senza scritta, solo per l'accesso personale di Gianluca (stesso elenco SOLO di pn.html)
+    try {
+      var chi = String((r.data.session.user && r.data.session.user.email) || '').toLowerCase(), l = document.getElementById('lnkPn');
+      if (l && ['pegghiu@gmail.com'].indexOf(chi) >= 0) l.hidden = false;
+    } catch(e){}
   });
   _sb.auth.onAuthStateChange(function(ev){
     if(ev === 'SIGNED_OUT') location.replace('login.html');

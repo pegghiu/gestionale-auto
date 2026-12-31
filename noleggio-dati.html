@@ -65,7 +65,7 @@ details summary{cursor:pointer;font-weight:600}
       <h2 id="saluto">Buongiorno</h2>
       <p id="cosa" class="sub"></p>
       <div id="pren" class="msg" style="background:#f4f1eb;font-weight:400" hidden></div>
-      <p>Per velocizzare il ritiro, inserisca qui i suoi dati e le foto di <b>patente</b> e <b>carta d'identità</b>. Servono pochi minuti.</p>
+      <p>Per velocizzare il ritiro, inserisca qui i suoi dati e le foto di <b>patente</b> e <b>documento d'identità</b> (carta d'identità, passaporto o permesso di soggiorno). Servono pochi minuti.</p>
       <div class="msg ok" id="gia" hidden>Abbiamo già ricevuto i suoi dati. Se deve correggere qualcosa può compilare e inviare di nuovo.</div>
     </div>
     <div class="card" id="modBox" hidden>
@@ -101,6 +101,13 @@ details summary{cursor:pointer;font-weight:600}
       <div class="row3"><label>Numero patente<input id="patente" style="text-transform:uppercase" required></label><label>Categoria<input id="patCat" placeholder="B" maxlength="6" style="text-transform:uppercase"></label></div>
       <label>Rilasciata da<input id="patenteDa" placeholder="es. MIT-UCO, MC-MN"></label>
       <div class="row"><label>Data rilascio<input id="patenteData" type="date"></label><label>Valida fino al<input id="patenteScad" type="date" required></label></div>
+      <div class="msg ko" id="patAvviso" hidden></div>
+    </div>
+    <div class="card">
+      <h2>Documento d'identità</h2>
+      <label>Che documento ha?<select id="docTipo"><option>Carta d'identità</option><option>Passaporto</option><option>Permesso di soggiorno</option></select></label>
+      <div class="row"><label>Numero del documento<input id="docNumero" style="text-transform:uppercase" required></label><label>Valido fino al<input id="docScad" type="date" required></label></div>
+      <div class="msg ko" id="docAvviso" hidden></div>
     </div>
     <div class="card">
       <details id="azBox"><summary>La fattura va intestata a un'azienda?</summary>
@@ -168,11 +175,12 @@ details summary{cursor:pointer;font-weight:600}
   function itData(d){return d?String(d).slice(0,10).split('-').reverse().join('/'):'';}
   var CAMPI=[['nome','Nome e cognome'],['tel','Telefono'],['email','Email'],['cf','Codice fiscale'],['natoIl','Nato il'],['natoA','Luogo di nascita'],['natoProv','Prov. nascita'],
     ['resVia','Via / piazza'],['resCivico','Numero'],['resComune','Comune'],['resCap','CAP'],['resProv','Provincia'],
+    ['docTipo','Documento d\'identità'],['docNumero','Documento N°'],['docScad','Documento valido fino al'],
     ['patente','Patente N°'],['patCat','Categoria'],['patenteDa','Rilasciata da'],['patenteData','Data rilascio'],['patenteScad','Valida fino al'],
     ['modDal','Cambio richiesto: ritiro'],['modOraDal','Cambio richiesto: ora ritiro'],['modAl','Cambio richiesto: riconsegna'],['modOraAl','Cambio richiesto: ora riconsegna'],['modLibero','Veicolo libero in quelle date (quando è stato creato il link)'],
     ['azRagione','Ragione sociale'],['azPiva','Partita IVA'],['azSdi','SDI o PEC'],['azSede','Sede legale']];
-  var MAIUSC=['cf','natoProv','resProv','patente','patCat'];
-  var FOTO=[['patente_fronte','Patente · fronte'],['patente_retro','Patente · retro'],['ci_fronte','Carta d\'identità · fronte'],['ci_retro','Carta d\'identità · retro']];
+  var MAIUSC=['cf','natoProv','resProv','patente','patCat','docNumero'];
+  var FOTO=[['patente_fronte','Patente · fronte'],['patente_retro','Patente · retro'],['ci_fronte','Documento d\'identità · fronte'],['ci_retro','Documento d\'identità · retro']];
   var m=/^#([cu])=([A-Za-z0-9_-]+)\.([a-f0-9]{64})$/.exec(location.hash||'');
   var mk=/^#k=([a-z0-9]{8})$/.exec(location.hash||'');
   var mi=/^#i=([A-Za-z0-9_-]+)\.([a-f0-9]{64})\.([0-9]{0,15})\.([a-f0-9]{64})$/.exec(location.hash||'');
@@ -315,7 +323,7 @@ details summary{cursor:pointer;font-weight:600}
       if(mod&&mod.err){$('#modDet').open=true;ko(mod.err,$('#modDal'));return;}
       if(!mod){MODK.concat(['modLibero']).forEach(function(k){delete dati[k];});}
       if(!/^[A-Z0-9]{16}$/.test(dati.cf)){ko('Il codice fiscale deve avere 16 caratteri.',$('#cf'));return;}
-      var senza=FOTO.filter(function(f){return !fatte[f[0]];});
+      var senza=window.NOL_FOTO_OK?[]:FOTO.filter(function(f){return !fatte[f[0]]&&!(f[0]==='ci_retro'&&window.NOL_NO_RETRO);});
       if(senza.length){ko('Manca la foto: '+senza[0][1]+'.');$('#fo_'+senza[0][0]).scrollIntoView({block:'center'});return;}
       if(!$('#consenso').checked){ko('Per inviare serve il consenso al trattamento dei dati.',$('#consenso'));return;}
       dati.consenso='true';dati.consenso_il=new Date().toISOString();
@@ -370,9 +378,41 @@ details summary{cursor:pointer;font-weight:600}
   var n=document.createElement('div'); n.className='msg ok';
   n.textContent='Stai inserendo i dati al posto del cliente. Fatti dare patente e carta d\'identit\u00e0, copia i dati e fotografa i documenti davanti e dietro. Alla fine premi \u00abInvia i dati\u00bb.';
   f.insertBefore(n,f.firstChild);
+  // quello che sappiamo già del cliente (da un noleggio precedente o dall'officina) lo trova già scritto
+  try{var pre=JSON.parse(sessionStorage.getItem('nol_pre')||'null');
+    if(pre&&pre.id===v&&pre.campi){var quanti=0;Object.keys(pre.campi).forEach(function(k){var e=document.getElementById(k);if(e&&(!e.value||e.tagName==='SELECT')&&/^[A-Za-z]+$/.test(k)){e.value=String(pre.campi[k]).slice(0,120);quanti++;}});
+      if(pre.fotoOk){window.NOL_FOTO_OK=true;var fs=document.querySelector('#foto');if(fs&&fs.parentNode){var av=document.createElement('p');av.className='sub';av.textContent='Le foto dei documenti ci sono gi\u00e0: rifalle solo se il documento \u00e8 cambiato o \u00e8 stato rinnovato.';fs.parentNode.insertBefore(av,fs);}}
+      if(quanti)n.textContent='Stai completando i dati al posto del cliente. Quello che sappiamo gi\u00e0 \u00e8 scritto: controllalo con il cliente, correggi quello che \u00e8 cambiato, aggiungi quello che manca e fotografa i documenti davanti e dietro. Alla fine premi \u00abInvia i dati\u00bb.';}
+  }catch(e){}
   if(c&&c.parentNode){var sp=c.parentNode.querySelector('span'); if(sp) sp.textContent='Il cliente ha letto l\'informativa e acconsente al trattamento dei suoi dati e delle immagini dei documenti per il noleggio.';}
   var ps=g.querySelectorAll('p'); if(ps.length) ps[ps.length-1].textContent='Dati e foto salvati. Torna alla prenotazione per finire.';
   var a=document.createElement('a'); a.className='btn'; a.href='noleggio-guida.html?p='+encodeURIComponent(v)+'&dati=1'; a.textContent='Torna alla prenotazione'; g.appendChild(a);
+})();
+</script>
+<script>
+/* Documento d'identità (31/12/2026): carta d'identità, passaporto o permesso di soggiorno; avviso se il documento o la patente sono scaduti. */
+(function(){
+  var t=document.getElementById('docTipo'); if(!t) return;
+  function nomi(){
+    var n=t.value||'Documento', f=document.querySelector('#fo_ci_fronte b'), r=document.getElementById('fo_ci_retro'), pass=n==='Passaporto';
+    if(f) f.textContent=n+(pass?' \u00b7 pagina con la foto':' \u00b7 fronte');
+    if(r){ r.hidden=pass; var b=r.querySelector('b'); if(b) b.textContent=n+' \u00b7 retro'; }
+    window.NOL_NO_RETRO=pass;
+  }
+  function it(d){return d?d.split('-').reverse().join('/'):'';}
+  function controlla(idData,idAvviso,cosa){
+    var d=document.getElementById(idData), a=document.getElementById(idAvviso); if(!d||!a) return;
+    var oggi=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10), al=(document.getElementById('modAl')||{}).value||'';
+    var fino=al>oggi?al:oggi, v=d.value;
+    a.hidden=!(v&&v<fino);
+    if(v&&v<oggi) a.textContent='Attenzione: '+cosa()+' risulta scadut'+(cosa.f?'a':'o')+' il '+it(v)+'. Per il noleggio serve un documento valido: controlli la data oppure ne usi un altro.';
+    else if(v&&v<fino) a.textContent='Attenzione: '+cosa()+' scade il '+it(v)+', prima della riconsegna del veicolo ('+it(fino)+').';
+  }
+  var cPat=function(){return 'la patente';}; cPat.f=true;
+  var cDoc=function(){var n=t.value; return n==='Passaporto'?'il passaporto':n==='Permesso di soggiorno'?'il permesso di soggiorno':'la carta d\'identit\u00e0';};
+  function tutto(){ cDoc.f=t.value.indexOf('Carta')===0; nomi(); controlla('docScad','docAvviso',cDoc); controlla('patenteScad','patAvviso',cPat); }
+  ['docTipo','docScad','patenteScad','modAl'].forEach(function(id){var e=document.getElementById(id); if(e){e.addEventListener('change',tutto); e.addEventListener('input',tutto);}});
+  tutto(); setTimeout(tutto,1500);
 })();
 </script>
 </body>
