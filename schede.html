@@ -164,6 +164,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .sc-cell.note-cell .sc-riga .note-text{min-width:0;flex:1;white-space:normal}
 .sez-lista{font-size:16px;font-weight:700;margin:18px 0 8px} .sez-lista:first-child{margin-top:0} .sez-lista span{font-weight:400;font-size:13px;color:var(--text-m);margin-left:6px}
 /* DOCUMENTO PROMEK: iconcina accanto al numero scheda, con riquadro al passaggio del mouse */
+.doc-pk-manca{background:#B82020!important;border-color:#7A1010!important;color:#FFF;font-weight:800;font-size:13px!important}
 .doc-pk{display:inline-flex;align-items:center;justify-content:center;width:24px;height:22px;border-radius:5px;background:#FFE94D;border:2px solid #E0B400;font-size:12px;line-height:1;cursor:help;flex:none;margin-left:auto}
 .cell-num-scheda .sc-riga{width:100%;gap:6px;padding-right:6px;box-sizing:border-box}
 #docPkPop{position:fixed;z-index:9999;display:none;background:#1F2937;color:#fff;padding:8px 12px;border-radius:8px;font-size:13px;line-height:1.45;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap}
@@ -248,6 +249,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
     <span><i style="background:#DDEBFB"></i>Noleggio</span>
     <span><i style="background:#FFF4BF"></i>Vendite</span>
     <span><i style="background:#E9DBFA"></i>-CAF da fatturare a fine mese</span>
+    <span><b class="doc-pk doc-pk-manca" style="cursor:default;margin-left:0">⚠</b>documento non salvato in ProMEK</span>
   </div>
 
   <!-- LISTA SCHEDE -->
@@ -1034,7 +1036,14 @@ function rigaScheda(s, dl){     // dl = { data, tit }: data da mostrare in quest
 // ─── Documento ProMEK sulla scheda ───
 // doc_promek / doc_promek_data li scrive il controllo serale (es. "DNF 541", "Fattura 362").
 function docPkEsc(x){ return String(x==null?'':x).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// Scheda chiusa con un suffisso da documento ProMEK (scontrino R, segue fattura SF, fattura F / YF) ma senza il numero
+// del documento: in ProMEK non è stato salvato, o il numero non è ancora arrivato (Gianluca, 31/12/2026, scheda 26/1135-F).
+// Solo schede chiuse dal 28/12/2026, da quando si lavora solo sul gestionale.
+function docPkManca(s){
+  return !s.docPromek && ['R','SF','F','YF'].includes(String(s.tipo||'')) && String(s.chiusaAt||'') >= '2026-12-27T23:00';
+}
 function docPkIcona(s){
+  if (docPkManca(s)) return `<span class="doc-pk doc-pk-manca" data-doc="Documento non salvato" data-data="" data-manca="1" aria-label="Documento ProMEK non salvato" onmouseenter="docPkMostra(this)" onmouseleave="docPkNascondi()" onclick="event.preventDefault();event.stopPropagation();docPkMostra(this,true)">⚠</span>`;
   if (!s.docPromek) return '';
   const m = String(s.docPromekData||'').match(/^(\d{4})-(\d{2})-(\d{2})/);
   const dt = m ? `${m[3]}/${m[2]}/${m[1]}` : '';
@@ -1043,7 +1052,9 @@ function docPkIcona(s){
 function docPkMostra(el, tocco){
   let p = document.getElementById('docPkPop');
   if (!p) { p = document.createElement('div'); p.id = 'docPkPop'; document.body.appendChild(p); }
-  p.innerHTML = '<small>Documento ProMEK</small><b>' + docPkEsc(el.dataset.doc) + '</b>' + (el.dataset.data ? '<br>del ' + docPkEsc(el.dataset.data) : '');
+  p.innerHTML = el.dataset.manca
+    ? '<small>Documento ProMEK</small><b>Non risulta salvato</b><br>La scheda ha il suffisso ma ProMEK non ha dato il numero.<br>Apri la scheda e rifai «Scrivi su ProMEK».'
+    : '<small>Documento ProMEK</small><b>' + docPkEsc(el.dataset.doc) + '</b>' + (el.dataset.data ? '<br>del ' + docPkEsc(el.dataset.data) : '');
   p.style.display = 'block';
   const r = el.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
   let x = r.left + r.width/2 - w/2, y = r.top - h - 8;

@@ -207,6 +207,8 @@ details.box>summary{cursor:pointer;font-size:.9rem}
 .fleet-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
 .fleet-row input[type=text],.fleet-row select{border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--fg);min-width:0}
 @media (max-width:640px){.fleet-row{grid-template-columns:54px minmax(0,1fr)}}
+.pag-r{display:grid;grid-template-columns:90px 110px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.pag-r .btn{padding:3px 10px;font-size:.8rem}
 .sum{display:grid;grid-template-columns:1fr auto;gap:2px 16px;font-variant-numeric:tabular-nums;max-width:320px;margin-left:auto}
 .sum b{font-size:1.1rem}
 .msg{font-size:.88rem;color:var(--st-out);font-weight:600}
@@ -332,6 +334,25 @@ details.box>summary{cursor:pointer;font-size:.9rem}
           <label class="f">Pagamento<select id="fPagamento"><option value="posticipato">Posticipato</option><option value="anticipato">Anticipato</option></select></label>
         </div>
         <div class="stima" id="stima"></div>
+      </div>
+      <div class="box">
+        <h3>Importo in più e pagamenti</h3>
+        <div class="row r2">
+          <label class="f">Importo in più: per cosa<input id="fExDesc" type="text" list="exList" autocomplete="off" placeholder="es. Contributo mancato rifornimento"></label>
+          <label class="f">Importo (IVA compresa)<input id="fExImp" type="text" inputmode="decimal" autocomplete="off"></label>
+          <label class="f">Totale da incassare (IVA compresa)<input id="fTotale" type="text" inputmode="decimal" autocomplete="off"></label>
+        </div>
+        <datalist id="exList"><option value="Contributo mancato rifornimento"><option value="Km extra"><option value="Pulizia straordinaria"><option value="Franchigia danni"><option value="Consegna o ritiro a domicilio"></datalist>
+        <div id="pagList"></div>
+        <div class="row">
+          <label class="f">Pagamento del<input id="pData" type="date"></label>
+          <label class="f">Importo ricevuto<input id="pImp" type="text" inputmode="decimal" autocomplete="off"></label>
+          <label class="f">Come<select id="pMet"><option value="contanti">Contanti</option><option value="pos">POS / carta</option><option value="bonifico">Bonifico</option><option value="assegno">Assegno</option><option value="altro">Altro</option></select></label>
+          <label class="f">Nota<input id="pNota" type="text" autocomplete="off"></label>
+          <button class="btn" type="button" id="pAdd">+ Segna il pagamento</button>
+        </div>
+        <div class="stima" id="pagSum"></div>
+        <div><button class="btn" type="button" id="pArr" hidden></button></div>
       </div>
       <details class="box" id="contrBox">
         <summary><b>Conducenti</b> <span class="altri" id="drvCount"></span></summary>
@@ -565,7 +586,8 @@ const _pronto = new Promise(function(ok){
   function stima(){
     const dal=$("#fDal").value, al=$("#fAl").value, pz=parseIt($("#fPrezzo").value), per=$("#fPrezzoPer").value, box=$("#stima");
     box.replaceChildren();
-    if(!dal || !al || al<dal || pz==null || isNaN(pz) || !(pz>0)) return;
+    const extra=exImp();
+    if(!dal || !al || al<dal || pz==null || isNaN(pz) || !(pz>0)){ stimaTot=r2(extra); pagAggiorna(); return; }
     const g=Math.max(1, diff(dal,al)+((($("#fOraAl").value||"")>($("#fOraDal").value||"")) ? 1 : 0));
     let q=1, um="";
     if(per==="giorno"){ q=g; um=g===1?"giorno":"giorni"; }
@@ -576,6 +598,8 @@ const _pronto = new Promise(function(ok){
     box.append("Stima: "+(per==="totale" ? "prezzo totale" : q+" "+um+" × "+eur(pz)+" €")+" = "+eur(imp)+" € + IVA → ");
     box.append(el("b",null,eur(tot)+" € IVA compresa"));
     box.append(" ("+g+(g===1?" giorno":" giorni")+" di noleggio)");
+    if(extra){ box.append(el("div",null,"+ "+($("#fExDesc").value.trim()||"importo in più")+" "+eur(extra)+" € → totale "+eur(tot+extra)+" € IVA compresa")); }
+    stimaTot=r2(tot+extra); pagAggiorna();
   }
 
   // ---------- vista ----------
@@ -911,6 +935,7 @@ const _pronto = new Promise(function(ok){
 
   // ---------- riempimento e salvataggio dei campi in più ----------
   function extraFill(b, d){
+    pagFill(d);
     $("#fPiva").value=d.piva||""; $("#fCfAz").value=d.cfAzienda||""; $("#fSede").value=d.sede||""; $("#fSdi").value=d.sdi||"";
     $("#fKmOut").value=itNum(d.kmOut,0); $("#fKmIn").value=itNum(d.kmIn,0); setFuel("#fFuelOut",d.fuelOut); setFuel("#fFuelIn",d.fuelIn);
     $("#fNr").value=d.nrLettera||""; $("#fNrPrev").value=d.nrPreventivo||""; $("#fGiornoScad").value=d.giornoScad||"";
@@ -933,6 +958,7 @@ const _pronto = new Promise(function(ok){
     put("piva",az?$("#fPiva").value.trim():""); put("cfAzienda",az?$("#fCfAz").value.trim().toUpperCase():""); put("sede",az?$("#fSede").value.trim():""); put("sdi",az?$("#fSdi").value.trim():"");
     const drv=readDrivers();
     put("conducenti", drv.some(x=>Object.keys(x).length) ? drv : "");
+    const pe=pagSave(dati, put); if(pe) return pe;
     return "";
   }
   function nextNr(){
@@ -1340,7 +1366,7 @@ const _pronto = new Promise(function(ok){
     const c=quoteVeh();
     $("#qDesc").value=("NOLEGGIO "+(c.modello||"VEICOLO")+(c.targa?" TARGA "+c.targa:"")).toUpperCase()+"\n"+promekText();
     $("#qQta").value=itNum(um==="gg"?days : um==="sett"?Math.max(1,Math.ceil(days/7)) : um==="mesi"?Math.max(1,Math.round(days/30)) : 1); $("#qUm").value=um;
-    $("#qPrezzo").value=$("#fPrezzo").value; $("#qIva").value=itNum(PAR.iva); $("#qExDesc").value=""; $("#qExImp").value=""; $("#qValid").value="15"; $("#qNote").value="";
+    $("#qPrezzo").value=$("#fPrezzo").value; $("#qIva").value=itNum(PAR.iva); $("#qExDesc").value=exImp()?$("#fExDesc").value.trim():""; $("#qExImp").value=exImp()?itNum(net(exImp())):""; $("#qValid").value="15"; $("#qNote").value="";
     sum("q"); $("#dlgQuote").showModal(); $("#qPrezzo").focus();
   });
   ["#qCancel","#qCancel2"].forEach(q=>$(q).addEventListener("click",()=>$("#dlgQuote").close()));
@@ -1460,7 +1486,7 @@ const _pronto = new Promise(function(ok){
       if(da<=a){ $("#iDal").value=da; $("#iAl").value=a; }
     }
     $("#iQta").value=itNum(invQta()); $("#iPrezzo").value=$("#fPrezzo").value;
-    $("#iIva").value=itNum(PAR.iva); $("#iExDesc").value=""; $("#iExImp").value=""; $("#iNr").value=""; $("#iData").value=TODAY;
+    $("#iIva").value=itNum(PAR.iva); $("#iExDesc").value=exImp()?$("#fExDesc").value.trim():""; $("#iExImp").value=exImp()?itNum(net(exImp())):""; $("#iNr").value=""; $("#iData").value=TODAY;
     $("#iDesc").value=invDesc();
     const gia=($("#fNote").value.match(/^Fattura .*$/gim)||[]);
     $("#iGia").textContent = gia.length ? "Già fatturato: "+gia.join(" · ") : "";
@@ -1792,7 +1818,69 @@ const _pronto = new Promise(function(ok){
     finally{ bt.disabled=false; }
   });
 
-  _pronto.then(()=>carica());
+  // =====================================================================================
+  // 31/12/2026 (terza parte): importo in più a scelta e pagamenti ricevuti.
+  // dati.extraDesc / extraImporto (IVA compresa), dati.pagamenti = [{data, importo, metodo, nota}] come nelle schede,
+  // dati.totaleIvato (quanto c'era da incassare), dati.arrotondamento (resto chiuso come arrotondamento).
+  // I contanti compaiono nella prima nota riservata (pn.html) segnati «noleggio», con il documento ProMEK da fare.
+  // =====================================================================================
+  let stimaTot=0, w_pag=[], w_arr=0;
+  const PAG_METODI = {contanti:"Contanti", pos:"POS / carta", bonifico:"Bonifico", assegno:"Assegno", altro:"Altro"};
+  const r2 = n => Math.round((Number(n)||0)*100)/100;
+  const exImp = () => { const v=parseIt($("#fExImp").value); return v==null||isNaN(v) ? 0 : v; };
+  function dovuto(){ const t=parseIt($("#fTotale").value); return t!=null && !isNaN(t) ? r2(t) : r2(stimaTot); }
+  function pagFill(d){
+    $("#fExDesc").value=d.extraDesc||""; $("#fExImp").value=itNum(d.extraImporto); $("#fTotale").value="";
+    w_pag=(Array.isArray(d.pagamenti)?d.pagamenti:[]).map(p=>Object.assign({},p)); w_arr=r2(d.arrotondamento||0);
+    $("#pData").value=TODAY; $("#pImp").value=""; $("#pNota").value=""; $("#pMet").value="contanti";
+    $("#fTotale").dataset.salvato = d.totaleIvato!=null ? String(d.totaleIvato) : "";
+  }
+  function pagAggiorna(){
+    const tot=$("#fTotale"), box=$("#pagList"), sum=$("#pagSum"); if(!box) return;
+    // il totale scritto a mano resta; altrimenti vale la stima (prezzo + importo in più)
+    if(tot.dataset.salvato && Math.abs(Number(tot.dataset.salvato)-r2(stimaTot))>0.005 && !tot.value){ tot.value=itNum(Number(tot.dataset.salvato)); }
+    tot.dataset.salvato="";
+    tot.placeholder = stimaTot ? eur(stimaTot)+" (dal conto)" : "";
+    box.replaceChildren();
+    w_pag.forEach((p,i)=>{
+      const r=el("div","pag-r"); r.append(el("span",null,itDate(p.data)), el("b",null,eur(p.importo)+" €"), el("span",null,(PAG_METODI[p.metodo]||"Altro")+(p.nota?" · "+p.nota:"")));
+      const x=el("button","btn danger","Togli"); x.type="button"; x.dataset.prm=i; r.append(x); box.append(r);
+    });
+    const dov=dovuto(), pagato=r2(w_pag.reduce((a,p)=>a+Number(p.importo||0),0)), resta=r2(dov-pagato-w_arr);
+    sum.replaceChildren();
+    if(!dov && !pagato){ sum.textContent=""; $("#pArr").hidden=true; return; }
+    sum.append("Da incassare "+eur(dov)+" € · pagato "+eur(pagato)+" €"+(w_arr?" · arrotondamento "+(w_arr>0?"−":"+")+eur(Math.abs(w_arr))+" €":"")+" · ");
+    sum.append(el("b",null, Math.abs(resta)<0.005 ? "saldato" : resta>0 ? "resta "+eur(resta)+" €" : "pagato in più "+eur(-resta)+" €"));
+    const ha=w_pag.some(p=>p.metodo==="contanti");
+    if(ha) sum.append(el("div","altri","I contanti entrano nella prima nota riservata, segnati come noleggio."));
+    const bt=$("#pArr"); bt.hidden = !(w_arr || (pagato>0 && Math.abs(resta)>=0.005));
+    bt.textContent = w_arr ? "Togli l'arrotondamento" : "Chiudi il resto ("+eur(Math.abs(resta))+" €) come arrotondamento";
+  }
+  $("#pAdd").addEventListener("click",()=>{
+    const err=$("#bookErr"); err.textContent=""; const v=parseIt($("#pImp").value);
+    if(v==null || isNaN(v) || !(v>0)){ err.textContent="Scrivi l'importo ricevuto, ad esempio 120 oppure 73,50."; $("#pImp").focus(); return; }
+    const m=$("#pMet").value;
+    w_pag.push({data:$("#pData").value||TODAY, importo:r2(v), metodo:PAG_METODI[m]?m:"altro", nota:$("#pNota").value.trim().slice(0,80)});
+    w_pag.sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+    $("#pImp").value=""; $("#pNota").value=""; pagAggiorna(); toast("Pagamento segnato: premi Salva per conservarlo");
+  });
+  $("#pagList").addEventListener("click",e=>{ const x=e.target.closest("button[data-prm]"); if(!x) return; w_pag.splice(+x.dataset.prm,1); if(!w_pag.length) w_arr=0; pagAggiorna(); });
+  $("#pArr").addEventListener("click",()=>{
+    if(w_arr){ w_arr=0; } else { const pagato=r2(w_pag.reduce((a,p)=>a+Number(p.importo||0),0)); w_arr=r2(dovuto()-pagato); }
+    pagAggiorna();
+  });
+  ["#fExImp","#fTotale"].forEach(q=>$(q).addEventListener("input",()=>{ stima(); }));
+  function pagSave(dati, put){
+    const ex=parseIt($("#fExImp").value), tt=parseIt($("#fTotale").value);
+    if((ex!==null && isNaN(ex)) || (tt!==null && isNaN(tt))) return "Importo in più e totale: scrivi solo numeri, ad esempio 30 oppure 1.200,50.";
+    if(ex && !$("#fExDesc").value.trim()) return "Scrivi a cosa si riferisce l'importo in più (ad esempio «Contributo mancato rifornimento»).";
+    put("extraDesc", ex ? $("#fExDesc").value.trim() : ""); put("extraImporto", ex||"");
+    put("pagamenti", w_pag.length ? w_pag : ""); put("arrotondamento", w_pag.length && w_arr ? w_arr : "");
+    put("totaleIvato", tt!=null ? r2(tt) : (w_pag.length ? dovuto() : ""));
+    return "";
+  }
+
+  _pronto.then(()=>carica()).then(()=>{ const pid=new URLSearchParams(location.search).get("p"), b=pid && bookings.find(x=>x.id===pid); if(b) openBook(b); });
 })();
 </script>
 </body>

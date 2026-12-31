@@ -29,6 +29,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:#E85A00}
 .somme b{font-size:22px;font-variant-numeric:tabular-nums}
 .somme .v b{color:#1F7A35}
 .auto{font-size:11px;color:#706C65}
+.nol{font-size:11px;font-weight:700;color:#0B6E7A;background:#DDEBFB;border-radius:4px;padding:1px 6px}
 h1{font-size:20px;margin-bottom:4px}
 .sotto{color:#706C65;font-size:13px}
 .tab{overflow:auto}
@@ -67,6 +68,7 @@ td a{color:#C04800;font-weight:700;text-decoration:none;font-family:monospace;fo
   <div class="box filtri no-print">
     <label>Dal<input type="date" id="dal"></label>
     <label>Al<input type="date" id="al"></label>
+    <label>Mostra<select id="origine"><option value="">Tutto</option><option value="Officina">Solo officina</option><option value="Noleggio">Solo noleggio</option></select></label>
     <button id="cerca" class="pri" type="button">Aggiorna</button>
   </div>
   <div id="stato" class="box sotto" role="status">Carico…</div>
@@ -119,6 +121,33 @@ function movimenti(schede, dal, al){
   return { righe: out, altri: altriM };
 }
 
+// Incassi del noleggio (31/12/2026): pagamenti segnati nelle prenotazioni del planner (nol_prenotazioni.dati.pagamenti).
+// Ogni riga porta origine = 'Noleggio', così a fine anno si possono fare i riepiloghi separati.
+function movimentiNoleggio(pren, targhe, dal, al){
+  const out = [], altriM = {};
+  (pren || []).forEach(p => {
+    const d = p.dati || {};
+    const pag = (Array.isArray(d.pagamenti) ? d.pagamenti : []).filter(x => x && Number(x.importo) > 0)
+      .map(x => ({ giorno:String(x.data || '').slice(0, 10), importo:r2(x.importo), metodo:x.metodo || 'altro', nota:x.nota || '' }))
+      .sort((a, b) => a.giorno.localeCompare(b.giorno));
+    if (!pag.length) return;
+    const dovuto = r2(d.totaleIvato), arr = r2(d.arrotondamento);
+    // documento: i numeri delle fatture scritte nelle note («Fattura 140-N del …»)
+    const doc = (String(d.note || '').match(/^Fattura\s+.+?\s+del\s/gim) || []).map(t => t.replace(/^Fattura\s+/i, '').replace(/\s+del\s$/i, '').trim()).join(', ');
+    const base = { id:p.id, numero:d.nrLettera ? 'Lett. ' + d.nrLettera : 'Noleggio', targa:String(d.vTarga || (targhe || {})[p.car_id] || '').toUpperCase(), cliente:p.cliente || '', tipo:'NOL', doc:doc, origine:'Noleggio' };
+    let cum = 0;
+    pag.forEach(x => {
+      cum = r2(cum + x.importo);
+      if (x.giorno < dal || x.giorno > al) return;
+      if (x.metodo !== 'contanti') { const m = METODI[x.metodo] ? x.metodo : 'altro'; altriM[m] = r2((altriM[m] || 0) + x.importo); return; }
+      const saldo = dovuto > 0 && cum >= dovuto - arr - 0.005;
+      out.push({ ...base, giorno:x.giorno, importo:x.importo, cosa: saldo ? 'Saldo' : 'Acconto',
+        nota:[x.nota, saldo && arr ? 'arrotondamento ' + (arr > 0 ? '−' : '+') + eur(Math.abs(arr)) : ''].filter(Boolean).join(' · '), da:'' });
+    });
+  });
+  return { righe: out, altri: altriM };
+}
+
 async function carica(){
   const dal = $('dal').value, al = $('al').value;
   if (!dal || !al || dal > al){ stato('Controlla le due date.', true); return; }
@@ -132,7 +161,17 @@ async function carica(){
     if (r.error) r = await leggi(q => q.in('tipo', ['CP', 'CAA']));
     if (r.error) throw r.error;
     const data = r.data;
-    const m = movimenti(data, dal, al); righe = m.righe; altri = m.altri;
+    const m = movimenti(data, dal, al);
+    let nol = { righe:[], altri:{} };
+    try {
+      const [pr, fl] = await Promise.all([_sb.from('nol_prenotazioni').select('id, cliente, car_id, dati').not('dati->pagamenti', 'is', null).limit(5000), _sb.from('nol_flotta').select('id, targa')]);
+      if (!pr.error) { const tg = {}; ((fl && fl.data) || []).forEach(c => { tg[c.id] = c.targa || ''; }); nol = movimentiNoleggio(pr.data, tg, dal, al); }
+    } catch(e){}
+    const quale = $('origine').value;
+    righe = m.righe.map(x => ({ ...x, origine:'Officina' })).concat(nol.righe).filter(x => !quale || x.origine === quale)
+      .sort((a, b) => a.giorno.localeCompare(b.giorno) || a.origine.localeCompare(b.origine) || numOrd(a.numero) - numOrd(b.numero));
+    altri = {};
+    [quale === 'Noleggio' ? {} : m.altri, quale === 'Officina' ? {} : nol.altri].forEach(o => Object.keys(o).forEach(k => { altri[k] = r2((altri[k] || 0) + o[k]); }));
     disegna();
   } catch(e){ stato('Dati non letti: ' + (e.message || e) + '. Se continua, rientra nel gestionale e riprova.', true); }
 }
@@ -144,13 +183,14 @@ function disegna(){
   if (!righe.length){ stato('Nessun incasso in contanti nel periodo. ' + periodo + '.' + (altriTxt ? ' Incassi non in contanti: ' + altriTxt + '.' : '')); $('somme').hidden = true; $('tab').hidden = true; $('excel').disabled = $('stampa').disabled = true; return; }
   const tot = r2(righe.reduce((a, x) => a + x.importo, 0));
   $('somme').innerHTML = '<div><small>Movimenti</small><b>' + righe.length + '</b></div><div class="v"><small>Entrate in contanti</small><b>' + eur(tot) + '</b></div>'
+    + (righe.some(x => x.origine === 'Noleggio') ? '<div><small>di cui dal noleggio</small><b>' + eur(r2(righe.filter(x => x.origine === 'Noleggio').reduce((a, x) => a + x.importo, 0))) + '</b></div>' : '') + ''
     + (altriTxt ? '<div><small>Fuori dalla prima nota</small><span class="sotto">' + esc(altriTxt) + '</span></div>' : '');
   let corpo = '', giorno = '', sub = 0, n = 0, prog = 0;
   const chiudi = () => { if (giorno && n > 1) corpo += '<tr class="sub"><td colspan="5">Totale del ' + esc(gg(giorno)) + '</td><td class="r">' + eur(sub) + '</td><td colspan="2"></td></tr>'; };
   righe.forEach(x => {
     if (x.giorno !== giorno){ chiudi(); giorno = x.giorno; sub = 0; n = 0; }
     sub = r2(sub + x.importo); n++; prog = r2(prog + x.importo);
-    corpo += '<tr><td>' + esc(gg(x.giorno)) + '</td><td><a href="scheda.html?id=' + encodeURIComponent(x.id) + '">' + esc(x.numero) + '</a></td><td><b>' + esc(x.targa) + '</b></td><td>' + esc(x.cliente) + '</td><td>' + esc(x.cosa) + (x.da ? ' <span class="auto">(' + esc(x.da) + ')</span>' : '') + (x.nota ? '<br><span class="sotto">' + esc(x.nota) + '</span>' : '') + '</td><td class="r"><b>' + eur(x.importo) + '</b></td><td class="r">' + eur(prog) + '</td><td>' + (x.doc ? esc(x.doc) : '<span style="color:#B82020">da fare</span>') + '</td></tr>';
+    corpo += '<tr><td>' + esc(gg(x.giorno)) + '</td><td><a href="' + (x.origine === 'Noleggio' ? 'noleggio.html?p=' : 'scheda.html?id=') + encodeURIComponent(x.id) + '">' + esc(x.numero) + '</a></td><td><b>' + esc(x.targa) + '</b></td><td>' + esc(x.cliente) + '</td><td>' + esc(x.cosa) + (x.origine === 'Noleggio' ? ' <span class="nol">noleggio</span>' : '') + (x.da ? ' <span class="auto">(' + esc(x.da) + ')</span>' : '') + (x.nota ? '<br><span class="sotto">' + esc(x.nota) + '</span>' : '') + '</td><td class="r"><b>' + eur(x.importo) + '</b></td><td class="r">' + eur(prog) + '</td><td>' + (x.doc ? esc(x.doc) : '<span style="color:#B82020">da fare</span>') + '</td></tr>';
   });
   chiudi();
   $('tab').innerHTML = '<table><thead><tr><th>Data</th><th>Scheda</th><th>Targa</th><th>Cliente</th><th>Movimento</th><th class="r">Entrata</th><th class="r">Progressivo</th><th>Documento ProMEK</th></tr></thead><tbody>'
@@ -161,8 +201,8 @@ function disegna(){
 // File per Excel: punto e virgola e numeri con la virgola, così Excel lo apre già in colonne
 function esporta(){
   const n = v => r2(v).toFixed(2).replace('.', ','), c = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const out = [['Data', 'Scheda', 'Targa', 'Cliente', 'Movimento', 'Nota', 'Entrata contanti', 'Documento ProMEK'].map(c).join(';')];
-  righe.forEach(x => out.push([c(gg(x.giorno)), c(x.numero), c(x.targa), c(x.cliente), c(x.cosa + (x.da ? ' (' + x.da + ')' : '')), c(x.nota), n(x.importo), c(x.doc)].join(';')));
+  const out = [['Data', 'Origine', 'Scheda', 'Targa', 'Cliente', 'Movimento', 'Nota', 'Entrata contanti', 'Documento ProMEK'].map(c).join(';')];
+  righe.forEach(x => out.push([c(gg(x.giorno)), c(x.origine || 'Officina'), c(x.numero), c(x.targa), c(x.cliente), c(x.cosa + (x.da ? ' (' + x.da + ')' : '')), c(x.nota), n(x.importo), c(x.doc)].join(';')));
   const blob = new Blob(['\uFEFF' + out.join('\r\n')], { type:'text/csv;charset=utf-8' }), a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'pn_' + $('dal').value + '_' + $('al').value + '.csv';
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -172,7 +212,7 @@ if (typeof document !== 'undefined' && document.getElementById('cerca')) (async 
   const oggi = giornoRoma(Date.now());
   $('dal').value = oggi.slice(0, 8) + '01'; $('al').value = oggi;
   $('cerca').addEventListener('click', carica);
-  ['dal', 'al'].forEach(i => $(i).addEventListener('change', carica));
+  ['dal', 'al', 'origine'].forEach(i => $(i).addEventListener('change', carica));
   $('stampa').addEventListener('click', () => window.print());
   $('excel').addEventListener('click', esporta);
   let s = null; try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
