@@ -6,13 +6,15 @@
    all'ambiente di prova di Openapi, con la funzione «fattura-prova».
    Qui non c'è nessun codice che manda una fattura vera, assegna un
    numero o cambia la scheda: si aggiunge quando la prova è riuscita.
-   Serie scelta da Gianluca: -F (1-F, 2-F ...), solo officina.
+   Serie (Gianluca): -F officina e -L Ayvens nascono dalla scheda; -N noleggio,
+   -V vendite con IVA esposta e -C vendite a margine avranno la loro strada.
    ============================================================ */
 (function(){
   var ABILITATI = ['Gianluca', 'Luca', 'Enrico'];
   var EMAIL = 'officina.paghera@gmail.com';
   var FINTO = { tipo:'b2c', nome:'MARIO', cognome:'ROSSI', ragione_sociale:'ROSSI MARIO', cf:'RSSMRA80A01H501U', indirizzo:'VIA DI PROVA 1', cap:'46043', comune:'CASTIGLIONE DELLE STIVIERE', provincia:'MN', codice_sdi:'0000000' };
   var MODI = { '':'Non indicato', bonifico:'Bonifico', carta:'Carta', contanti:'Contanti', assegno:'Assegno' };
+  var SERIE = { OFFICINA:'F', AYVENS:'L' };
   var puo = false;
 
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
@@ -23,7 +25,7 @@
   function caso(n){ var s = ''; while(s.length < n) s += '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 34)]; return s; }
 
   async function leggi(sb, id){
-    var a = await sb.from('rapportini').select('id,numero,targa,modello,km,cliente_id,fattura_a_id,doc_promek').eq('id', id).single();
+    var a = await sb.from('rapportini').select('id,numero,divisione,targa,modello,km,cliente_id,fattura_a_id,doc_promek').eq('id', id).single();
     if(a.error) throw a.error;
     var chi = a.data.fattura_a_id || a.data.cliente_id, c = null;
     if(chi){ var b = await sb.from('clienti').select('*').eq('id', chi).single(); if(b.error) throw b.error; c = b.data; }
@@ -34,7 +36,9 @@
   }
 
   function disegna(d, pagamento){
-    var e = calcola(d, d.cliente, pagamento, '1-F', '00001'), c = d.cliente || {}, h = '';
+    var serie = SERIE[d.scheda.divisione], e = calcola(d, d.cliente, pagamento, '1-' + (serie || 'F'), '00001'), c = d.cliente || {}, h = '';
+    if(!serie) e.errori.push('Le schede ' + (d.scheda.divisione || 'senza divisione') + ' non si fatturano da qui');
+    else h += '<div style="font-size:13px;color:#706C65">Serie <b style="color:#1A1A1A">-' + serie + '</b></div>';
     var riga = function(a, b, st){ return '<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 0;' + (st || '') + '"><span>' + a + '</span><span style="white-space:nowrap">' + b + '</span></div>'; };
     h += '<div style="font-size:14px"><b>' + esc(c.ragione_sociale || [c.cognome, c.nome].filter(Boolean).join(' ') || d.job.cliente || 'Cliente non collegato') + '</b><br><span style="color:#706C65">' +
       esc([c.indirizzo, [window.FatturaXml.cap(c.cap), c.comune].filter(Boolean).join(' '), c.provincia].filter(Boolean).join(', ')) + '<br>' + esc([c.piva && 'P.IVA ' + c.piva, c.cf && 'C.F. ' + c.cf].filter(Boolean).join(' · ')) + '</span></div>';
@@ -66,7 +70,7 @@
       '<div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px"><div id="fatCorpo" style="display:flex;flex-direction:column;gap:12px">Leggo la scheda…</div>' +
       '<label style="font-size:13px;display:flex;gap:8px;align-items:center">Pagamento <select id="fatPag" style="padding:7px 9px;border:1px solid #DDD9D2;border-radius:6px;font:inherit">' + Object.keys(MODI).map(function(k){ return '<option value="' + k + '">' + MODI[k] + '</option>'; }).join('') + '</select></label>' +
       '<button type="button" id="fatFinta" disabled style="padding:13px 16px;border:2px solid #1A4FAA;background:#1A4FAA;color:#FFF;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer">Manda una fattura finta in prova</button>' +
-      '<div id="fatMsg" role="status" style="font-size:13px;color:#706C65;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere">Usa le righe di questa scheda ma un cliente inventato, e va solo nell’ambiente di prova. La scheda non cambia.</div></div></div>';
+      '<div id="fatMsg" role="status" style="font-size:13px;color:#706C65;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere">Usa le righe di questa scheda ma cliente e targa inventati, e va solo nell’ambiente di prova. La scheda non cambia.</div></div></div>';
     document.body.appendChild(o);
     var $ = function(i){ return o.querySelector('#' + i); }, d = null, uuid = null;
     $('fatX').onclick = chiudi;
@@ -87,7 +91,9 @@
       var b = this; b.disabled = true;
       try {
         if(!uuid){
-          var e = calcola(d, FINTO, $('fatPag').value, 'P' + caso(6) + '-F', caso(5));
+          // anche veicolo e numero di scheda sono inventati: fuori non esce nessuna targa vera
+          var df = { scheda:{ modello:'VEICOLO DI PROVA', targa:'AA000AA', km:1000 }, job:Object.assign({}, d.job, { numero:'PROVA' }) };
+          var e = calcola(df, FINTO, $('fatPag').value, 'P' + String(Date.now()).slice(-8) + '-F', caso(5));
           if(e.errori.length) throw new Error(e.errori.join('; '));
           scrivi('Mando la fattura finta…');
           var r = await funzione(sb, { azione:'invia', xml:e.xml });

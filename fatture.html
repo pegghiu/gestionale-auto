@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fatture — Paghera Auto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Helvetica Neue',Arial,sans-serif;background:#EDEBE6;color:#1A1A1A;font-size:14px;line-height:1.45}
+[hidden]{display:none!important}
+.hdr{background:#1A1A1A;color:#FFF;padding:12px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.hdr b{font-size:16px;margin-right:auto}
+.hdr a{color:#FFF;font-size:13px;text-decoration:none;opacity:.85}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 60px}
+.box{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:14px 18px;margin-bottom:14px}
+.campi{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end}
+.campi label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#706C65;font-weight:600}
+input{font:15px 'Helvetica Neue',Arial,sans-serif;padding:8px 10px;border:1px solid #DEDAD4;border-radius:6px;background:#FFF;min-height:40px}
+.serie{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.serie button{font:600 14px 'Helvetica Neue',Arial,sans-serif;padding:8px 14px;border-radius:20px;border:1px solid #C4C0B8;background:#FFF;color:#1A1A1A;cursor:pointer;min-height:40px}
+.serie button span{color:#706C65;font-weight:400}
+.serie button[aria-pressed=true]{background:#1A1A1A;border-color:#1A1A1A;color:#FFF}
+.serie button[aria-pressed=true] span{color:#DDD}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #E85A00;outline-offset:2px}
+.somme{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.somme div{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:12px 16px}
+.somme small{display:block;font-size:12px;color:#706C65;font-weight:600}
+.somme b{font-size:20px;font-variant-numeric:tabular-nums}
+.sotto{color:#706C65;font-size:13px}
+.tab{overflow:auto;padding:6px 10px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;color:#706C65;border-bottom:2px solid #BBB;padding:8px;white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid #EEE;vertical-align:middle}
+.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.n{font-family:monospace;font-weight:700;font-size:15px;white-space:nowrap}
+tr.ann td{color:#8A867F}
+tr.ann .r,tr.ann .n{text-decoration:line-through}
+.st{display:inline-block;padding:3px 9px;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap}
+.err{background:#FBE9E9;border-color:#E3B4B4;color:#8C1D1D}
+</style>
+</head>
+<body>
+<div class="hdr"><a href="index.html">‹ Menu</a><b>Fatture</b><a href="scontrini.html">Scontrini ›</a></div>
+<div class="wrap">
+  <div class="box campi">
+    <label>Dal<input type="date" id="dal"></label>
+    <label>Al<input type="date" id="al"></label>
+    <label style="flex:1 1 220px">Cerca<input type="search" id="cerca" placeholder="Numero, cliente, targa o scheda"></label>
+  </div>
+  <div class="serie" id="serie" role="group" aria-label="Filtra per serie"></div>
+  <div id="stato" class="box sotto" role="status">Carico…</div>
+  <div class="somme" id="somme" hidden></div>
+  <div class="box tab" id="tab" hidden></div>
+  <div class="sotto">Qui ci sono solo le fatture fatte dal gestionale. Quelle fatte in ProMEK si vedono in ProMEK.</div>
+</div>
+<script>
+const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
+</script>
+<script>
+// Elenco unico delle fatture del gestionale (Gianluca, 31/12/2026): prima per data (la più recente in alto), poi per suffisso
+// nell'ordine F, N, V, C, L (fatture_serie.ordine), poi per numero. I bottoni mostrano una serie sola.
+const $ = i => document.getElementById(i);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const eur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
+const gg = d => String(d || '').slice(0, 10).split('-').reverse().join('/');
+const ESITI = { non_inviata:['Da inviare','#FFF3C4','#6B5200'], in_invio:['In invio','#E1E9FB','#1A4FAA'], inviata:['Inviata','#E1E9FB','#1A4FAA'], consegnata:['Consegnata','#CDEFD9','#1F7A35'],
+  mancata_consegna:['Emessa, non recapitata','#FFF3C4','#6B5200'], scartata:['Scartata dallo SdI','#B82020','#FFF'], accettata:['Accettata','#CDEFD9','#1F7A35'], rifiutata:['Rifiutata','#B82020','#FFF'], decorsi_termini:['Consegnata','#CDEFD9','#1F7A35'] };
+let SERIE = [], righe = [], scelta = '', giro = 0;
+const ordine = s => (SERIE.find(x => x.serie === s) || { ordine:99 }).ordine;
+const numero = d => d.numero_base + '-' + d.serie;
+const nScheda = d => (d.rapportini && d.rapportini.numero) || '';
+const valida = d => d.stato !== 'annullato' && d.sdi_stato !== 'scartata' && d.sdi_stato !== 'non_inviata' && !!d.sdi_stato;
+function stato(t, err){ $('stato').textContent = t || ''; $('stato').hidden = !t; $('stato').className = 'box sotto' + (err ? ' err' : ''); }
+function etichetta(d){
+  const e = d.stato === 'annullato' ? ['Annullata','#E4E1DB','#56524C'] : (ESITI[d.sdi_stato] || ESITI.non_inviata);
+  return '<span class="st" style="background:' + e[1] + ';color:' + e[2] + '">' + e[0] + '</span>';
+}
+async function carica(){
+  const dal = $('dal').value, al = $('al').value, io = ++giro;
+  if (!dal || !al || dal > al){ righe = []; disegna(); stato('Controlla le due date.', true); return; }
+  stato('Carico…');
+  const tutte = [];
+  try {
+    for (let da = 0; ; da += 1000){          // il database ne dà al massimo 1000 per volta
+      const r = await _sb.from('documenti').select('id,numero_base,serie,data,scheda_id,cliente_nome,veicolo_targa,imponibile,iva,totale,stato,sdi_stato,rapportini(numero)')
+        .eq('tipo', 'fattura').not('serie', 'is', null).gte('data', dal).lte('data', al).order('data', { ascending:false }).order('id').range(da, da + 999);
+      if (r.error) throw r.error;
+      tutte.push(...r.data);
+      if (r.data.length < 1000) break;
+    }
+  } catch(e){ if (io === giro){ righe = []; disegna(); stato('Elenco non letto: ' + (e.message || e) + '. Ricarica la pagina e riprova.', true); } return; }
+  if (io !== giro) return;
+  righe = tutte.sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : ordine(a.serie) - ordine(b.serie) || b.numero_base - a.numero_base);
+  disegna();
+}
+function disegna(){
+  const c = $('cerca').value.trim().toUpperCase();
+  const trovate = righe.filter(d => !c || [numero(d), nScheda(d), d.veicolo_targa, d.cliente_nome].join(' ').toUpperCase().includes(c));
+  $('serie').innerHTML = [{ serie:'', nome:'Tutte' }].concat(SERIE).map(s => '<button type="button" data-s="' + esc(s.serie) + '" aria-pressed="' + (s.serie === scelta) + '">' +
+    (s.serie ? '-' + esc(s.serie) + ' <span>' + esc(s.nome) + ' · ' : 'Tutte <span>· ') + trovate.filter(d => !s.serie || d.serie === s.serie).length + '</span></button>').join('');
+  const l = trovate.filter(d => !scelta || d.serie === scelta), ok = l.filter(valida), tot = k => ok.reduce((t, d) => t + (Number(d[k]) || 0), 0);
+  $('somme').innerHTML = [['Fatture inviate', ok.length], ['Imponibile', eur(tot('imponibile'))], ['IVA', eur(tot('iva'))], ['Totale', eur(tot('totale'))]].map(x => '<div><small>' + x[0] + '</small><b>' + x[1] + '</b></div>').join('');
+  $('somme').hidden = $('tab').hidden = !l.length;
+  stato(l.length ? '' : righe.length ? 'Nessuna fattura con questa scelta.' : 'Nessuna fattura fatta dal gestionale in questo periodo.');
+  $('tab').innerHTML = '<table><thead><tr><th>Data</th><th>Numero</th><th>Cliente</th><th>Targa</th><th>Scheda</th><th class="r">Imponibile</th><th class="r">IVA</th><th class="r">Totale</th><th>Stato</th></tr></thead><tbody>' +
+    l.map(d => '<tr class="' + (d.stato === 'annullato' ? 'ann' : '') + '"><td>' + gg(d.data) + '</td><td class="n">' + esc(numero(d)) + '</td><td>' + esc(d.cliente_nome || '') + '</td><td>' + esc(d.veicolo_targa || '') + '</td><td>' +
+      (d.scheda_id ? '<a href="scheda.html?id=' + encodeURIComponent(d.scheda_id) + '">' + esc(nScheda(d) || 'Apri') + '</a>' : '') + '</td><td class="r">' + eur(d.imponibile) + '</td><td class="r">' + eur(d.iva) + '</td><td class="r"><b>' + eur(d.totale) + '</b></td><td>' + etichetta(d) + '</td></tr>').join('') + '</tbody></table>';
+}
+(async function(){
+  let s = null; try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
+  if (!s){ location.replace('login.html?next=' + encodeURIComponent('fatture.html')); return; }
+  const r = await _sb.from('fatture_serie').select('serie,nome,ordine').order('ordine');
+  if (r.error || !r.data.length){ stato(r.error ? 'Serie non lette: ' + r.error.message + '. Ricarica la pagina.' : 'Le fatture le vede solo l’ufficio, con il suo accesso.', true); return; }
+  SERIE = r.data;
+  const d = new Date(), anno = d.getFullYear();
+  $('dal').value = anno + '-01-01'; $('al').value = anno + '-12-31';
+  $('dal').onchange = $('al').onchange = carica; $('cerca').oninput = disegna;
+  $('serie').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; scelta = b.dataset.s; disegna(); const n = $('serie').querySelector('[data-s="' + scelta + '"]'); if (n) n.focus(); };
+  await carica();
+})();
+</script>
+</body>
+</html>
