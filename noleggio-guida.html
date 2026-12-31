@@ -85,7 +85,7 @@ h1{font-size:26px;font-weight:800;letter-spacing:-.01em;line-height:1.15}
   <b id="titolo">Noleggio</b>
 </div>
 <main class="pagina">
-  <div class="avviso prova" id="prova">Pagina in prova: le prenotazioni vere si fanno ancora nel planner di sempre. Quello che salvi qui serve solo per provare.</div>
+  <div class="avviso prova" id="prova" hidden>Pagina in prova: le prenotazioni vere si fanno ancora nel planner di sempre. Quello che salvi qui serve solo per provare.</div>
   <div class="avviso err" id="errore" hidden></div>
   <div id="schermo" class="pagina" style="padding:0"></div>
 </main>
@@ -128,7 +128,7 @@ const _pronto = new Promise(function(ok){
   function errore(t){ const e = $('errore'); e.textContent = t || ''; e.hidden = !t; if (t) window.scrollTo(0, 0); }
   const STATI = { opzione:['Opzione, da confermare','attesa'], confermata:['Prenotata',''], ritirata:['Fuori adesso','fuori'], chiusa:['Chiusa',''] };
   const CARB = ['Pieno','7/8','3/4','5/8','1/2','3/8','1/4','1/8','Riserva'];
-  if (DEMO) $('prova').textContent = 'Anteprima con dati di prova: qui non si salva niente.';
+  if (DEMO){ $('prova').hidden = false; $('prova').textContent = 'Anteprima con dati di prova: qui non si salva niente.'; }
 
   // ---------- dati ----------
   let cars = [], bookings = [], listino = [], PAR = { iva:22, km_extra:0.3, franchigia:500 }, caricato = false;

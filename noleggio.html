@@ -13,11 +13,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 /* Planner noleggio nel gestionale (30/12/2026): stessa grafica del planner su Claude, dati su Supabase
    (nol_flotta, nol_prenotazioni, nol_listino, nol_parametri). Accesso con il login del gestionale.
-   Pezzi fatti: griglia vetture × giorni, riepilogo del giorno, ritiri e riconsegne, finestra della prenotazione
-   con tariffe e sconti. Da fare: conducenti, contratto PDF, preventivo, fattura, scadenze mensili, link dati cliente. */
+   Dal 31/12/2026 è il planner vero (il vecchio planner su Claude resta solo da consultare).
+   Dentro: griglia vetture × giorni, riepilogo del giorno, ritiri e riconsegne, scadenze mensili, prenotazione con tariffe
+   e sconti, conducenti, contratto PDF, preventivo PDF, fattura su ProMEK, link dati cliente, collegamento a Noleggio Fast. */
 :root{
   --bg:#f3f5f7; --surface:#ffffff; --surface-2:#e9edf1; --line:#d5dbe2;
   --fg:#17212b; --muted:#5b6876; --accent:#1d5e8c; --accent-fg:#ffffff;
@@ -168,6 +170,25 @@ label.f textarea{min-height:70px;resize:vertical}
 .stima b{font-size:1.05rem}
 .altri{font-size:.84rem;color:var(--muted)}
 .err{color:var(--danger);font-weight:600;font-size:.88rem;min-height:1.2em}
+.alerts{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--st-wait);border-radius:8px;padding:12px 16px;display:grid;gap:6px}
+.alerts h2{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;display:flex;align-items:center;gap:8px}
+.alerts h2 .count{background:var(--st-wait);color:#fff;font-family:var(--body);font-size:.75rem;border-radius:999px;padding:1px 8px}
+.alert{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.alert:first-of-type{border-top:0}
+.alert .t{min-width:0;cursor:pointer}
+.alert .t div{color:var(--muted);font-size:.84rem}
+.alert.late .t b{color:var(--danger)}
+details.box>summary{cursor:pointer;font-size:.9rem}
+.drv-list{display:grid;gap:10px}
+.drv{border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--surface);display:grid;gap:10px}
+.drv-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600;font-size:.88rem;flex-wrap:wrap}
+.drv-head .btn{padding:3px 10px;font-size:.8rem;font-weight:400}
+.drv-row{display:grid;gap:8px}
+@media (max-width:460px){.drv-row{grid-template-columns:minmax(0,1fr)!important}}
+.sum{display:grid;grid-template-columns:1fr auto;gap:2px 16px;font-variant-numeric:tabular-nums;max-width:320px;margin-left:auto}
+.sum b{font-size:1.1rem}
+.msg{font-size:.88rem;color:var(--st-out);font-weight:600}
+.msg.warn{color:var(--danger)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--fg);color:var(--bg);border-radius:8px;padding:10px 16px;z-index:80;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:92vw}
 </style>
 </head>
@@ -180,13 +201,15 @@ label.f textarea{min-height:70px;resize:vertical}
     </div>
     <div class="actions">
       <a class="btn" href="index.html">← Gestionale</a>
+      <a class="btn" href="noleggio-guida.html?vai=fast">Noleggio Fast</a>
       <button class="btn" id="btnAggiorna" type="button">Aggiorna</button>
       <button class="btn primary" id="btnNew" type="button">+ Nuova prenotazione</button>
     </div>
   </header>
 
-  <div class="notice" id="prova"><b>Pagina in prova.</b> Le prenotazioni vere si fanno ancora nel planner di sempre: qui c'è una copia delle prenotazioni. Quello che salvi qui serve solo a provare e verrà tolto il giorno del passaggio.</div>
   <div class="notice err" id="errBox" hidden></div>
+
+  <section class="alerts" id="alerts" hidden></section>
 
   <section class="stats" id="stats"></section>
 
@@ -251,6 +274,12 @@ label.f textarea{min-height:70px;resize:vertical}
         <label class="f">Telefono<input id="fTel" type="tel" autocomplete="off"></label>
         <label class="f">Secondo telefono<input id="fTel2" type="tel" autocomplete="off"></label>
       </div>
+      <div class="row" id="aziendaBox" hidden>
+        <label class="f">Partita IVA<input id="fPiva" type="text" autocomplete="off"></label>
+        <label class="f">Codice fiscale azienda<input id="fCfAz" type="text" autocomplete="off" style="text-transform:uppercase"></label>
+        <label class="f">Sede<input id="fSede" type="text" autocomplete="off"></label>
+        <label class="f">SDI / PEC<input id="fSdi" type="text" autocomplete="off"></label>
+      </div>
       <div class="row">
         <label class="f">Ritiro<input id="fDal" type="date"></label>
         <label class="f">Ora<input id="fOraDal" type="time"></label>
@@ -278,6 +307,32 @@ label.f textarea{min-height:70px;resize:vertical}
         </div>
         <div class="stima" id="stima"></div>
       </div>
+      <details class="box" id="contrBox">
+        <summary><b>Conducenti</b> <span class="altri" id="drvCount"></span></summary>
+        <div class="drv-list" id="drvList"></div>
+        <div><button class="btn" type="button" id="btnAddDrv">+ Aggiungi un conducente</button></div>
+      </details>
+      <div class="box">
+        <h3>Ritiro, riconsegna e documenti</h3>
+        <div class="row">
+          <label class="f">Km al ritiro<input id="fKmOut" type="text" inputmode="numeric" autocomplete="off"></label>
+          <label class="f">Carburante al ritiro<select id="fFuelOut"></select></label>
+          <label class="f">Km alla riconsegna<input id="fKmIn" type="text" inputmode="numeric" autocomplete="off"></label>
+          <label class="f">Carburante alla riconsegna<select id="fFuelIn"></select></label>
+        </div>
+        <div class="row">
+          <label class="f">Lettera di noleggio N.<input id="fNr" type="text" autocomplete="off" placeholder="si scrive da sola con il contratto"></label>
+          <label class="f">Preventivo N.<input id="fNrPrev" type="text" autocomplete="off"></label>
+          <label class="f">Giorno del mese per la fattura (noleggi mensili)<input id="fGiornoScad" type="text" inputmode="numeric" autocomplete="off" placeholder="come il ritiro"></label>
+        </div>
+        <div class="actions">
+          <button class="btn" type="button" id="btnContract">Contratto PDF</button>
+          <button class="btn" type="button" id="btnQuote">Preventivo</button>
+          <button class="btn" type="button" id="btnInv">Fattura</button>
+          <button class="btn" type="button" id="btnCli">Link dati cliente</button>
+          <button class="btn" type="button" id="btnCliChk">Sono arrivati i dati?</button>
+        </div>
+      </div>
       <label class="f">Note<textarea id="fNote"></textarea></label>
       <div class="altri" id="altri"></div>
       <div class="err" id="bookErr" role="alert"></div>
@@ -289,6 +344,40 @@ label.f textarea{min-height:70px;resize:vertical}
         <button class="btn primary" type="submit" id="btnSave">Salva</button>
       </div>
     </div>
+  </form>
+</dialog>
+<dialog id="dlgQuote">
+  <form id="formQuote" method="dialog" novalidate>
+    <div class="dlg-head"><h2>Preventivo</h2><button class="btn" type="button" id="qCancel" aria-label="Chiudi">✕</button></div>
+    <div class="dlg-body">
+      <div class="row"><label class="f">Preventivo N.<input id="qNr" type="text" autocomplete="off"></label><label class="f">Data<input id="qData" type="date"></label><label class="f">Offerta valida (giorni)<input id="qValid" type="text" inputmode="numeric"></label></div>
+      <label class="f">Descrizione<textarea id="qDesc"></textarea></label>
+      <div class="row"><label class="f">Quantità<input id="qQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="qUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<input id="qPrezzo" type="text" inputmode="decimal"></label><label class="f">IVA %<input id="qIva" type="text" inputmode="decimal"></label></div>
+      <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="qExDesc" type="text"></label><label class="f">Importo (+ IVA)<input id="qExImp" type="text" inputmode="decimal"></label></div>
+      <label class="f">Note sul preventivo<textarea id="qNote" style="min-height:44px"></textarea></label>
+      <div class="sum" id="qSum"></div>
+      <div class="err" id="quoteErr" role="alert"></div>
+    </div>
+    <div class="dlg-foot"><span></span><div class="actions"><button class="btn" type="button" id="qCancel2">Chiudi</button><button class="btn primary" type="submit">Scarica il preventivo PDF</button></div></div>
+  </form>
+</dialog>
+
+<dialog id="dlgInv">
+  <form id="formInv" method="dialog" novalidate>
+    <div class="dlg-head"><h2>Fattura di noleggio</h2><button class="btn" type="button" id="iClose" aria-label="Chiudi">✕</button></div>
+    <div class="dlg-body">
+      <div class="altri" id="iGia"></div>
+      <div class="row"><label class="f">Periodo fatturato dal<input id="iDal" type="date"></label><label class="f">al<input id="iAl" type="date"></label></div>
+      <label class="f">Descrizione<textarea id="iDesc" style="min-height:54px"></textarea></label>
+      <div class="row"><label class="f">Quantità<input id="iQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="iUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<input id="iPrezzo" type="text" inputmode="decimal"></label><label class="f">IVA %<input id="iIva" type="text" inputmode="decimal"></label></div>
+      <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="iExDesc" type="text"></label><label class="f">Importo (+ IVA)<input id="iExImp" type="text" inputmode="decimal"></label></div>
+      <div class="sum" id="iSum"></div>
+      <div><a class="btn primary" id="iPromek" target="_blank" rel="noopener">Apri fattura in PROMEK ↗</a></div>
+      <div class="row"><label class="f">Numero della fattura fatta (es. 140-N)<input id="iNr" type="text" autocomplete="off"></label><label class="f">Data fattura<input id="iData" type="date"></label><button class="btn" type="button" id="iSegna">Scrivi il numero nelle note</button></div>
+      <div class="msg" id="iMsg" hidden></div>
+      <div class="err" id="invErr" role="alert"></div>
+    </div>
+    <div class="dlg-foot"><span></span><button class="btn" type="button" id="iClose2">Chiudi</button></div>
   </form>
 </dialog>
 <div id="toast" hidden></div>
@@ -340,7 +429,7 @@ const _pronto = new Promise(function(ok){
   // numeri all'italiana
   const itNum = (v,d) => (v==null||v===""||isNaN(v)) ? "" : Number(v).toLocaleString("it-IT",{minimumFractionDigits:0,maximumFractionDigits:d==null?2:d});
   const eur = v => Number(v||0).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2});
-  function parseIt(s){ s=String(s==null?"":s).trim().replace(/\s|€/g,""); if(!s) return null; if(s.includes(",")) s=s.replace(/\./g,"").replace(",","."); return /^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN; }
+  function parseIt(s){ s=String(s==null?"":s).trim().replace(/\s|€/g,""); if(!s) return null; if(s.includes(",")) s=s.replace(/\./g,"").replace(",","."); else if(/^\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,""); return /^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN; }
   const norm = t => String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,3200); }
 
@@ -466,7 +555,7 @@ const _pronto = new Promise(function(ok){
   function render(){
     if(!caricato) return;
     TODAY = todayKey();
-    renderStats(); renderGrid(); renderAgenda();
+    renderAlerts(); renderStats(); renderGrid(); renderAgenda();
     const quando = new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"});
     $("#sub").textContent = fleet().length+" vetture · "+bookings.filter(b=>b.stato!=="chiusa").length+" prenotazioni aperte · aggiornato alle "+quando+(_utente?" · "+_utente:"");
   }
@@ -564,7 +653,7 @@ const _pronto = new Promise(function(ok){
   // ---------- finestra della prenotazione ----------
   let editing=null, delArmed=false, clashOk="";
   const tipoCliente = () => $("#tAz").checked ? "azienda" : "privato";
-  function setTipo(t){ $(t==="azienda"?"#tAz":"#tPriv").checked=true; $("#lblCliente").textContent = t==="azienda" ? "Ragione sociale" : "Cliente (nome e cognome)"; }
+  function setTipo(t){ $(t==="azienda"?"#tAz":"#tPriv").checked=true; $("#aziendaBox").hidden=t!=="azienda"; const cb=$("#btnCopyCli"); if(cb) cb.hidden=t==="azienda"; $("#lblCliente").textContent = t==="azienda" ? "Ragione sociale" : "Cliente (nome e cognome)"; }
   function setDisc(rip,prov){ $("#fRip").checked=!!rip && !prov; $("#fC30").checked=prov==="c30"; $("#fC40").checked=prov==="c40"; }
   function openBook(b, preset){
     editing=b||null; delArmed=false; clashOk=""; $("#bookErr").textContent="";
@@ -590,13 +679,7 @@ const _pronto = new Promise(function(ok){
       $("#fFranchigia").value=itNum(PAR.franchigia); applyTariffa();
     }
     $("#fPagamento").value=d.pagamento||"posticipato"; $("#fNote").value=d.note||"";
-    // quello che c'è già nella prenotazione e che questa finestra non mostra ancora: resta salvato com'è
-    const al=[]; if(d.nrLettera) al.push("Lettera di noleggio "+d.nrLettera); if(d.nrPreventivo) al.push("Preventivo "+d.nrPreventivo);
-    const nc=Array.isArray(d.conducenti)?d.conducenti.length:0; if(nc) al.push(nc+(nc===1?" conducente":" conducenti")+": "+d.conducenti.map(x=>x.nome).filter(Boolean).join(", "));
-    if(d.kmOut!=null && d.kmOut!=="") al.push("km al ritiro "+itNum(d.kmOut,0)); if(d.fuelOut) al.push("carburante al ritiro "+d.fuelOut);
-    if(d.kmIn!=null && d.kmIn!=="") al.push("km alla riconsegna "+itNum(d.kmIn,0)); if(d.fuelIn) al.push("carburante alla riconsegna "+d.fuelIn);
-    if(b && b.origine==="online") al.push("arrivata dal link online");
-    $("#altri").textContent = b ? (al.length ? al.join(" · ")+". " : "")+"Conducenti, contratto, preventivo e fattura si aprono ancora dal planner di sempre: qui restano salvati senza modifiche." : "";
+    extraFill(b,d);
     $("#dlgTitle").textContent = b ? "Prenotazione · "+(b.cliente||"") : "Nuova prenotazione";
     $("#btnDel").hidden=!b; $("#btnDel").textContent="Elimina"; $("#btnDel").classList.remove("solid");
     $("#btnSave").disabled=false; $("#btnSave").textContent="Salva";
@@ -646,6 +729,7 @@ const _pronto = new Promise(function(ok){
     dati.riparazione=$("#fRip").checked; put("provvigione",$("#fC40").checked?"c40":$("#fC30").checked?"c30":"");
     put("pagamento",$("#fPagamento").value); put("note",$("#fNote").value.trim());
     put("vModello",isBonus(carId)?$("#fVModello").value.trim():""); put("vTarga",isBonus(carId)?$("#fVTarga").value.trim().toUpperCase():"");
+    const xe=extraSave(dati,put); if(xe){ err.textContent=xe; return; }
     const row={car_id:carId, cliente, tipo_cliente:tipoCliente(), tel:$("#fTel").value.trim()||null, tel2:$("#fTel2").value.trim()||null,
       dal, ora_dal:od||null, al, ora_al:oa||null, stato, prezzo:num.prezzo, prezzo_per:num.prezzo!=null?$("#fPrezzoPer").value:null, tariffa:$("#fTariffa").value||null, dati};
     const btn=$("#btnSave"); btn.disabled=true; btn.textContent="Salvo…";
@@ -692,6 +776,692 @@ const _pronto = new Promise(function(ok){
   // dati sempre freschi: quando si torna sulla pagina e ogni due minuti (non mentre una prenotazione è aperta)
   const fresco = () => { if(!$("#dlgBook").open && document.visibilityState==="visible") carica(true); };
   document.addEventListener("visibilitychange",fresco); setInterval(fresco,120000);
+
+  // =====================================================================================
+  // Conducenti, ritiro/riconsegna, contratto, preventivo, fattura, link dati cliente, scadenze mensili
+  // (portati dal planner di sempre il 31/12/2026; stessi nomi dei campi in `dati`)
+  // =====================================================================================
+  const itDate = k => k ? String(k).split("-").reverse().join("/") : "";
+  const pmDate = k => k ? k.slice(8,10)+"/"+k.slice(5,7)+"/"+k.slice(0,4) : "__/__/____";
+  const eur2 = n => Number(n).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const toIvato = n => Math.round(Number(n)*(1+PAR.iva/100)*100)/100;
+  const numF = s => { const v=parseIt($(s).value); return v==null||isNaN(v) ? null : v; };
+  const FUEL = ["","Pieno","7/8","3/4","5/8","1/2","3/8","1/4","1/8","Riserva"];
+  function setFuel(sel, v){
+    const o=FUEL.slice(); if(v && !o.includes(v)) o.push(v);
+    $(sel).replaceChildren(...o.map(x=>{ const e=el("option",null,x||"—"); e.value=x; return e; })); $(sel).value=v||"";
+  }
+
+  // ---------- conducenti ----------
+  const DRV_ROWS = [
+    [["nome","Nome e cognome","text",2],["tel","Telefono","tel",1]],
+    [["natoIl","Nato il","date",1],["natoA","Luogo di nascita","text",1],["natoProv","Prov.","text",0]],
+    [["resVia","Residenza: via / piazza","text",2],["resCivico","N.","text",0]],
+    [["resComune","Comune","text",2],["resProv","Prov.","text",0],["resCap","CAP","text",0]],
+    [["cf","Codice fiscale","text",2]],
+    [["patCat","Categoria patente","text",0],["patente","Patente N°","text",2]],
+    [["patenteDa","Patente rilasciata da","text",2]],
+    [["patenteData","Data rilascio","date",1],["patenteScad","Valida fino al","date",1]],
+    [["docNumero","Documento d'identità N°","text",2],["docScad","Valido fino al","date",1]]
+  ];
+  const DRV_KEYS = DRV_ROWS.flat().map(f=>f[0]);
+  const UPPER_KEYS = ["cf","patente","patCat","natoProv","resProv","docNumero"];
+  let w_drv = [{}];
+  function renderDrivers(list){
+    w_drv = (list && list.length ? list : [{}]).map(d=>Object.assign({}, d||{}));
+    const box=$("#drvList"); box.replaceChildren();
+    w_drv.forEach((d,i)=>{
+      const card=el("div","drv"), head=el("div","drv-head");
+      head.append(el("span",null, i===0 ? "Conducente 1 · principale" : "Conducente "+(i+1)));
+      if(i===0){ const cp=el("button","btn","Il conducente è il cliente: copia nome e telefono"); cp.type="button"; cp.id="btnCopyCli"; cp.hidden=tipoCliente()==="azienda"; head.append(cp); }
+      else { const rm=el("button","btn danger","Rimuovi"); rm.type="button"; rm.dataset.rm=i; head.append(rm); }
+      card.append(head);
+      DRV_ROWS.forEach(row=>{
+        const r=el("div","drv-row");
+        r.style.gridTemplateColumns = row.map(f=>f[3]===0?"minmax(0,.7fr)":f[3]===2?"minmax(0,2fr)":"minmax(0,1fr)").join(" ");
+        row.forEach(([k,lbl,type])=>{
+          const lab=el("label","f",lbl), inp=document.createElement("input");
+          inp.type=type; inp.id="d"+i+"_"+k; inp.autocomplete="off"; inp.value=d[k]||"";
+          if(UPPER_KEYS.includes(k)) inp.style.textTransform="uppercase";
+          lab.append(inp); r.append(lab);
+        });
+        card.append(r);
+      });
+      const nd=(d.patImg?1:0)+(Array.isArray(d.altriDoc)?d.altriDoc.length:0);
+      const info=[]; if(d.docTipo) info.push("Documento: "+d.docTipo);
+      if(nd) info.push(nd+(nd===1?" foto di documento conservata":" foto di documenti conservate")+" nel planner di prima");
+      const oggi=TODAY; if(d.patenteScad && d.patenteScad<oggi) info.push("ATTENZIONE: patente scaduta il "+itDate(d.patenteScad));
+      if(d.docScad && d.docScad<oggi) info.push("ATTENZIONE: documento d'identità scaduto il "+itDate(d.docScad));
+      if(info.length) card.append(el("div","altri",info.join(" · ")));
+      box.append(card);
+    });
+    const pieni=w_drv.filter(d=>d.nome||d.cf||d.patente).length;
+    $("#drvCount").textContent = pieni ? "· "+pieni+(pieni===1?" conducente inserito":" conducenti inseriti") : "· ancora da inserire";
+  }
+  function readDrivers(){
+    return w_drv.map((w,i)=>{
+      const d=Object.assign({}, w);
+      DRV_KEYS.forEach(k=>{ const e=$("#d"+i+"_"+k); let x=e?e.value.trim():(w[k]||""); if(UPPER_KEYS.includes(k)) x=x.toUpperCase(); if(x) d[k]=x; else delete d[k]; });
+      return d;
+    }).filter((d,i)=>i===0 || Object.keys(d).length);
+  }
+  $("#btnAddDrv").addEventListener("click",()=>{ const cur=readDrivers(); cur.push({}); renderDrivers(cur); const e=$("#d"+(cur.length-1)+"_nome"); if(e) e.focus(); });
+  $("#drvList").addEventListener("click",e=>{
+    const rm=e.target.closest("button[data-rm]");
+    if(rm){ const cur=readDrivers(); cur.splice(+rm.dataset.rm,1); renderDrivers(cur); return; }
+    if(e.target.closest("#btnCopyCli")){
+      const nome=$("#fCliente").value.trim(), tel=$("#fTel").value.trim();
+      if(!nome){ toast("Scrivi prima il nome del cliente"); $("#fCliente").focus(); return; }
+      $("#d0_nome").value=nome; if(tel) $("#d0_tel").value=tel; toast("Nome e telefono copiati nel conducente");
+    }
+  });
+  function residenzaOf(d){
+    const via=[d.resVia,d.resCivico].filter(Boolean).join(" ");
+    const com=[d.resCap,d.resComune].filter(Boolean).join(" ")+(d.resProv?" ("+d.resProv+")":"");
+    return [via,com.trim()].filter(Boolean).join(", ");
+  }
+
+  // ---------- riempimento e salvataggio dei campi in più ----------
+  function extraFill(b, d){
+    $("#fPiva").value=d.piva||""; $("#fCfAz").value=d.cfAzienda||""; $("#fSede").value=d.sede||""; $("#fSdi").value=d.sdi||"";
+    $("#fKmOut").value=itNum(d.kmOut,0); $("#fKmIn").value=itNum(d.kmIn,0); setFuel("#fFuelOut",d.fuelOut); setFuel("#fFuelIn",d.fuelIn);
+    $("#fNr").value=d.nrLettera||""; $("#fNrPrev").value=d.nrPreventivo||""; $("#fGiornoScad").value=d.giornoScad||"";
+    renderDrivers(Array.isArray(d.conducenti) ? d.conducenti : []);
+    $("#contrBox").open = !!b && !(Array.isArray(d.conducenti) && d.conducenti.some(x=>x.cf||x.patente));
+    const al=[]; if(b && b.origine==="online") al.push("Prenotazione arrivata dal link online");
+    if(d.datiClienteIl) al.push("Dati inseriti dal cliente il "+itDate(String(d.datiClienteIl).slice(0,10)));
+    if(d.clienteNome) al.push("In anagrafica clienti: "+d.clienteNome);
+    if(d.email) al.push("Mail: "+d.email);
+    $("#altri").textContent = al.join(" · ");
+  }
+  function extraSave(dati, put){
+    const km1=parseIt($("#fKmOut").value), km2=parseIt($("#fKmIn").value), gs=parseIt($("#fGiornoScad").value);
+    if([km1,km2,gs].some(v=>v!==null && isNaN(v))) return "Km e giorno del mese: scrivi solo numeri.";
+    if(km1!=null && km2!=null && km2<km1) return "I km alla riconsegna sono meno dei km al ritiro: controlla.";
+    if(gs!=null && (gs<1 || gs>31)) return "Il giorno del mese per la fattura va da 1 a 31.";
+    put("kmOut",km1); put("kmIn",km2); put("fuelOut",$("#fFuelOut").value); put("fuelIn",$("#fFuelIn").value);
+    put("nrLettera",$("#fNr").value.trim()); put("nrPreventivo",$("#fNrPrev").value.trim()); put("giornoScad",gs);
+    const az=tipoCliente()==="azienda";
+    put("piva",az?$("#fPiva").value.trim():""); put("cfAzienda",az?$("#fCfAz").value.trim().toUpperCase():""); put("sede",az?$("#fSede").value.trim():""); put("sdi",az?$("#fSdi").value.trim():"");
+    const drv=readDrivers();
+    put("conducenti", drv.some(x=>Object.keys(x).length) ? drv : "");
+    return "";
+  }
+  function nextNr(){
+    const y=TODAY.slice(0,4); let max=0;
+    bookings.forEach(b=>{ const m=/^(\d+)\/(\d{4})$/.exec((b.dati||{}).nrLettera||""); if(m && m[2]===y) max=Math.max(max,+m[1]); });
+    return (max+1)+"/"+y;
+  }
+  function quoteVeh(){ const c=cars.find(x=>x.id===$("#fCar").value)||{}; return c.riga_extra ? {modello:$("#fVModello").value.trim(), targa:$("#fVTarga").value.trim().toUpperCase()} : c; }
+  function saveBlob(blob, name){
+    const a=document.createElement("a"), u=URL.createObjectURL(blob); a.href=u; a.download=name; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),60000);
+  }
+  const imgCache={};
+  function imgData(src){ // immagine del sito come data URL (logo, modulo punti); null se non c'è
+    if(!imgCache[src]) imgCache[src]=fetch(src,{cache:"no-store"}).then(r=>{ if(!r.ok) throw 0; return r.blob(); })
+      .then(b=>{ if(!/^image\//.test(b.type)) throw 0; return new Promise((ok,ko)=>{ const fr=new FileReader(); fr.onload=()=>ok(fr.result); fr.onerror=ko; fr.readAsDataURL(b); }); }).catch(()=>null);
+    return imgCache[src];
+  }
+
+  // ---------- contratto PDF (lettera di noleggio in due copie, ulteriori conducenti, modulo punti, documenti) ----------
+  const PER_LBL = {giorno:"GIORNO", settimana:"SETTIMANA", mese:"MESE", totale:""};
+  const KPER_LBL = {giorno:"AL GIORNO", settimana:"A SETTIMANA", mese:"AL MESE", noleggio:""};
+  function buildContract(jsPDF, d, logo, modImg){
+    const doc = new jsPDF({unit:"pt", format:"letter"});
+    const L = 92, R = 520, W = R - L;
+    const BLACK=[20,20,20];
+    doc.setTextColor(...BLACK); doc.setDrawColor(60,60,60); doc.setLineWidth(.5);
+    function header(){
+      if(logo) doc.addImage(logo, "JPEG", 62, 12, 170, 53);
+      doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
+      doc.text("PAGHERA AUTO S.R.L", 528, 18, {align:"right"});
+      doc.setFont("helvetica","italic"); doc.setFontSize(6.5);
+      ["Via Medole 81 Gozzolina","Castiglione delle Stiviere","46043 Mantova","C.FISC. / P.IVA 02630620207","SDI: KRRH6B9","vendite.paghera@gmail.com"]
+        .forEach((t,i)=>doc.text(t, 528, 30+i*9, {align:"right"}));
+    }
+    // una riga composta da pezzi: stringa = etichetta; {v, w} = campo con valore su linea larga w (w:"fill" = fino al margine)
+    function line(y, parts, size){
+      doc.setFontSize(size||9.5);
+      let x = L;
+      parts.forEach(p=>{
+        if(typeof p === "string"){ doc.setFont("helvetica","italic"); doc.text(p, x, y); x += doc.getTextWidth(p); }
+        else {
+          const w = p.w === "fill" ? (R - x) : p.w;
+          doc.line(x+1, y+2, x+w-1, y+2);
+          if(p.v){
+            doc.setFont("helvetica","bolditalic");
+            let v = String(p.v);
+            while(doc.getTextWidth(v) > w-4 && v.length>1) v = v.slice(0,-1);
+            doc.text(v, x + (p.c ? w/2 : 3), y, p.c?{align:"center"}:undefined);
+          }
+          x += w;
+        }
+      });
+    }
+    // paragrafo con segmenti [{t, b, u}] a capo automatico
+    function para(y, segs, size, lh){
+      doc.setFontSize(size||9); lh = lh || 12.5;
+      const words = [];
+      segs.forEach(s => s.t.split(/\s+/).forEach(w => { if(w) words.push({t:w, b:!!s.b, u:!!s.u}); }));
+      const sty = w => (w.b?"bolditalic":"italic");
+      const width = (t,w) => { doc.setFont("helvetica", sty(w)); return doc.getTextWidth(t); };
+      const lines = [[]]; let x = 0;
+      words.forEach(w=>{
+        const sp = lines[lines.length-1].length ? width(" ", w) : 0;
+        const ww = width(w.t, w);
+        if(x + sp + ww > W && lines[lines.length-1].length){ lines.push([]); lines[lines.length-1].push(w); x = ww; }
+        else { lines[lines.length-1].push(w); x += sp + ww; }
+      });
+      lines.forEach(ln=>{
+        let cx = L, run = null;
+        const flush = () => {
+          if(!run) return;
+          doc.setFont("helvetica", sty(run)); doc.text(run.t, cx, y);
+          const rw = doc.getTextWidth(run.t);
+          if(run.u) doc.line(cx, y+1.5, cx+rw, y+1.5);
+          cx += rw; run = null;
+        };
+        ln.forEach(w=>{
+          if(run && run.b===w.b && run.u===w.u){ run.t += " " + w.t; }
+          else {
+            if(run){ flush(); doc.setFont("helvetica", sty(w)); if(!/^[.,;:]/.test(w.t)) cx += doc.getTextWidth(" ") + 1.2; }
+            run = {t:w.t, b:w.b, u:w.u};
+          }
+        });
+        flush(); y += lh;
+      });
+      return y;
+    }
+    function center(y, t, style, size){ doc.setFont("helvetica", style||"bolditalic"); doc.setFontSize(size||11); doc.text(t, (L+R)/2, y, {align:"center"}); }
+
+    // il contratto (con eventuali conducenti aggiuntivi) si stampa in due copie, il modulo multe una volta sola
+    const drawContratto = (copia)=>{
+      // ---------- pagina 1 ----------
+      header();
+      doc.setFont("helvetica","bold"); doc.setFontSize(7.5); doc.setTextColor(110,110,110); doc.text(copia, 62, 82); doc.setTextColor(...BLACK);
+      doc.setFont("helvetica","bolditalic"); doc.setFontSize(9);
+      const nrLbl = "LETTERA DI NOLEGGIO Nr. ";
+      doc.text(nrLbl, 400 - doc.getTextWidth(nrLbl), 116);
+      doc.line(401, 118, 520, 118);
+      if(d.nr){ doc.text(String(d.nr), 460, 116, {align:"center"}); }
+      center(148, "CONTRATTO DI NOLEGGIO SENZA CONDUCENTE", "bolditalic", 11.5);
+      center(163, "(allegare copia patente di guida)", "bolditalic", 11.5);
+      const AZ = !!d.azienda, G = AZ ? 21 : 25;
+      let y = AZ ? 190 : 196;
+      line(y, ["Io, sottoscritto ", {v:d.cliente, w:210}, " tel. ", {v:d.tel, w:"fill"}]); y += G;
+      line(y, ["Nato il ", {v:d.natoIl, w:95, c:true}, " a ", {v:d.natoA, w:"fill"}]); y += G;
+      line(y, ["Residente in ", {v:d.residenza, w:"fill"}]); y += G;
+      line(y, ["Codice Fiscale ", {v:d.cf, w:190}, "   2° tel. ", {v:d.tel2, w:"fill"}]); y += G;
+      line(y, ["Titolare della patente Nr. ", {v:d.patente, w:175}, " rilasciata da ", {v:d.patenteDa, w:"fill"}]); y += G;
+      line(y, ["In data ", {v:d.patenteData, w:95, c:true}]); y += AZ ? G : 28;
+      if(AZ){
+        line(y, ["in qualità di conducente per conto della ditta ", {v:d.azienda.ragione, w:"fill"}]); y += G;
+        line(y, ["P.IVA ", {v:d.azienda.piva, w:150}, "   C.F. ", {v:d.azienda.cf, w:"fill"}]); y += G;
+        line(y, ["con sede in ", {v:d.azienda.sede, w:300}, " tel. ", {v:d.azienda.tel, w:"fill"}]); y += 24;
+      }
+      const kmLim = d.kmLimite ? (d.kmLimite + (d.kmPerLbl ? " " + d.kmPerLbl : "")) : "______";
+      y = para(y, [
+        {t:"CHIEDE DI PRENDERE IN LOCAZIONE ALLE CONDIZIONI RIPORTATE A TERGO DICHIARANDO DI AVERE LA NECESSITA’ DI UN VEICOLO SOSTITUTIVO AL PREZZO DI € "},
+        {t:(d.prezzo||"______") + " IVA COMPRESA" + (d.prezzoPerLbl ? "/" + d.prezzoPerLbl : "") + " CON LIMITE DI KM " + kmLim, b:true, u:true},
+        {t:" IL CHILOMETRAGGIO EXTRA VERRA’ CALCOLATO CON UNA TARIFFA DI " + (d.kmExtra||"______") + " €/KM IVA COMPRESA."},
+        {t:" È PREVISTA UNA FRANCHIGIA DI € "},
+        {t:(d.franchigia||"______"), b:true, u:true},
+        {t:"."}
+      ], 9, 12.5);
+      y += 12;
+      // veicolo
+      doc.setFontSize(9);
+      let x = L;
+      doc.setFont("helvetica","italic"); doc.text("IL VEICOLO ", x, y); x += doc.getTextWidth("IL VEICOLO ");
+      doc.setFont("helvetica","bolditalic"); const veh = (d.veicolo||"").toUpperCase(); doc.text(veh, x, y); x += doc.getTextWidth(veh) + 3;
+      doc.setFont("helvetica","italic");
+      // se il nome del veicolo è lungo, ora e data vanno a capo: la data deve avere sempre spazio pieno
+      const needRest = doc.getTextWidth(" dalle ore ") + 60 + doc.getTextWidth(" del giorno ") + 100;
+      if(x + needRest > R){ y += 17; x = L; }
+      const rest = [x===L?"dalle ore ":" dalle ore ", {v:d.oraRitiro, w:60, c:true}, " del giorno ", {v:d.giornoRitiro, w:"fill", c:true}];
+      rest.forEach(p=>{
+        if(typeof p==="string"){ doc.setFont("helvetica","italic"); doc.setFontSize(9); doc.text(p,x,y); x+=doc.getTextWidth(p); }
+        else { const w = p.w==="fill" ? Math.max(100, R-x) : p.w; doc.line(x+1,y+2,x+w-1,y+2); if(p.v){ doc.setFont("helvetica","bold"); doc.setFontSize(10.5); doc.text(String(p.v), x+w/2, y, {align:"center"}); doc.setFontSize(9); } x+=w; }
+      });
+      y += 25;
+      line(y, ["con i seguenti km: ", {v:d.kmRitiro, w:95, c:true}, " e con il seguente livello di carburante ", {v:d.carbRitiro, w:"fill", c:true}], 9);
+      y += 13; center(y, "E  MI ASSUMO", "bolditalic", 9);
+      y += 25;
+      doc.setFont("helvetica","italic"); doc.setFontSize(9);
+      y = para(y, [{t:"La responsabilità di tutte le sanzioni e i danni amministrativi, civili e penali e di eventuali danni materiali o furti causati "},{t:"dal e al", b:true, u:true},{t:" suddetto veicolo dal momento sopraindicato."}], 9, 12.5);
+      y = para(y, [{t:"In contraddittorio con la proprietà dichiaro inoltre che tale veicolo mi è stato consegnato in perfetto stato d’ordine di meccanica e carrozzeria e con tutte le dotazioni di serie "},{t:"fatta eccezione delle seguenti annotazioni:", u:true}], 9, 12.5);
+      y += 22; doc.line(L, y, R, y);
+      y += AZ ? 26 : 36; line(y, [], 9); doc.setFont("helvetica","italic"); doc.text("In fede", 380, y); doc.line(412, y+2, R, y+2);
+      y += 16; center(y, "DICHIARO", "bolditalic", 9);
+      y += 24;
+      doc.setFont("helvetica","italic");
+      line(y, ["Inoltre di aver riconsegnato il suddetto veicolo alle ore ", {v:d.oraRiconsegna, w:60, c:true}, " del giorno ", {v:d.giornoRiconsegna, w:"fill", c:true}], 9);
+      y += 13;
+      para(y, [{t:"al legittimo proprietario nelle medesime condizioni "},{t:"fatta eccezione delle seguenti annotazioni:", u:true}], 9, 12.5);
+      y += AZ ? 30 : 40; doc.line(L, y, R, y);
+      y += AZ ? 26 : 30; line(y, ["con i seguenti km: ", {v:d.kmRiconsegna, w:100, c:true}, " e con il seguente livello di carburante ", {v:d.carbRiconsegna, w:"fill", c:true}], 9);
+      y += AZ ? 26 : 34; doc.setFont("helvetica","italic"); doc.setFontSize(9); doc.text("PAGHERA AUTO SRL", L, y);
+      y += 16; doc.text("In fede", 380, y); doc.line(412, y+2, R, y+2);
+
+      // ---------- pagina 2 ----------
+      doc.addPage("letter"); header();
+      center(124, "TERMINI E CONDIZIONI:", "bolditalic", 9);
+      y = 146;
+      const P = (t, gap) => { y = para(y, [{t}], 8.6, 11.6); y += (gap==null?10:gap); };
+      P("1) L’utilizzatore oltre che per gli obblighi previsti dall'articolo 1587 c.c. si impegna:", 0);
+      const sub = ["ad utilizzare il veicolo unicamente per necessità personali;","ad utilizzare ad ogni sosta il dispositivo di bloccasterzo e chiudere il veicolo con chiave custodendo la stessa e i documenti di circolazione del veicolo;","a non utilizzare il veicolo al di fuori del territorio italiano;","a non rimorchiare altri veicoli e a non effettuare traini di rimorchi;","a non utilizzare il veicolo per trasporti merci."];
+      sub.forEach(t=>{
+        doc.setFont("helvetica","italic"); doc.setFontSize(8.6);
+        doc.splitTextToSize(t, W-34).forEach(l=>{ doc.text(l, L+34, y); y += 11.6; });
+      });
+      y += 10;
+      P("2) L’utilizzatore dichiara che il veicolo preso in locazione è dotato di ruota di scorta, normali attrezzi, triangolo, carta di circolazione, contrassegni di assicurazione e tassa di proprietà validi.");
+      P("3) L’utilizzatore si obbliga a comunicare e denunciare per iscritto al locatore entro e non oltre 24h dal fatto accaduto ogni incidente di minima importanza e di qualsiasi natura fosse avvenuto durante il periodo di locazione e suscettibile di produrre conseguenze accennate ai punti precedenti e seguenti precisando circostanze prove e testimonianze a favore.");
+      P("4) L’utilizzatore dichiara che saranno a suo esclusivo carico tutte le conseguenze relative a contravvenzioni in cui incorresse in conseguenza della circolazione del veicolo durante il tempo della locazione a chiunque contestate obbligandosi a conciliare quando la conciliazione sia ammessa. Lo stesso dichiara di assumersi la piena responsabilità civile e penale del mezzo a lui locato.");
+      P("5) Per il periodo della locazione saranno a carico del proponente i costi relativi all'acquisto del carburante e dei lubrificanti nonché le spese per l'ordinaria manutenzione.");
+      P("6) L’utilizzatore dichiara di aver preso visione delle tariffe esposte presso il centro logistico convenzionato e si fa obbligo del pagamento del prezzo del noleggio giornaliero pattuito sia nel caso che non venga effettuato nessun pagamento anticipato, sia nel caso che sia necessario un conguaglio tra pagamento anticipato e l'effettivo prezzo finale, sia nel caso che il proponente noleggi l'autoveicolo in qualità di conducente per terze persone o per ditte o per enti, autorizzando sin d'ora ad esigere il pagamento nella forma che riterrà più opportuna.");
+      P("7) Per ogni eventuale controversia il proponente elegge come unica competente l’autorità giudiziaria di Mantova");
+      P("8) Ai sensi del decreto legislativo n°196 del 2003 il proponente autorizza la PAGHERA AUTO S.R.L. al trattamento dei dati personali e dichiara di prestare il proprio consenso anche alla loro comunicazione e divulgazione a terzi.");
+      P("9) Il veicolo verrà consegnato con il pieno carburante e dovrà essere riconsegnato con il pieno carburante e lo scontrino dell’avvenuto rifornimento. In caso contrario verranno addebitate, oltre all’importo del noleggio, le spese di rifornimento con la penale per non aver rispettato le condizioni");
+      P("Per espressa e completa accettazione di tutto quanto sopra meglio specificato:", 26);
+      doc.setFont("helvetica","italic"); doc.setFontSize(8.6);
+      doc.text("DATA", L, y); doc.line(L+26, y+2, L+150, y+2);
+      if(d.dataContratto){ doc.setFont("helvetica","bolditalic"); doc.text(d.dataContratto, L+88, y, {align:"center"}); doc.setFont("helvetica","italic"); }
+      doc.text("FIRMA", 380, y); doc.line(410, y+2, R, y+2);
+      y += 30;
+      P("L’utilizzatore, esaminate con attenzione le clausole 1,2,3,4,5,6,7, 8 e 9, le approvo specificatamente ai sensi e per gli effetti dall'art.1341 c.c. come se fossero scritte di mio pugno.", 26);
+      doc.setFont("helvetica","italic"); doc.setFontSize(8.6);
+      doc.text("PAGHERA AUTO SRL", L, y); doc.text("FIRMA", 380, y); doc.line(410, y+2, R, y+2);
+      // ---------- allegato: ulteriori conducenti ----------
+      const altri = (d.conducenti||[]).slice(1);
+      if(altri.length){
+        const per = 3;
+        for(let p0=0; p0<altri.length; p0+=per){
+          doc.addPage("letter"); header();
+          center(124, "ALLEGATO ALLA LETTERA DI NOLEGGIO Nr. " + (d.nr||"________"), "bolditalic", 10);
+          center(140, "ULTERIORI CONDUCENTI AUTORIZZATI", "bolditalic", 10);
+          y = 162;
+          y = para(y, [{t:"Veicolo "},{t:(d.veicolo||"").toUpperCase(), b:true},{t:". I conducenti sotto indicati sono autorizzati alla guida del veicolo e dichiarano di aver preso visione e di accettare tutte le condizioni del contratto di noleggio e i termini e condizioni riportati a tergo."}], 9, 12.5);
+          y += 8;
+          altri.slice(p0, p0+per).forEach((c, j)=>{
+            doc.setFont("helvetica","bolditalic"); doc.setFontSize(9.5);
+            doc.text("Conducente " + (p0+j+2), L, y); y += 20;
+            line(y, ["Io, sottoscritto ", {v:(c.nome||"").toUpperCase(), w:210}, " tel. ", {v:c.tel, w:"fill"}], 9); y += 19;
+            line(y, ["Nato il ", {v:c.natoIlIt, w:90, c:true}, " a ", {v:c.natoAFull, w:"fill"}], 9); y += 19;
+            line(y, ["Residente in ", {v:c.residenza, w:"fill"}], 9); y += 19;
+            line(y, ["Codice Fiscale ", {v:c.cf, w:"fill"}], 9); y += 19;
+            line(y, ["Patente Nr. ", {v:c.patente, w:150}, " rilasciata da ", {v:c.patenteDa, w:110}, " in data ", {v:c.patenteDataIt, w:"fill", c:true}], 9); y += 26;
+            doc.setFont("helvetica","italic"); doc.text("Firma del conducente", 330, y); doc.line(420, y+2, R, y+2);
+            y += 30;
+          });
+        }
+      }
+    };
+    drawContratto("COPIA PER IL CLIENTE");
+    doc.addPage("letter");
+    drawContratto("COPIA PER PAGHERA AUTO S.R.L.");
+
+    // ---------- per ogni conducente: modulo punti (se il modulo è sul sito) e foglio dei documenti con dichiarazione ----------
+    const list = (d.conducenti && d.conducenti.length) ? d.conducenti : [{}];
+    list.forEach(c=>{
+      if(modImg){
+        doc.addPage("a4");
+        doc.addImage(modImg, "JPEG", 0, 0, 595.28, 841.89);
+        const k = 595.28/1653;                // px della scansione -> pt
+        const put = (px, py, t, size) => { if(!t) return; doc.setFont("helvetica","bold"); doc.setFontSize(size||10); doc.setTextColor(10,30,110); doc.text(String(t), px*k, (py-6)*k); };
+        put(300, 470, (c.nome||"").toUpperCase());
+        put(225, 523, c.natoIlIt); put(530, 522, c.natoA); put(1165, 520, c.natoProv);
+        put(260, 576, c.resComune); put(1112, 574, c.resProv);
+        put(275, 629, c.resVia); put(925, 627, c.resCivico); put(1105, 627, c.resCap);
+        put(235, 681, c.tel); put(825, 679, c.cf);
+        put(245, 971, c.patCat); put(460, 970, c.patente); put(975, 968, c.patenteDa, 9);
+        put(215, 1024, c.patenteDataIt); put(775, 1022, c.patenteScadIt);
+        doc.setTextColor(...BLACK);
+      }
+      // foglio A4 verticale: documenti allegati (se ci sono le foto) e dichiarazione di conformità
+      const docs=(c.docParts && c.docParts.length) ? c.docParts : [];
+      const PW=595.28, PH=841.89, MX=28, GAP=12, AW=PW-2*MX;
+      const fit=(data, x, y, w, h)=>{ try{ const pr=doc.getImageProperties(data); const k2=Math.min(w/pr.width, h/pr.height); const iw=pr.width*k2, ih=pr.height*k2; doc.addImage(data, pr.fileType||"JPEG", x+(w-iw)/2, y+(h-ih)/2, iw, ih); return true; }catch(e){ return false; } };
+      const title=(t)=>{ doc.setFont("times","bold"); doc.setFontSize(11); doc.setTextColor(...BLACK); doc.text(t, PW/2, 34, {align:"center"}); };
+      const grid=(ll, top, avail)=>{
+        const n=ll.length; if(!n) return;
+        const cols = n<=2 ? 1 : 2, rows=Math.ceil(n/cols);
+        const cw=(AW-GAP*(cols-1))/cols, ch=(avail-GAP*(rows-1))/rows;
+        ll.forEach((dd,k)=>{ const r=Math.floor(k/cols), q=k%cols; fit(dd, MX+q*(cw+GAP), top+r*(ch+GAP), cw, ch); });
+      };
+      const nome=c.nome?" - "+String(c.nome).toUpperCase():"";
+      const LAST=6, MORE=8, DECL=210;
+      let rest=docs.slice();
+      while(rest.length>LAST){ doc.addPage("a4"); title("DOCUMENTI ALLEGATI"+nome); grid(rest.slice(0,MORE), 48, PH-48-36); rest=rest.slice(MORE); }
+      doc.addPage("a4"); title("DOCUMENTI ALLEGATI"+nome);
+      const TOP=48, AH=PH-TOP-DECL;
+      if(rest.length) grid(rest, TOP, AH);
+      else {
+        doc.setDrawColor(150,150,150); doc.setLineDashPattern([4,3],0);
+        const hh=(AH-GAP)/2; doc.rect(MX, TOP, AW, hh); doc.rect(MX, TOP+hh+GAP, AW, hh); doc.setLineDashPattern([],0);
+        doc.setFont("times","italic"); doc.setFontSize(10); doc.setTextColor(140,140,140);
+        doc.text("Fotocopia patente - FRONTE", PW/2, TOP+hh/2, {align:"center"}); doc.text("Fotocopia patente - RETRO", PW/2, TOP+hh+GAP+hh/2, {align:"center"});
+      }
+      doc.setTextColor(...BLACK); doc.setDrawColor(60,60,60);
+      doc.setFont("times","normal"); doc.setFontSize(10.5);
+      const X0=36, X1=560; let yy=PH-DECL+30;
+      const fld=(x, w, v)=>{ doc.line(x, yy+2, x+w, yy+2); if(v){ doc.setFont("times","bold"); doc.text(String(v), x+4, yy); doc.setFont("times","normal"); } };
+      doc.text("Io, sottoscritto", X0, yy); fld(118, X1-118, (c.nome||"").toUpperCase()); yy+=20;
+      doc.text("nato il", X0, yy); fld(70, 95, c.natoIlIt); doc.text("a", 172, yy); fld(184, X1-184, c.natoAFull); yy+=20;
+      doc.text("residente a", X0, yy); fld(92, 215, [c.resComune, c.resProv?"("+c.resProv+")":""].filter(Boolean).join(" ")); doc.text("in via", 314, yy); fld(346, X1-346, [c.resVia,c.resCivico].filter(Boolean).join(" ")); yy+=22;
+      doc.setFont("times","bold"); doc.text("DICHIARO", PW/2, yy, {align:"center"}); doc.setFont("times","normal"); yy+=16;
+      doc.splitTextToSize("che la fotocopia del presente documento di guida è conforme all’originale in mio possesso e che, a norma di legge, è valida a tutti gli effetti come dichiarazione sostitutiva di atto di notorietà, anche per autenticare la firma apposta sulla presente.", X1-X0).forEach(l=>{ doc.text(l, X0, yy); yy+=15; });
+      yy+=18; doc.text("Data", X0, yy); doc.line(62, yy+2, 160, yy+2);
+      doc.text("Firma", 314, yy); doc.line(342, yy+2, X1, yy+2);
+    });
+    return doc;
+  }
+  async function makeContract(){
+    const err=$("#bookErr"); err.textContent="";
+    const c=quoteVeh(), per=$("#fPrezzoPer").value, kper=$("#fKmPer").value, tipo=tipoCliente(), clienteNome=$("#fCliente").value.trim();
+    const drivers=readDrivers().map(x=>Object.assign({},x)); if(!drivers.length) drivers.push({});
+    const main=drivers[0], telCli=$("#fTel").value.trim();
+    if(tipo==="privato" && !main.nome) main.nome=clienteNome;
+    drivers.forEach((x,i)=>{ if(!x.tel && i===0) x.tel=telCli; });
+    drivers.forEach(x=>{
+      x.natoIlIt=itDate(x.natoIl); x.natoAFull=[x.natoA, x.natoProv?"("+x.natoProv+")":""].filter(Boolean).join(" ");
+      x.residenza=residenzaOf(x); x.patenteDataIt=itDate(x.patenteData); x.patenteScadIt=itDate(x.patenteScad);
+    });
+    const az = tipo==="azienda" ? {ragione:clienteNome.toUpperCase(), piva:$("#fPiva").value.trim(), cf:$("#fCfAz").value.trim().toUpperCase(), sede:$("#fSede").value.trim(), tel:telCli} : null;
+    const c40=$("#fC40").checked, pz=numF("#fPrezzo"), km=numF("#fKm"), ex=numF("#fKmExtra"), fr=numF("#fFranchigia"), kmOut=numF("#fKmOut"), kmIn=numF("#fKmIn");
+    const tel2=$("#fTel2").value.trim(), reso = kmIn!=null || $("#fFuelIn").value;
+    const d = {
+      nr:$("#fNr").value.trim(),
+      cliente:(main.nome||"").toUpperCase(), tel:main.tel||"", tel2: tel2 && tel2!==main.tel ? tel2 : "",
+      natoIl:itDate(main.natoIl), natoA:main.natoAFull, residenza:residenzaOf(main), cf:main.cf||"",
+      patente:main.patente||"", patenteDa:main.patenteDa||"", patenteData:itDate(main.patenteData),
+      azienda:az, conducenti:drivers,
+      // gestione Cesare (fattura a Car SRL): sul contratto prezzo, km e km extra restano vuoti
+      prezzo: (c40||pz==null) ? "" : eur2(toIvato(pz)), prezzoPerLbl: c40 ? "" : (PER_LBL[per]||""),
+      kmLimite: (c40||km==null) ? "" : itNum(km,0), kmPerLbl: c40 ? "" : (KPER_LBL[kper]||""),
+      kmExtra: (c40||ex==null) ? "" : Number(ex).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:3}),
+      franchigia: fr==null ? "" : itNum(fr),
+      veicolo:((c.modello||"")+" "+(c.targa||"")).trim(),
+      oraRitiro:$("#fOraDal").value, giornoRitiro:itDate($("#fDal").value), dataContratto:itDate($("#fDal").value),
+      kmRitiro: kmOut==null ? "" : Number(kmOut).toLocaleString("it-IT"), carbRitiro:$("#fFuelOut").value,
+      kmRiconsegna: kmIn==null ? "" : Number(kmIn).toLocaleString("it-IT"), carbRiconsegna:$("#fFuelIn").value,
+      oraRiconsegna: reso ? $("#fOraAl").value : "", giornoRiconsegna: reso ? itDate($("#fAl").value) : ""
+    };
+    const [logo, modulo] = await Promise.all([imgData("logo-paghera.jpg"), imgData("modulo-punti.jpg")]);
+    let blob;
+    try{ blob = buildContract(window.jspdf.jsPDF, d, logo, modulo).output("blob"); }
+    catch(x){ err.textContent="Non sono riuscito a creare il contratto. Controlla i dati e riprova."; return false; }
+    const name=("Contratto "+(d.nr?d.nr.replace(/\//g,"-")+" ":"")+(clienteNome||"cliente").replace(/[^\w\s.-]/g,"").trim()+" "+(c.targa||"")+".pdf").replace(/\s+/g," ");
+    saveBlob(blob, name);
+    return true;
+  }
+  $("#btnContract").addEventListener("click", async ()=>{
+    const err=$("#bookErr"); err.textContent="";
+    if(!window.jspdf || !window.jspdf.jsPDF){ err.textContent="Il generatore PDF non si è caricato. Ricarica la pagina e riprova."; return; }
+    if(!$("#fCliente").value.trim()){ err.textContent="Scrivi il nome del cliente prima di fare il contratto."; $("#fCliente").focus(); return; }
+    if(["#fPrezzo","#fKm","#fKmExtra","#fFranchigia","#fKmOut","#fKmIn"].some(q=>{ const v=parseIt($(q).value); return v!==null && isNaN(v); })){ err.textContent="Scrivi solo numeri, ad esempio 75 oppure 1.200,50."; return; }
+    const nuovoNr=!$("#fNr").value.trim(); if(nuovoNr) $("#fNr").value=nextNr();
+    const btn=$("#btnContract"); btn.disabled=true; let ok=false;
+    try{ ok=await makeContract(); } finally{ btn.disabled=false; }
+    if(!ok){ if(nuovoNr) $("#fNr").value=""; return; }
+    // contratto fatto: la prenotazione passa a Ritirata e si salva (numero di lettera compreso)
+    if(["confermata","opzione"].includes($("#fStato").value)) $("#fStato").value="ritirata";
+    toast("Contratto "+$("#fNr").value+" scaricato");
+    $("#formBook").requestSubmit();
+  });
+
+  // ---------- preventivo PDF ----------
+  const PER_UM = {giorno:"gg", settimana:"sett", mese:"mesi", totale:"nr"};
+  const UM_SHORT = {gg:"gg", sett:"sett.", mesi:"mesi", nr:"nr"};
+  const pmFuel = v => v==="Pieno" ? "4/4" : (v || "______");
+  function promekText(){
+    const v=id=>$(id).value.trim();
+    const riga=(t,d,o,km,fu)=>t+": "+pmDate(d)+" ore: "+(o||"__:__")+" - Km: "+(km||"______")+" - Carburante: "+pmFuel(fu);
+    return riga("INIZIO NOLEGGIO",v("#fDal"),v("#fOraDal"),v("#fKmOut"),v("#fFuelOut"))+"\n"+riga("FINE NOLEGGIO",v("#fAl"),v("#fOraAl"),v("#fKmIn"),v("#fFuelIn"));
+  }
+  function nextPrevNr(){
+    let max=0; bookings.forEach(b=>{ const m=/^(\d+)\s*-\s*NA/i.exec((b.dati||{}).nrPreventivo||""); if(m) max=Math.max(max,+m[1]); });
+    return (max+1)+"-NA";
+  }
+  function calc(pre){
+    const q=parseIt($("#"+pre+"Qta").value)||0, pz=parseIt($("#"+pre+"Prezzo").value)||0, ex=parseIt($("#"+pre+"ExImp").value)||0, iva=parseIt($("#"+pre+"Iva").value), ivaP = iva==null||isNaN(iva)?PAR.iva:iva;
+    const imp1=q*pz, imp=imp1+ex, iv=imp*ivaP/100;
+    return {q,pz,ex,ivaP,imp1,imp,iv,tot:imp+iv};
+  }
+  function sum(pre){
+    const c=calc(pre), box=$("#"+pre+"Sum"); box.replaceChildren();
+    const add=(k,v,strong)=>box.append(el("span",null,k), el(strong?"b":"span",null,v));
+    add("Imponibile","€ "+eur(c.imp)); add("IVA "+itNum(c.ivaP)+"%","€ "+eur(c.iv)); add("Totale","€ "+eur(c.tot),true);
+  }
+  ["#qQta","#qPrezzo","#qIva","#qExImp"].forEach(q=>$(q).addEventListener("input",()=>sum("q")));
+  $("#btnQuote").addEventListener("click",()=>{
+    $("#bookErr").textContent=""; $("#quoteErr").textContent="";
+    const days=Math.max(1, diff($("#fDal").value,$("#fAl").value)||1), um=PER_UM[$("#fPrezzoPer").value||"giorno"]||"gg";
+    $("#qNr").value=$("#fNrPrev").value || nextPrevNr(); $("#qData").value=TODAY;
+    const c=quoteVeh();
+    $("#qDesc").value=("NOLEGGIO "+(c.modello||"VEICOLO")+(c.targa?" TARGA "+c.targa:"")).toUpperCase()+"\n"+promekText();
+    $("#qQta").value=itNum(um==="gg"?days : um==="sett"?Math.max(1,Math.ceil(days/7)) : um==="mesi"?Math.max(1,Math.round(days/30)) : 1); $("#qUm").value=um;
+    $("#qPrezzo").value=$("#fPrezzo").value; $("#qIva").value=itNum(PAR.iva); $("#qExDesc").value=""; $("#qExImp").value=""; $("#qValid").value="15"; $("#qNote").value="";
+    sum("q"); $("#dlgQuote").showModal(); $("#qPrezzo").focus();
+  });
+  ["#qCancel","#qCancel2"].forEach(q=>$(q).addEventListener("click",()=>$("#dlgQuote").close()));
+  function quoteData(){
+    const tipo=tipoCliente(), nome=$("#fCliente").value.trim(), drv=readDrivers()[0]||{};
+    const piva=$("#fPiva").value.trim(), cfa=$("#fCfAz").value.trim().toUpperCase();
+    const cl = tipo==="azienda"
+      ? {nome:nome.toUpperCase(), r1: piva?"P.IVA "+piva:"", r2: cfa&&cfa!==piva?"C.F. "+cfa:"", ind:$("#fSede").value.trim(), sdi:$("#fSdi").value.trim()}
+      : {nome:(nome||drv.nome||"").toUpperCase(), r1: drv.cf?"C.F. "+drv.cf:"", r2:"", ind:residenzaOf(drv), sdi:""};
+    cl.tel=[$("#fTel").value.trim(),$("#fTel2").value.trim()].filter(Boolean).join(" / ");
+    return Object.assign(calc("q"),{nr:$("#qNr").value.trim(), data:$("#qData").value||TODAY, desc:$("#qDesc").value.trim(), um:$("#qUm").value,
+      exDesc:$("#qExDesc").value.trim(), valid:parseInt($("#qValid").value,10)||0, note:$("#qNote").value.trim(), cl, franchigia:numF("#fFranchigia")});
+  }
+  function buildQuote(jsPDF, q, logo){
+    const doc=new jsPDF({unit:"pt", format:"a4"});
+    const L=56, R=539, BLACK=[20,20,20];
+    if(logo) doc.addImage(logo, "JPEG", L-6, 26, 170, 53);
+    doc.setTextColor(...BLACK);
+    doc.setFont("helvetica","bold"); doc.setFontSize(10); doc.text("PAGHERA AUTO S.R.L", R, 34, {align:"right"});
+    doc.setFont("helvetica","normal"); doc.setFontSize(7.5);
+    ["Via Medole 81 Gozzolina - 46043 Castiglione delle Stiviere (MN)","C.F. / P.IVA 02630620207 - SDI KRRH6B9","vendite.paghera@gmail.com"].forEach((t,i)=>doc.text(t, R, 46+i*10, {align:"right"}));
+    let y=120;
+    doc.setFont("helvetica","bold"); doc.setFontSize(18); doc.text("PREVENTIVO", L, y);
+    doc.setFontSize(11); doc.text("N. "+(q.nr||"—"), L, y+18);
+    doc.setFont("helvetica","normal"); doc.setFontSize(10); doc.text("Data: "+itDate(q.data), L, y+33);
+    const bx=310, bw=R-bx; doc.setDrawColor(190); doc.setLineWidth(.6); doc.roundedRect(bx, y-14, bw, 92, 4, 4);
+    doc.setFontSize(8); doc.setTextColor(110); doc.text("SPETT.LE", bx+10, y);
+    doc.setTextColor(...BLACK); doc.setFont("helvetica","bold"); doc.setFontSize(10.5);
+    let cy=y+14; doc.splitTextToSize(q.cl.nome||"—", bw-20).slice(0,2).forEach(t=>{ doc.text(t, bx+10, cy); cy+=13; });
+    doc.setFont("helvetica","normal"); doc.setFontSize(8.5);
+    [q.cl.ind, [q.cl.r1,q.cl.r2].filter(Boolean).join("  "), q.cl.sdi?"SDI/PEC "+q.cl.sdi:"", q.cl.tel?"Tel. "+q.cl.tel:""].filter(Boolean).forEach(t=>{ doc.splitTextToSize(t,bw-20).slice(0,2).forEach(tt=>{ if(cy<y+74){ doc.text(tt, bx+10, cy); cy+=11; } }); });
+    y += 110;
+    const cols=[L, 352, 410, 470, R];
+    doc.setFillColor(29,94,140); doc.rect(L, y, R-L, 20, "F");
+    doc.setTextColor(255); doc.setFont("helvetica","bold"); doc.setFontSize(8.5);
+    doc.text("DESCRIZIONE", L+8, y+13); doc.text("Q.TÀ", cols[1]+(cols[2]-cols[1])/2, y+13, {align:"center"});
+    doc.text("PREZZO UNIT.", cols[3]-6, y+13, {align:"right"}); doc.text("IMPORTO", R-8, y+13, {align:"right"});
+    doc.setTextColor(...BLACK); y+=20;
+    const row=(desc, qta, pu, imp)=>{
+      doc.setFont("helvetica","normal"); doc.setFontSize(9);
+      const lines=doc.splitTextToSize(desc||"", cols[1]-L-16);
+      const h=Math.max(24, lines.length*11.5+12);
+      doc.text(lines, L+8, y+15);
+      if(qta) doc.text(qta, cols[1]+(cols[2]-cols[1])/2, y+15, {align:"center"});
+      if(pu) doc.text(pu, cols[3]-6, y+15, {align:"right"});
+      doc.text(imp, R-8, y+15, {align:"right"});
+      y+=h; doc.setDrawColor(215); doc.line(L, y, R, y);
+    };
+    row(q.desc, itNum(q.q)+" "+UM_SHORT[q.um], "€ "+eur(q.pz), "€ "+eur(q.imp1));
+    if(q.exDesc||q.ex) row(q.exDesc||"Voce aggiuntiva", "1", "€ "+eur(q.ex), "€ "+eur(q.ex));
+    y+=14; const tx=380;
+    const tot=(k,v,b)=>{ doc.setFont("helvetica",b?"bold":"normal"); doc.setFontSize(b?11.5:9.5); doc.text(k, tx, y); doc.text(v, R-8, y, {align:"right"}); y+= b?18:15; };
+    tot("Imponibile","€ "+eur(q.imp)); tot("IVA "+itNum(q.ivaP)+"%","€ "+eur(q.iv));
+    doc.setDrawColor(29,94,140); doc.setLineWidth(1); doc.line(tx, y-9, R, y-9); y+=5;
+    tot("TOTALE","€ "+eur(q.tot),true);
+    y+=18; doc.setFont("helvetica","bold"); doc.setFontSize(9.5); doc.text("CONDIZIONI", L, y); y+=14;
+    doc.setFont("helvetica","normal"); doc.setFontSize(8.8);
+    const cond=[];
+    if(q.franchigia!=null) cond.push("Franchigia per danni e furto: € "+itNum(q.franchigia)+".");
+    cond.push("Il veicolo viene consegnato con il pieno di carburante e deve essere riconsegnato con il pieno.");
+    cond.push("Al ritiro sono richiesti documento d'identità e patente di guida in corso di validità del conducente.");
+    cond.push("Il noleggio è regolato dalle condizioni generali del contratto di noleggio PAGHERA AUTO S.R.L.");
+    if(q.valid) cond.push("Offerta valida "+q.valid+" giorni dalla data del preventivo, salvo disponibilità del veicolo.");
+    if(q.note) cond.push(q.note);
+    cond.forEach(t=>{ doc.splitTextToSize("• "+t, R-L).forEach(tt=>{ doc.text(tt, L, y); y+=12; }); });
+    y=Math.max(y+40, 700);
+    doc.setFont("helvetica","italic"); doc.setFontSize(9);
+    doc.text("PAGHERA AUTO S.R.L", L, y); doc.text("Per accettazione (timbro e firma)", 330, y);
+    doc.setDrawColor(120); doc.setLineWidth(.6); doc.line(330, y+30, R, y+30);
+    doc.setFontSize(7); doc.setTextColor(120); doc.text("Preventivo "+(q.nr||"")+" - documento non valido ai fini fiscali", L, 815);
+    return doc;
+  }
+  $("#formQuote").addEventListener("submit", async e=>{
+    e.preventDefault(); const err=$("#quoteErr"); err.textContent="";
+    if(["#qQta","#qPrezzo","#qIva","#qExImp"].some(q=>{ const v=parseIt($(q).value); return v!==null && isNaN(v); })){ err.textContent="Scrivi solo numeri, ad esempio 75 oppure 1.200,50."; return; }
+    if(!window.jspdf || !window.jspdf.jsPDF){ err.textContent="Il generatore PDF non si è caricato. Ricarica la pagina e riprova."; return; }
+    const q=quoteData(); let blob;
+    try{ blob=buildQuote(window.jspdf.jsPDF, q, await imgData("logo-paghera.jpg")).output("blob"); }catch(x){ err.textContent="Non sono riuscito a creare il preventivo."; return; }
+    saveBlob(blob, ("Preventivo "+(q.nr||"")+" "+(q.cl.nome||"cliente").replace(/[^\w\s.-]/g,"")+".pdf").replace(/\s+/g," "));
+    if(q.nr) $("#fNrPrev").value=q.nr;
+    $("#dlgQuote").close(); toast("Preventivo scaricato: premi Salva per registrare il numero "+(q.nr||""));
+  });
+
+  // ---------- fattura di noleggio: apre la fattura -N di PROMEK già compilata (estensione Paghera), non salva nulla ----------
+  const PROMEK_ART = {GM604MK:"NOL_C3_GM604MK", GS230XH:"NOL_MASTER_GS230XH", GE273FM:"NOL_CUSTOM_GE273FM", GV781RV:"NOL_YPSILON_GV781RV", GV808RV:"NOL_YPSILON_GV808RV_MAN",
+    GF909CK:"NOL_GOLF_GF909CK", HA702AE:"NOL_CUSTOM 9 POSTI_HA702AE", GZ325EN:"NOL_FIAT PANDINA GZ325EN", GZ336EN:"NOL_FIAT PANDINA GZ336EN", GZ643EP:"NOL_FIAT PANDINA GZ643EP",
+    GZ878EP:"NOL_FIAT PANDINA GZ878EP", HD117EY:"NOL_FIAT PANDINA HD117EY", GS265ED:"NOL_MB A250 e Plug-in GS265ED", GT630DP:"NOL_NISSAN QQ GT630DP", GT862DP:"NOL_NISSAN QQ GT862DP"};
+  function invQta(){
+    const d=Math.max(1, diff($("#iDal").value,$("#iAl").value)||1), um=$("#iUm").value;
+    return um==="gg"?d : um==="sett"?Math.max(1,Math.ceil(d/7)) : um==="mesi"?Math.max(1,Math.round(d/30)) : 1;
+  }
+  function invDesc(){
+    const c=quoteVeh(), dal=$("#iDal").value, al=$("#iAl").value;
+    if(dal===$("#fDal").value && al===$("#fAl").value) return promekText().replace(/\n/g," - ");
+    return ("NOLEGGIO "+(c.modello||"")+(c.targa?" TARGA "+c.targa:"")).replace(/\s+/g," ").trim().toUpperCase()+" DAL "+pmDate(dal)+" AL "+pmDate(al);
+  }
+  function invCliente(){ const nome=$("#fCliente").value.trim(); if(tipoCliente()==="azienda") return nome; const drv=readDrivers()[0]||{}; return nome||drv.nome||""; }
+  function invHref(){
+    const c=calc("i"), v=quoteVeh(), tg=(v.targa||"").replace(/\s/g,"").toUpperCase(), cli=invCliente();
+    const righe=[{codice:PROMEK_ART[tg]||"", descrizione:$("#iDesc").value.trim(), prezzo:Math.round(c.pz*100)/100, qty:c.q, iva:c.ivaP}];
+    if(c.ex) righe.push({codice:"", descrizione:$("#iExDesc").value.trim()||"Voce aggiuntiva", prezzo:Math.round(c.ex*100)/100, qty:1, iva:c.ivaP});
+    const job={origine:"noleggio", ts:Date.now(), rif:(cli+" "+tg+" "+pmDate($("#iDal").value)+"-"+pmDate($("#iAl").value)).trim(), cliente:cli, righe:righe, totale:Math.round(c.tot*100)/100};
+    const b=btoa(unescape(encodeURIComponent(JSON.stringify(job)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+    return "https://app.promekevolution.it/documenti-fiscali/nuovo-fattura#pmk-nol="+b;
+  }
+  ["#iQta","#iPrezzo","#iIva","#iExImp"].forEach(q=>$(q).addEventListener("input",()=>sum("i")));
+  ["#iDal","#iAl","#iUm"].forEach(q=>$(q).addEventListener("change",()=>{ $("#iQta").value=itNum(invQta()); if(q!=="#iUm") $("#iDesc").value=invDesc(); sum("i"); }));
+  $("#btnInv").addEventListener("click",()=>{
+    $("#bookErr").textContent=""; $("#invErr").textContent=""; $("#iMsg").hidden=true;
+    $("#iDal").value=$("#fDal").value; $("#iAl").value=$("#fAl").value;
+    $("#iUm").value=PER_UM[$("#fPrezzoPer").value||"giorno"]||"gg";
+    // noleggio mensile lungo: si propone il mese in corso, non tutto il noleggio
+    if($("#iUm").value==="mesi" && diff($("#fDal").value,$("#fAl").value)>45){
+      const f=d=>d.toISOString().slice(0,10), t=new Date(TODAY+"T00:00:00Z");
+      let a=f(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth()+1, 0))); if(a>$("#fAl").value) a=$("#fAl").value;
+      const ad=new Date(a+"T00:00:00Z"); let da=f(new Date(Date.UTC(ad.getUTCFullYear(), ad.getUTCMonth(), 1))); if(da<$("#fDal").value) da=$("#fDal").value;
+      if(da<=a){ $("#iDal").value=da; $("#iAl").value=a; }
+    }
+    $("#iQta").value=itNum(invQta()); $("#iPrezzo").value=$("#fPrezzo").value;
+    $("#iIva").value=itNum(PAR.iva); $("#iExDesc").value=""; $("#iExImp").value=""; $("#iNr").value=""; $("#iData").value=TODAY;
+    $("#iDesc").value=invDesc();
+    const gia=($("#fNote").value.match(/^Fattura .*$/gim)||[]);
+    $("#iGia").textContent = gia.length ? "Già fatturato: "+gia.join(" · ") : "";
+    sum("i"); $("#dlgInv").showModal();
+  });
+  ["#iClose","#iClose2"].forEach(q=>$(q).addEventListener("click",()=>$("#dlgInv").close()));
+  $("#formInv").addEventListener("submit",e=>e.preventDefault());
+  $("#iPromek").addEventListener("click",e=>{
+    const err=$("#invErr"), msg=$("#iMsg"), c=calc("i"); err.textContent=""; msg.hidden=true;
+    if(["#iQta","#iPrezzo","#iIva","#iExImp"].some(q=>{ const v=parseIt($(q).value); return v!==null && isNaN(v); })){ e.preventDefault(); err.textContent="Scrivi solo numeri, ad esempio 75 oppure 1.200,50."; return; }
+    if(!invCliente()){ e.preventDefault(); err.textContent="Manca il cliente nella prenotazione."; return; }
+    if(!(c.q>0) || !(c.pz>0)){ e.preventDefault(); err.textContent="Scrivi quantità e prezzo unitario."; return; }
+    e.currentTarget.href=invHref();
+    msg.hidden=false; msg.classList.remove("warn");
+    msg.textContent="✓ Si apre PROMEK con la fattura -N compilata. Controllala e salvala lì, poi torna qui e scrivi il numero. Se la pagina resta vuota, su questo PC manca l'estensione Paghera aggiornata.";
+  });
+  $("#iSegna").addEventListener("click",()=>{
+    const nr=$("#iNr").value.trim(), err=$("#invErr"), msg=$("#iMsg"); err.textContent=""; msg.hidden=true;
+    if(!nr){ err.textContent="Scrivi il numero della fattura, ad esempio 140-N."; return; }
+    const n=$("#fNote"), riga="Fattura "+nr+" del "+pmDate($("#iData").value||TODAY)+" (noleggio dal "+pmDate($("#iDal").value)+" al "+pmDate($("#iAl").value)+", € "+eur(calc("i").tot)+")";
+    if(n.value.indexOf("Fattura "+nr+" ")<0) n.value=(n.value.trim() ? n.value.trim()+"\n" : "")+riga;
+    msg.hidden=false; msg.classList.remove("warn"); msg.textContent="✓ Scritto nelle note della prenotazione: chiudi questa finestra e premi Salva per conservarlo.";
+  });
+
+  // ---------- link dati cliente (pagina noleggio-dati.html) ----------
+  $("#btnCli").addEventListener("click", async ()=>{
+    const err=$("#bookErr"); err.textContent="";
+    if(!editing){ err.textContent="Salva prima la prenotazione: il link è legato alla prenotazione salvata."; return; }
+    const w=window.open("about:blank","_blank");
+    try{
+      const r=await _sb.rpc("nol_link_prenotazione",{p_id:editing.id}); if(r.error) throw r.error;
+      const u=(r.data||{}).invio; if(!u) throw new Error("link non preparato");
+      if(w) w.location.href=u; else location.href=u;
+    }catch(x){ if(w) w.close(); err.textContent="Non sono riuscito a preparare il link"+(x&&x.message?" ("+x.message+")":"")+"."; }
+  });
+  $("#btnCliChk").addEventListener("click", async ()=>{
+    const err=$("#bookErr"); err.textContent="";
+    if(!editing){ err.textContent="Salva prima la prenotazione."; return; }
+    try{
+      const r=await _sb.rpc("nol_dati_in_prenotazione",{p_id:editing.id}); if(r.error) throw r.error;
+      const st=(r.data||{}).stato;
+      if(st==="ricevuti"){
+        const q=await _sb.from("nol_prenotazioni").select("*").eq("id",editing.id).single(); if(q.error) throw q.error;
+        const nb=fromRow(q.data), i=bookings.findIndex(x=>x.id===nb.id); if(i>=0) bookings[i]=nb;
+        $("#dlgBook").close(); render(); openBook(nb); toast("Dati del cliente arrivati e copiati nel conducente: controllali");
+      } else toast(st==="in_attesa" ? "Il cliente non ha ancora inviato i dati" : "A questo cliente il link non è ancora stato mandato");
+    }catch(x){ err.textContent="Controllo non riuscito"+(x&&x.message?" ("+x.message+")":"")+"."; }
+  });
+
+  // ---------- scadenze mensili (promemoria fattura dei noleggi lunghi) ----------
+  const isMensile = b => b.dal && b.al && diff(b.dal,b.al) >= 27;
+  function monthsOf(b){
+    const out=[], d=b.dati||{}; if(!isMensile(b)) return out;
+    if(d.pagamento==="anticipato"){
+      for(let k=1;k<200;k++){ const a = k===1 ? b.dal : monthAnniv(b.dal,k-1); if(a>=b.al) break; out.push({k,date:a,tipo:"anticipato"}); }
+    } else {
+      let k=1;
+      for(;k<200;k++){ const a=monthAnniv(b.dal,k); if(a>=b.al) break; out.push({k,date:a,tipo:"posticipato"}); }
+      out.push({k,date:b.al,tipo:"posticipato",ultimo:true});
+    }
+    const gd=+d.giornoScad; // giorno del mese scelto a mano per il promemoria fattura
+    if(gd>=1 && gd<=31) out.forEach(m=>{ if(m.ultimo) return;
+      const y=+m.date.slice(0,4), mo=+m.date.slice(5,7), last=new Date(Date.UTC(y,mo,0)).getUTCDate();
+      let nd=m.date.slice(0,8)+pad(Math.min(gd,last)); if(nd<b.dal) nd=b.dal; m.date=nd; });
+    const sm=d.scadMod||{}; out.forEach(m=>{ if(sm[m.k]) m.date=sm[m.k]; });
+    out.sort((a,c)=>a.date.localeCompare(c.date));
+    return out;
+  }
+  const ALERT_AHEAD = 3; // giorni di preavviso
+  function dueAlerts(){
+    const lim=addDays(TODAY,ALERT_AHEAD), list=[];
+    bookings.forEach(b=>{
+      if(b.stato==="chiusa"||b.stato==="opzione") return;
+      const done=Array.isArray((b.dati||{}).mesiGestiti)?b.dati.mesiGestiti:[];
+      monthsOf(b).forEach(m=>{ if(m.date<=lim && !done.includes(m.k)) list.push({b,k:m.k,date:m.date,tipo:m.tipo}); });
+    });
+    return list.sort((x,y)=>x.date.localeCompare(y.date));
+  }
+  function renderAlerts(){
+    const box=$("#alerts"), list=dueAlerts(); box.replaceChildren(); box.hidden=!list.length; if(!list.length) return;
+    const h=el("h2",null,"Scadenze mensili da fatturare "); h.append(el("span","count",String(list.length))); box.append(h);
+    list.forEach(a=>{
+      const v=vehOf(a.b), r=el("div","alert"+(a.date<TODAY?" late":"")), t=el("div","t"); t.dataset.id=a.b.id;
+      t.append(el("b",null,a.b.cliente+" · mese "+a.k), el("div",null,[v.modello,v.targa].filter(Boolean).join(" ")+" · fattura "+(a.tipo==="anticipato"?"anticipata":"posticipata")+" · "+(a.date<TODAY?"scaduta il ":a.date===TODAY?"oggi, ":"il ")+fmtDay(a.date)));
+      const bt=el("button","btn","Fatta"); bt.type="button"; bt.dataset.id=a.b.id; bt.dataset.k=a.k;
+      r.append(t,bt); box.append(r);
+    });
+  }
+  $("#alerts").addEventListener("click", async e=>{
+    const bt=e.target.closest("button[data-k]"), t=e.target.closest(".t[data-id]");
+    if(t){ const b=bookings.find(x=>x.id===t.dataset.id); if(b) openBook(b); return; }
+    if(!bt) return;
+    const b=bookings.find(x=>x.id===bt.dataset.id); if(!b) return; bt.disabled=true;
+    try{
+      const dati=Object.assign({}, b.dati, {mesiGestiti:[...new Set([...(Array.isArray(b.dati.mesiGestiti)?b.dati.mesiGestiti:[]), +bt.dataset.k])]});
+      const r=await _sb.from("nol_prenotazioni").update({dati}).eq("id",b.id).select().single(); if(r.error) throw r.error;
+      const nb=fromRow(r.data), i=bookings.findIndex(x=>x.id===nb.id); if(i>=0) bookings[i]=nb;
+      render(); toast("Scadenza segnata come fatta");
+    }catch(x){ bt.disabled=false; toast("Non riuscito"+(x&&x.message?": "+x.message:"")); }
+  });
 
   _pronto.then(()=>carica());
 })();
