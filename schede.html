@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Schede di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261231b"></script>
+<script src="promek.js?v=20261231c"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -956,7 +956,17 @@ function promekScheda(id, e){
     if (!u || !u.length) throw new Error('la scheda è stata cambiata nel frattempo');
     s.tipo = voluto; s.numero = numero; renderKpi(); renderLista();
   };
-  PromekUI.apri(_sb, { id:s.id, numero:s.numero, targa:s.targa, cliente:s.cliente, fatturaA:s.fatturaA, totale:s.tot, avviso, prima });
+  // Scontrino diretto dalla cassa anche da qui (Gianluca, 31/12/2026): stesse regole di «Chiudi & Fattura» nella scheda
+  const puoSco = !!window.ScontrinoUI && ScontrinoUI.visibile() && (div.tipi_ammessi || []).includes('R') && ['', 'R', 'CA', 'CAA', 'CAF', 'CP', 'G'].includes(s.tipo || '');
+  const scontrino = () => ScontrinoUI.apri(_sb, s.id, {
+    prima: async () => {
+      const { data:r, error } = await _sb.from('rapportini').select('divisione').eq('id', s.id).single();
+      if (error) throw error;
+      if (r.divisione && String(r.divisione).toUpperCase() !== 'OFFICINA') throw new Error('lo scontrino si fa solo per le schede dell’officina');
+    },
+    dopo: () => setTimeout(() => location.reload(), 2500)
+  });
+  PromekUI.apri(_sb, { id:s.id, numero:s.numero, targa:s.targa, cliente:s.cliente, fatturaA:s.fatturaA, totale:s.tot, avviso, prima, scontrino: puoSco ? scontrino : null });
 }
 
 // Colore della riga in lista. La divisione vince sul suffisso:
@@ -1116,6 +1126,9 @@ function toast(msg,tipo=''){
 
 init();
 </script>
+<!-- Scontrino dalla cassa nella finestra «Scrivi su ProMEK» della lista -->
+<script src="scontrino.js?v=20261231d"></script>
+<script>if (window.ScontrinoUI) ScontrinoUI.accesso(_sb);</script>
 <script src="richieste.js?v=20261227"></script>
 <script src="scelte.js?v=20261228"></script>
 </body>
