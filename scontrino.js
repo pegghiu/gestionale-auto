@@ -243,10 +243,15 @@
     return { fatto:true, numero:e.numero };
   }
 
+  // Si annulla solo nel giorno dello scontrino, fino a mezzanotte (Gianluca, 31/12/2026). Lo stesso blocco è nel database, con l'ora del server.
+  function annullabile(doc){ return String(doc.data || '').slice(0, 10) === oggi(); }
+  function perche(doc){ return 'Lo scontrino ' + (doc.numero_scontrino_fiscale || '') + ' è del ' + gg(doc.data) + ': si poteva annullare solo quel giorno, fino a mezzanotte.'; }
+
   // Annullo. cosa = 'rifare' (il pagamento resta in scheda, senza scontrino) | 'restituiti' (il pagamento si toglie dalla scheda)
   async function annulla(sb, doc, cosa){
     if(!ACCESO) throw new Error('Il collegamento con la cassa è spento.');
     if(!_puo) throw new Error('Questo accesso non può annullare scontrini.');
+    if(!annullabile(doc)) throw new Error(perche(doc));
     if(!estensioneOk()) throw new Error('Su questo PC l’estensione non è aggiornata: ricaricala da chrome://extensions, poi ricarica questa pagina.');
     var dopo = await sb.from('documenti').select('id,numero_scontrino_fiscale').eq('scheda_id', doc.scheda_id).eq('tipo', 'scontrino').neq('stato', 'annullato').gt('numero_base', doc.numero_base);
     if(dopo.error) throw dopo.error;
@@ -379,7 +384,7 @@
   }
 
   window.ScontrinoUI = { ACCESO:ACCESO, MODI:MODI, calcola:calcola, componi:componi, situazione:situazione, suffissoDi:suffissoDi, veicolo:veicolo, carta:carta, accesso:accesso, puo:function(){ return _puo; }, visibile:visibile, chiedi:chiedi, apri:apri,
-    concludi:concludi, concludiAnnullo:concludiAnnullo, registra:registra, registraAnnullo:registraAnnullo, annulla:annulla, emetti:emetti, nonStampato:nonStampato, finestra:finestra, chiudi:chiudi, nota:nota, GIALLO:GIALLO, ROSSO:ROSSO, VERDE:VERDE, num:num, gg:gg, esc:esc };
+    concludi:concludi, concludiAnnullo:concludiAnnullo, registra:registra, registraAnnullo:registraAnnullo, annulla:annulla, annullabile:annullabile, perche:perche, emetti:emetti, nonStampato:nonStampato, finestra:finestra, chiudi:chiudi, nota:nota, GIALLO:GIALLO, ROSSO:ROSSO, VERDE:VERDE, num:num, gg:gg, esc:esc };
   // nella pagina della scheda: si legge subito chi è entrato, così il tasto c'è già quando serve
   try { if(typeof _sb !== 'undefined' && document.getElementById('btnChiudiFattura')) accesso(_sb); } catch(e){}
 })();

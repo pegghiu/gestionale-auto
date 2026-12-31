@@ -61,7 +61,7 @@ tr.dub td{background:#FDECEC}
 <script>
 const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
 </script>
-<script src="scontrino.js?v=20261231d"></script>
+<script src="scontrino.js?v=20261231e"></script>
 <script>
 const $ = i => document.getElementById(i), S = window.ScontrinoUI, esc = S.esc, eur = n => S.num(n) + ' €';
 const FASE = { acconto:'Acconto', saldo:'Saldo', unico:'' };
@@ -141,6 +141,7 @@ function apri(d){
     return;
   }
   if (d.stato !== 'emesso') return;
+  if (!S.annullabile(d)){ az.innerHTML = S.nota('background:#F4F2EE;border:1px solid #DDD9D2;', esc(S.perche(d))); return; }
   az.innerHTML = '<button type="button" id="ann" class="rosso"' + (S.ACCESO ? '' : ' disabled') + '>Annulla questo scontrino' + (S.ACCESO ? '' : ' (spento)') + '</button>';
   $('ann').onclick = () => {
     az.innerHTML = '<b>Perché lo annulli?</b>' +
