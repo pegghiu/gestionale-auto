@@ -61,7 +61,7 @@ tr.dub td{background:#FDECEC}
 <script>
 const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
 </script>
-<script src="scontrino.js?v=20261231c"></script>
+<script src="scontrino.js?v=20261231d"></script>
 <script>
 const $ = i => document.getElementById(i), S = window.ScontrinoUI, esc = S.esc, eur = n => S.num(n) + ' €';
 const FASE = { acconto:'Acconto', saldo:'Saldo', unico:'' };
@@ -160,7 +160,7 @@ function apri(d){
   let s = null; try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
   if (!s){ location.replace('login.html?next=' + encodeURIComponent('scontrini.html' + location.search)); return; }
   await S.accesso(_sb);
-  if (!S.puo()){ stato('Gli scontrini li aprono solo Luca ed Enrico, con il loro accesso.', true); return; }
+  if (!S.puo()){ stato('Questo accesso non può aprire gli scontrini.', true); return; }
   $('spento').hidden = S.ACCESO;
   const d = new Date(), iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
   $('al').value = iso(d); d.setDate(d.getDate() - 30); $('dal').value = iso(d);

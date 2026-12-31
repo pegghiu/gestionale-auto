@@ -1,7 +1,7 @@
 /* ============================================================
    SCONTRINO DALLA CASSA (Epson FP-81 II) — ACCESO il 31/12/2026
    Parte solo da «Chiudi & Fattura» della scheda; lista, dettaglio e
-   annullo in scontrini.html. Lo usano Luca (Gianluca) ed Enrico.
+   annullo in scontrini.html. Lo usano Gianluca, Enrico e l'Ufficio.
    ACCESO è l'interruttore: con false non si vede e non stampa. Con &scontrino=prova
    nell'indirizzo della scheda si vede l'anteprima, senza stampare.
    Serve l'estensione 1.6.0. Da provare sulla cassa: carta, assegno,
@@ -13,7 +13,7 @@
    ============================================================ */
 (function(){
   var ACCESO = true;
-  var ABILITATI = ['Gianluca', 'Luca', 'Enrico'];
+  var ABILITATI = ['Gianluca', 'Luca', 'Enrico', 'Ufficio'];   // Ufficio = officina.paghera@gmail.com (Gianluca, 31/12/2026)
   var IVA = 22, MAX_DESCR = 30, MAX_CENT = 0.05, ESTENSIONE = '1.6.0';
   var MODI = { carta:'Carta', contanti:'Contanti', assegno:'Assegno', bonifico:'Bonifico' };
   var SULLA_CARTA = { carta:'Pagamento elettronico', contanti:'Pagamento contante', assegno:'Pagamento contante (assegno)', bonifico:'Pagamento elettronico (bonifico)' };
@@ -204,7 +204,7 @@
   // Emissione. La riga in «documenti» si scrive PRIMA di stampare: il database ne ammette una sola in corso per scheda.
   async function emetti(sb, schedaId, d, vista){
     if(!ACCESO) throw new Error('Il collegamento con la cassa è spento.');
-    if(!_puo) throw new Error('Gli scontrini li fanno solo Luca ed Enrico.');
+    if(!_puo) throw new Error('Questo accesso non può fare scontrini.');
     if(!estensioneOk()) throw new Error('Su questo PC l’estensione non è aggiornata: ricaricala da chrome://extensions, poi ricarica questa pagina.');
     if(d.errori.length) throw new Error(d.errori[0]);
     var st = await chiedi('SCO_STATO', null, 40000);
@@ -246,7 +246,7 @@
   // Annullo. cosa = 'rifare' (il pagamento resta in scheda, senza scontrino) | 'restituiti' (il pagamento si toglie dalla scheda)
   async function annulla(sb, doc, cosa){
     if(!ACCESO) throw new Error('Il collegamento con la cassa è spento.');
-    if(!_puo) throw new Error('Gli annulli li fanno solo Luca ed Enrico.');
+    if(!_puo) throw new Error('Questo accesso non può annullare scontrini.');
     if(!estensioneOk()) throw new Error('Su questo PC l’estensione non è aggiornata: ricaricala da chrome://extensions, poi ricarica questa pagina.');
     var dopo = await sb.from('documenti').select('id,numero_scontrino_fiscale').eq('scheda_id', doc.scheda_id).eq('tipo', 'scontrino').neq('stato', 'annullato').gt('numero_base', doc.numero_base);
     if(dopo.error) throw dopo.error;
