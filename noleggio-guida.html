@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Noleggio — Paghera Auto</title>
+<meta name="theme-color" content="#FFFFFF">
+<link rel="apple-touch-icon" href="icona-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Noleggio guidato per i venditori (31/12/2026): un passo alla volta, con la spiegazione di ogni passo.
+   Nuova prenotazione (giorni → auto → cliente → controllo), dati del cliente (link oppure a mano con le foto,
+   tutte e due con noleggio-dati.html), NOLEGGIO FAST (consegna e ritiro: km, carburante, giorno e ora).
+   Dati: nol_flotta, nol_prenotazioni, nol_listino, nol_parametri + funzioni nol_link_prenotazione e nol_dati_in_prenotazione.
+   Accesso con il login del gestionale. */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--accent:#E85A00;--accent-d:#C04800;--text:#1A1A1A;--muted:#706C65;--line:#DEDAD4;--soft:#F6F4F0;--ok:#1E7A46;--ok-bg:#E3F3EA;--warn:#7A5000;--warn-bg:#FFF4D9;--err:#B3261E;--err-bg:#FCE8E6}
+[hidden]{display:none!important}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:#FFF;color:var(--text);font-size:17px;line-height:1.4}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.testa{position:sticky;top:0;z-index:20;background:#FFF;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;min-height:56px;padding:0 10px}
+.indietro{border:0;background:transparent;min-height:44px;padding:0 10px;font-size:17px;font-weight:600;color:var(--accent-d);cursor:pointer;border-radius:8px;text-decoration:none;display:inline-flex;align-items:center}
+.testa b{flex:1;text-align:center;font-size:17px;margin-right:70px}
+.pagina{max-width:600px;margin:0 auto;padding:18px 16px 120px;display:flex;flex-direction:column;gap:14px}
+.avviso{border-radius:12px;padding:12px 14px;font-size:15px}
+.avviso.prova{background:var(--warn-bg);color:var(--warn)}
+.avviso.ok{background:var(--ok-bg);color:var(--ok);font-weight:600}
+.avviso.err{background:var(--err-bg);color:var(--err);font-weight:600}
+.avviso.nota{background:var(--soft);color:var(--text)}
+.passo{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-d)}
+h1{font-size:26px;font-weight:800;letter-spacing:-.01em;line-height:1.15}
+.spiega{color:var(--muted);font-size:16px}
+.scelta{display:flex;align-items:center;gap:14px;width:100%;text-align:left;text-decoration:none;color:inherit;border:1.5px solid var(--line);border-radius:16px;padding:16px;min-height:92px;background:#FFF;cursor:pointer}
+.scelta:active{background:var(--soft)}
+.scelta .ic{font-size:34px;flex:none;width:48px;text-align:center}
+.scelta .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.scelta .t b{font-size:19px;font-weight:800}
+.scelta .t small{font-size:15px;color:var(--muted);line-height:1.35}
+.scelta .fr{flex:none;font-size:24px;color:var(--muted)}
+.scelta.piccola{min-height:64px;padding:12px 14px}
+.scelta.piccola .ic{font-size:24px;width:36px}
+.scelta.piccola .t b{font-size:17px}
+.scelta.occupata{opacity:.6;cursor:default;background:var(--soft)}
+.campo{display:flex;flex-direction:column;gap:6px}
+.campo>span,.etichetta{font-size:15px;font-weight:700}
+.campo small{font-size:14px;color:var(--muted);font-weight:400}
+.campo input,.campo select{border:1.5px solid var(--line);border-radius:12px;min-height:54px;padding:0 14px;font-size:19px;background:#FFF;width:100%}
+.campo input:focus{border-color:var(--accent);outline:0}
+.due{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
+.blocco{border:1.5px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.blocco h2{font-size:19px;font-weight:800}
+.pillole{display:flex;flex-wrap:wrap;gap:8px}
+.pillola{border:1.5px solid var(--line);background:#FFF;border-radius:24px;min-height:46px;padding:0 16px;font-size:16px;font-weight:600;cursor:pointer}
+.pillola.si{background:var(--accent);border-color:var(--accent);color:#FFF}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;border-radius:14px;border:0;background:var(--accent);color:#FFF;font-size:19px;font-weight:800;cursor:pointer;text-decoration:none;text-align:center;padding:8px 14px}
+.btn:active{background:var(--accent-d)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.sec{background:#FFF;color:var(--accent-d);border:1.5px solid var(--accent)}
+.btn.verde{background:var(--ok)}
+.riga{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:16px}
+.riga:last-child{border-bottom:0}
+.riga span:first-child{color:var(--muted)}
+.riga span:last-child{font-weight:700;text-align:right}
+.targa{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;letter-spacing:.04em}
+.stato{display:inline-block;font-size:13px;font-weight:700;border-radius:20px;padding:3px 10px;background:var(--soft);color:var(--muted)}
+.stato.fuori{background:var(--ok-bg);color:var(--ok)}
+.stato.attesa{background:var(--warn-bg);color:var(--warn)}
+.gruppo{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+.vuoto{text-align:center;color:var(--muted);padding:14px 8px;border:1px dashed var(--line);border-radius:14px;font-size:15px}
+.link{color:var(--accent-d);font-size:15px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;text-decoration:underline;cursor:pointer;width:100%}
+.elenco{display:flex;flex-direction:column;gap:8px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1A1A1A;color:#FFF;border-radius:10px;padding:12px 18px;z-index:80;max-width:92vw;font-size:16px}
+</style>
+</head>
+<body>
+<div class="testa">
+  <a class="indietro" id="indietro" href="avvio.html">‹ Indietro</a>
+  <b id="titolo">Noleggio</b>
+</div>
+<main class="pagina">
+  <div class="avviso prova" id="prova">Pagina in prova: le prenotazioni vere si fanno ancora nel planner di sempre. Quello che salvi qui serve solo per provare.</div>
+  <div class="avviso err" id="errore" hidden></div>
+  <div id="schermo" class="pagina" style="padding:0"></div>
+</main>
+<div id="toast" hidden></div>
+
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
+const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+/* === AUTH GUARD — login del gestionale (sicurezza, NON rimuovere) === */
+const _pronto = new Promise(function(ok){
+  if (DEMO){ ok(); return; }
+  _sb.auth.getSession().then(function(r){
+    if(!r.data || !r.data.session){ location.replace('login.html?next=' + encodeURIComponent('noleggio-guida.html' + location.search + location.hash)); }
+    else ok();
+  });
+  _sb.auth.onAuthStateChange(function(ev){ if(ev === 'SIGNED_OUT') location.replace('login.html?next=noleggio-guida.html'); });
+});
+
+(function(){
+  const $ = id => document.getElementById(id);
+  function el(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  const pad = n => String(n).padStart(2, '0');
+  const DAY = 86400000;
+  const toKey = d => d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+  const parse = k => { const p = k.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); };
+  const addDays = (k, n) => toKey(new Date(parse(k).getTime() + n * DAY));
+  const diff = (a, b) => Math.round((parse(b) - parse(a)) / DAY);
+  const oggi = () => { const n = new Date(); return n.getFullYear() + '-' + pad(n.getMonth() + 1) + '-' + pad(n.getDate()); };
+  const adesso = () => { const n = new Date(); return pad(n.getHours()) + ':' + pad(n.getMinutes()); };
+  const giorno = k => k ? parse(k).toLocaleDateString('it-IT', { weekday:'short', day:'numeric', month:'short', timeZone:'UTC' }) : '';
+  const quando = (k, ora) => giorno(k) + (ora ? ' ore ' + ora : '');
+  const num = v => Number(v).toLocaleString('it-IT', { maximumFractionDigits:0 });
+  const eur = v => Number(v || 0).toLocaleString('it-IT', { minimumFractionDigits:0, maximumFractionDigits:2 });
+  const norm = t => String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const stretto = t => norm(t).replace(/[^a-z0-9]/g, '');
+  function monthAnniv(dal, k){ const d = parse(dal), y = d.getUTCFullYear(), m = d.getUTCMonth() + k, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return toKey(new Date(Date.UTC(y, m, Math.min(d.getUTCDate(), last)))); }
+  function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 3500); }
+  function errore(t){ const e = $('errore'); e.textContent = t || ''; e.hidden = !t; if (t) window.scrollTo(0, 0); }
+  const STATI = { opzione:['Opzione, da confermare','attesa'], confermata:['Prenotata',''], ritirata:['Fuori adesso','fuori'], chiusa:['Chiusa',''] };
+  const CARB = ['Pieno','7/8','3/4','5/8','1/2','3/8','1/4','1/8','Riserva'];
+  if (DEMO) $('prova').textContent = 'Anteprima con dati di prova: qui non si salva niente.';
+
+  // ---------- dati ----------
+  let cars = [], bookings = [], listino = [], PAR = { iva:22, km_extra:0.3, franchigia:500 }, caricato = false;
+  const fromRow = r => ({ id:r.id, carId:r.car_id, cliente:r.cliente || '', tipoCliente:r.tipo_cliente || 'privato', tel:r.tel || '', tel2:r.tel2 || '',
+    dal:r.dal, oraDal:r.ora_dal || '', al:r.al, oraAl:r.ora_al || '', stato:r.stato, prezzo:r.prezzo, prezzoPer:r.prezzo_per || '', tariffa:r.tariffa || '', dati:r.dati || {} });
+  const isBonus = id => { const c = cars.find(x => x.id === id); return !!(c && c.riga_extra); };
+  function vehOf(b){ const c = cars.find(x => x.id === b.carId) || {}; return c.riga_extra ? { modello:(b.dati && b.dati.vModello) || 'Veicolo extra', targa:(b.dati && b.dati.vTarga) || '' } : c; }
+  const ini = b => b.dal + ' ' + (b.oraDal || '00:00'), fin = b => b.al + ' ' + (b.oraAl || '23:59');
+
+  const api = {
+    async carica(){
+      if (DEMO){ const f = finti(); cars = f.cars; bookings = f.bookings; listino = f.listino; caricato = true; return; }
+      const r = await Promise.all([
+        _sb.from('nol_flotta').select('*').eq('attiva', true).order('ord'),
+        _sb.from('nol_prenotazioni').select('*').order('dal'),
+        _sb.from('nol_listino').select('*').order('ord'),
+        _sb.from('nol_parametri').select('chiave,valore')]);
+      const e = r[0].error || r[1].error || r[2].error || r[3].error; if (e) throw e;
+      cars = r[0].data || []; bookings = (r[1].data || []).map(fromRow); listino = r[2].data || [];
+      (r[3].data || []).forEach(x => { PAR[x.chiave] = Number(x.valore); });
+      caricato = true;
+    },
+    async inserisci(row){
+      if (DEMO){ const b = fromRow(Object.assign({ id:'demo' + Date.now() }, row)); bookings.push(b); return b; }
+      const r = await _sb.from('nol_prenotazioni').insert(row).select().single(); if (r.error) throw r.error;
+      const b = fromRow(r.data); bookings.push(b); return b;
+    },
+    // rilegge la prenotazione prima di scriverla, così non si perde quello che ha cambiato qualcun altro nel frattempo
+    async aggiorna(id, cambia){
+      if (DEMO){ const b = bookings.find(x => x.id === id), row = cambia({ stato:b.stato, dati:Object.assign({}, b.dati) }); const i = bookings.indexOf(b);
+        bookings[i] = Object.assign({}, b, { stato:row.stato || b.stato, dal:row.dal || b.dal, oraDal:row.ora_dal || b.oraDal, al:row.al || b.al, oraAl:row.ora_al || b.oraAl, dati:row.dati || b.dati }); return bookings[i]; }
+      const a = await _sb.from('nol_prenotazioni').select('*').eq('id', id).single(); if (a.error) throw a.error;
+      const row = cambia({ stato:a.data.stato, dati:Object.assign({}, a.data.dati || {}) });
+      const r = await _sb.from('nol_prenotazioni').update(row).eq('id', id).select().single(); if (r.error) throw r.error;
+      const b = fromRow(r.data), i = bookings.findIndex(x => x.id === id); if (i >= 0) bookings[i] = b; else bookings.push(b); return b;
+    },
+    async rileggi(id){
+      if (DEMO) return bookings.find(x => x.id === id) || null;
+      const a = await _sb.from('nol_prenotazioni').select('*').eq('id', id).maybeSingle(); if (a.error) throw a.error;
+      if (!a.data) return null;
+      const b = fromRow(a.data), i = bookings.findIndex(x => x.id === id); if (i >= 0) bookings[i] = b; else bookings.push(b); return b;
+    },
+    async link(id){ if (DEMO) return { ok:false, demo:true }; const r = await _sb.rpc('nol_link_prenotazione', { p_id:id }); if (r.error) throw r.error; return r.data || {}; },
+    async arrivati(id){ if (DEMO) return { ok:true, stato:'in_attesa' }; const r = await _sb.rpc('nol_dati_in_prenotazione', { p_id:id }); if (r.error) throw r.error; return r.data || {}; }
+  };
+  function finti(){
+    const t = oggi();
+    return {
+      cars:[{ id:'car04', modello:'Fiat Pandina', targa:'GZ325EN' }, { id:'car10', modello:'Lancia Ypsilon', targa:'GV781RV' }, { id:'car02', modello:'Renault Master Van', targa:'GS230XH' }, { id:'car15', modello:'Volkswagen Golf', targa:'GF909CK' }],
+      listino:[{ nome:'Panda', corrispondenze:['pandina','panda'], giorno:40, settimana:250, mese:650, weekend:60, km_giorno:100, km_settimana:500, km_mese:1500, km_weekend:200 },
+               { nome:'Ypsilon', corrispondenze:['ypsilon'], giorno:40, settimana:250, mese:650, weekend:60, km_giorno:100, km_settimana:500, km_mese:1500, km_weekend:200 },
+               { nome:'Golf', corrispondenze:['golf'], giorno:70, settimana:350, mese:950, weekend:120, km_giorno:100, km_settimana:500, km_mese:1500, km_weekend:200 },
+               { nome:'Master', corrispondenze:['master'], giorno:90, settimana:500, mese:1200, weekend:140, km_giorno:100, km_settimana:500, km_mese:1500, km_weekend:200 }],
+      bookings:[
+        fromRow({ id:'d1', car_id:'car04', cliente:'Rossi Mario', tel:'333 1234567', dal:t, ora_dal:'09:00', al:addDays(t, 2), ora_al:'18:00', stato:'confermata', dati:{} }),
+        fromRow({ id:'d2', car_id:'car02', cliente:'Edil Bianchi SRL', tipo_cliente:'azienda', tel:'0376 111222', dal:addDays(t, -4), ora_dal:'08:30', al:t, ora_al:'18:00', stato:'ritirata', dati:{ kmOut:45200, fuelOut:'Pieno', kmLimite:100, kmPer:'giorno', conducenti:[{ nome:'Bianchi Luca', cf:'BNCLCU80A01F205X' }] } }),
+        fromRow({ id:'d3', car_id:'car10', cliente:'Verdi Anna', tel:'347 7654321', dal:addDays(t, 5), ora_dal:'10:00', al:addDays(t, 12), ora_al:'10:00', stato:'opzione', dati:{} })]
+    };
+  }
+
+  // ---------- listino ----------
+  const net = v => Math.round(v / (1 + PAR.iva / 100) * 100) / 100;
+  function tariffeDi(carId){
+    const c = cars.find(x => x.id === carId); if (!c || c.riga_extra) return null;
+    const m = (c.modello || '').toLowerCase(), l = listino.find(x => (x.corrispondenze || []).some(k => m.includes(k)));
+    if (!l) return null;
+    return { g:{ id:'g', ivato:+l.giorno, per:'giorno', km:l.km_giorno, kmPer:'giorno' }, s:{ id:'s', ivato:+l.settimana, per:'settimana', km:l.km_settimana, kmPer:'settimana' },
+             m:{ id:'m', ivato:+l.mese, per:'mese', km:l.km_mese, kmPer:'mese' }, w:{ id:'w', ivato:+l.weekend, per:'totale', km:l.km_weekend, kmPer:'noleggio' } };
+  }
+  function tariffaPer(dal, al){
+    if (parse(dal).getUTCDay() === 5 && diff(dal, al) === 3) return 'w';
+    const n = diff(dal, al) + 1; return n >= 28 ? 'm' : n >= 7 ? 's' : 'g';
+  }
+  // stesso conto del planner: giorni di 24 ore dal ritiro
+  function conto(carId, N){
+    const tt = tariffeDi(carId); if (!tt) return null;
+    const t = tt[tariffaPer(N.dal, N.al)];
+    const g = Math.max(1, diff(N.dal, N.al) + ((N.oraAl || '') > (N.oraDal || '') ? 1 : 0));
+    let q = 1, um = 'in tutto';
+    if (t.per === 'giorno'){ q = g; um = 'al giorno'; }
+    else if (t.per === 'settimana'){ q = Math.ceil(g / 7); um = 'a settimana'; }
+    else if (t.per === 'mese'){ q = Math.max(1, Math.round(g / 30)); um = 'al mese'; }
+    return { t, g, q, um, totale:q * t.ivato, kmTot:t.kmPer === 'noleggio' ? t.km : q * t.km };
+  }
+
+  // ---------- schermate ----------
+  let N = null;            // nuova prenotazione in corso
+  let appenaSalvata = '';  // id della prenotazione appena creata, per il messaggio verde
+  const schermo = $('schermo');
+  function monta(titolo, indietro, pezzi){
+    errore(''); $('titolo').textContent = titolo;
+    const i = $('indietro'); i.setAttribute('href', indietro);
+    schermo.replaceChildren(...pezzi.filter(Boolean)); window.scrollTo(0, 0);
+  }
+  function scelta(icona, titolo, sotto, href, cls){
+    const a = el(href ? 'a' : 'button', 'scelta' + (cls ? ' ' + cls : '')); if (href) a.href = href; else a.type = 'button';
+    const t = el('span', 't'); t.append(typeof titolo === 'string' ? el('b', null, titolo) : titolo, el('small', null, sotto));
+    a.append(el('span', 'ic', icona), t, el('span', 'fr', '›')); return a;
+  }
+  function campo(etichetta, input, nota){ const l = el('label', 'campo'); l.append(el('span', null, etichetta), input); if (nota) l.append(el('small', null, nota)); return l; }
+  function inp(tipo, valore, extra){ const i = el('input'); i.type = tipo; if (valore != null) i.value = valore; Object.assign(i, extra || {}); return i; }
+  function riga(a, b){ const r = el('div', 'riga'); r.append(el('span', null, a), el('span', null, b)); return r; }
+
+  function vInizio(){
+    monta('Noleggio', 'avvio.html', [
+      el('h1', null, 'Cosa devi fare?'),
+      scelta('🗓️', 'Nuova prenotazione', 'Un cliente vuole un\'auto a noleggio. Scegli i giorni, l\'auto e scrivi chi è il cliente.', '#n1'),
+      scelta('⚡', 'Consegna o ritiro (Noleggio Fast)', 'L\'auto è già prenotata. La dai al cliente oppure la riprendi: scrivi solo km e carburante.', '#fast'),
+      (() => { const a = el('a', 'link', 'Apri il planning completo'); a.href = 'noleggio.html'; return a; })()
+    ]);
+  }
+
+  // --- nuova prenotazione, passo 1: quando ---
+  function vN1(){
+    if (!N){ const t = oggi(); N = { dal:t, oraDal:'09:00', al:t, oraAl:'18:00', carId:'', cliente:'', tel:'', tipo:'privato', stato:'confermata' }; }
+    const dal = inp('date', N.dal), oraDal = inp('time', N.oraDal), al = inp('date', N.al), oraAl = inp('time', N.oraAl);
+    const durata = el('div', 'pillole');
+    [['1 giorno', () => { al.value = dal.value; if (oraAl.value <= oraDal.value) oraAl.value = '18:00'; }],
+     ['Fine settimana', () => { const wd = parse(dal.value).getUTCDay(); dal.value = addDays(dal.value, (5 - wd + 7) % 7); oraDal.value = '18:30'; al.value = addDays(dal.value, 3); oraAl.value = '09:00'; toast('Fine settimana: ritiro venerdì entro le 18:30, riconsegna lunedì entro le 9:00'); }],
+     ['1 settimana', () => { al.value = addDays(dal.value, 7); oraAl.value = oraDal.value; }],
+     ['1 mese', () => { al.value = monthAnniv(dal.value, 1); oraAl.value = oraDal.value; }]
+    ].forEach(([t, f]) => { const b = el('button', 'pillola', t); b.type = 'button'; b.addEventListener('click', () => { if (!dal.value) dal.value = oggi(); f(); }); durata.append(b); });
+    dal.addEventListener('change', () => { if (al.value < dal.value) al.value = dal.value; });
+    const r1 = el('div', 'due'); r1.append(campo('Giorno del ritiro', dal), campo('Ora', oraDal));
+    const r2 = el('div', 'due'); r2.append(campo('Giorno della riconsegna', al), campo('Ora', oraAl));
+    const b1 = el('div', 'blocco'); b1.append(el('h2', null, '1. Quando ritira l\'auto?'), r1);
+    const b2 = el('div', 'blocco'); b2.append(el('h2', null, '2. Quando la riporta?'), el('span', 'spiega', 'Tocca una durata oppure scegli tu il giorno.'), durata, r2);
+    const avanti = el('button', 'btn', 'Avanti: scegli l\'auto'); avanti.type = 'button';
+    avanti.addEventListener('click', () => {
+      if (!dal.value || !al.value){ errore('Scegli il giorno del ritiro e quello della riconsegna.'); return; }
+      if (!oraDal.value || !oraAl.value){ errore('Scrivi anche l\'ora del ritiro e quella della riconsegna.'); return; }
+      if (al.value < dal.value || (al.value === dal.value && oraAl.value <= oraDal.value)){ errore('La riconsegna deve essere dopo il ritiro. Controlla giorni e ore.'); return; }
+      Object.assign(N, { dal:dal.value, oraDal:oraDal.value, al:al.value, oraAl:oraAl.value }); location.hash = '#n2';
+    });
+    monta('Nuova prenotazione', '#', [el('div', 'passo', 'Passo 1 di 4'), el('h1', null, 'Per quali giorni?'),
+      el('p', 'spiega', 'Chiedi al cliente quando ritira l\'auto e quando la riporta.'), b1, b2, avanti]);
+  }
+
+  // --- passo 2: quale auto ---
+  function vN2(){
+    if (!N){ location.hash = '#n1'; return; }
+    const me = { dal:N.dal, oraDal:N.oraDal, al:N.al, oraAl:N.oraAl }, libere = [], occupate = [];
+    cars.filter(c => !c.riga_extra).forEach(c => {
+      const occ = bookings.filter(b => b.carId === c.id && b.stato !== 'chiusa' && ini(b) < fin(me) && ini(me) < fin(b));
+      (occ.length ? occupate : libere).push({ c, occ });
+    });
+    const lista = el('div', 'elenco');
+    libere.forEach(({ c }) => {
+      const k = conto(c.id, N), tit = el('b'); tit.append(c.modello + ' ', el('span', 'targa', c.targa || ''));
+      const sotto = k ? eur(k.t.ivato) + ' € ' + k.um + ' · totale ' + eur(k.totale) + ' € IVA compresa · ' + num(k.kmTot) + ' km compresi' : 'Prezzo da decidere in ufficio';
+      const b = scelta('🚗', tit, sotto, null);
+      b.addEventListener('click', () => { N.carId = c.id; location.hash = '#n3'; });
+      lista.append(b);
+    });
+    if (!libere.length) lista.append(el('div', 'vuoto', 'In quei giorni non c\'è nessuna auto libera. Torna indietro e prova altri giorni.'));
+    const occBox = el('div', 'elenco');
+    occupate.forEach(({ c, occ }) => {
+      const tit = el('b'); tit.append(c.modello + ' ', el('span', 'targa', c.targa || ''));
+      const d = scelta('⛔', tit, 'Occupata: ' + occ.map(b => b.cliente + ' fino a ' + giorno(b.al)).join(', '), null, 'piccola occupata'); d.disabled = true; d.querySelector('.fr').textContent = '';
+      occBox.append(d);
+    });
+    monta('Nuova prenotazione', '#n1', [el('div', 'passo', 'Passo 2 di 4'), el('h1', null, 'Quale auto?'),
+      el('p', 'spiega', 'Dal ' + quando(N.dal, N.oraDal) + ' al ' + quando(N.al, N.oraAl) + '. Qui sotto vedi solo le auto libere, con il prezzo già calcolato. Tocca quella scelta dal cliente.'),
+      lista, occupate.length ? el('div', 'gruppo', 'Non disponibili in quei giorni') : null, occupate.length ? occBox : null]);
+  }
+
+  // --- passo 3: chi è il cliente ---
+  function vN3(){
+    if (!N || !N.carId){ location.hash = '#n1'; return; }
+    const nome = inp('text', N.cliente, { autocomplete:'off', autocapitalize:'words' }), tel = inp('tel', N.tel, { inputMode:'tel', autocomplete:'off' });
+    const tipo = el('div', 'pillole'), lbl = campo('Nome e cognome', nome);
+    function disegna(){ tipo.replaceChildren(); [['privato', 'Persona'], ['azienda', 'Azienda']].forEach(([v, t]) => { const b = el('button', 'pillola' + (N.tipo === v ? ' si' : ''), t); b.type = 'button'; b.addEventListener('click', () => { N.tipo = v; disegna(); }); tipo.append(b); });
+      lbl.querySelector('span').textContent = N.tipo === 'azienda' ? 'Nome dell\'azienda' : 'Nome e cognome'; }
+    disegna();
+    const avanti = el('button', 'btn', 'Avanti: controlla'); avanti.type = 'button';
+    avanti.addEventListener('click', () => {
+      N.cliente = nome.value.trim(); N.tel = tel.value.trim();
+      if (!N.cliente){ errore('Scrivi il nome del cliente.'); nome.focus(); return; }
+      if (N.tel && N.tel.replace(/\D/g, '').length < 8){ errore('Il telefono sembra incompleto. Controllalo.'); tel.focus(); return; }
+      if (!N.tel && !window.confirm('Senza telefono non potrai mandare il link al cliente su WhatsApp. Vado avanti lo stesso?')){ tel.focus(); return; }
+      location.hash = '#n4';
+    });
+    const b = el('div', 'blocco'); b.append(el('span', 'etichetta', 'Il cliente è…'), tipo, lbl, campo('Telefono cellulare', tel, 'Serve per mandargli su WhatsApp il link dove inserisce i suoi dati.'));
+    monta('Nuova prenotazione', '#n2', [el('div', 'passo', 'Passo 3 di 4'), el('h1', null, 'Chi è il cliente?'),
+      el('p', 'spiega', 'Bastano nome e telefono. Patente e documenti li chiediamo dopo.'), b, avanti]);
+    if (!N.cliente) nome.focus();
+  }
+
+  // --- passo 4: controlla e salva ---
+  function vN4(){
+    if (!N || !N.carId || !N.cliente){ location.hash = '#n1'; return; }
+    const c = cars.find(x => x.id === N.carId) || {}, k = conto(N.carId, N);
+    const riep = el('div', 'blocco');
+    riep.append(riga('Cliente', N.cliente), riga('Telefono', N.tel || 'non inserito'), riga('Auto', (c.modello || '') + ' ' + (c.targa || '')),
+      riga('Ritiro', quando(N.dal, N.oraDal)), riga('Riconsegna', quando(N.al, N.oraAl)));
+    if (k) riep.append(riga('Prezzo', eur(k.t.ivato) + ' € ' + k.um), riga('Totale IVA compresa', eur(k.totale) + ' €'), riga('Km compresi', num(k.kmTot) + ' km'));
+    else riep.append(riga('Prezzo', 'da decidere in ufficio'));
+    const stato = el('div', 'pillole');
+    function disegna(){ stato.replaceChildren(); [['confermata', 'Sì, è sicuro'], ['opzione', 'Ci deve pensare']].forEach(([v, t]) => { const b = el('button', 'pillola' + (N.stato === v ? ' si' : ''), t); b.type = 'button'; b.addEventListener('click', () => { N.stato = v; disegna(); }); stato.append(b); }); }
+    disegna();
+    const bs = el('div', 'blocco'); bs.append(el('span', 'etichetta', 'Il cliente ha confermato?'), stato, el('span', 'spiega', '«Ci deve pensare» tiene l\'auto ferma per lui come opzione: va confermata dopo.'));
+    const salva = el('button', 'btn verde', 'Salva la prenotazione'); salva.type = 'button';
+    salva.addEventListener('click', async () => {
+      salva.disabled = true; salva.textContent = 'Salvo…'; errore('');
+      try {
+        if (!DEMO){ await api.carica(); }
+        const me = { dal:N.dal, oraDal:N.oraDal, al:N.al, oraAl:N.oraAl };
+        const occ = bookings.filter(b => b.carId === N.carId && b.stato !== 'chiusa' && ini(b) < fin(me) && ini(me) < fin(b));
+        if (occ.length){ errore('Nel frattempo quest\'auto è stata prenotata da ' + occ[0].cliente + '. Torna indietro e scegline un\'altra.'); salva.disabled = false; salva.textContent = 'Salva la prenotazione'; return; }
+        const dati = { franchigia:PAR.franchigia, kmExtra:PAR.km_extra, pagamento:'posticipato', riparazione:false, note:'Inserita dalla pagina dei venditori' };
+        if (k){ dati.kmLimite = k.t.km; dati.kmPer = k.t.kmPer; }
+        const b = await api.inserisci({ car_id:N.carId, cliente:N.cliente, tipo_cliente:N.tipo, tel:N.tel || null, dal:N.dal, ora_dal:N.oraDal, al:N.al, ora_al:N.oraAl,
+          stato:N.stato, origine:'ufficio', prezzo:k ? net(k.t.ivato) : null, prezzo_per:k ? k.t.per : null, tariffa:k ? k.t.id : null, dati });
+        N = null; appenaSalvata = b.id; location.hash = '#p=' + b.id;
+      } catch(x){ errore('Non sono riuscito a salvare. Controlla la connessione e riprova.'); salva.disabled = false; salva.textContent = 'Salva la prenotazione'; }
+    });
+    monta('Nuova prenotazione', '#n3', [el('div', 'passo', 'Passo 4 di 4'), el('h1', null, 'Controlla e salva'),
+      el('p', 'spiega', 'Rileggi tutto con il cliente. Se c\'è un errore tocca «Indietro» in alto e correggi.'), riep, bs, salva,
+      el('p', 'spiega', 'Sconti e prezzi speciali si mettono dopo, dal planning completo.')]);
+  }
+
+  // --- NOLEGGIO FAST: elenco ---
+  function cardPren(b){
+    const v = vehOf(b), st = STATI[b.stato] || [b.stato, ''], tit = el('b', null, b.cliente || 'Senza nome');
+    const cosa = b.stato === 'ritirata' ? 'Riconsegna ' + quando(b.al, b.oraAl) : 'Ritiro ' + quando(b.dal, b.oraDal);
+    const a = scelta(b.stato === 'ritirata' ? '↩️' : '🔑', tit, (v.modello || '') + (v.targa ? ' · ' + v.targa : '') + ' · ' + cosa + ' · ' + st[0], '#p=' + b.id, 'piccola');
+    return a;
+  }
+  function vFast(){
+    const t = oggi(), da = addDays(t, -3), a = addDays(t, 3);
+    const cons = bookings.filter(b => (b.stato === 'opzione' || b.stato === 'confermata') && b.dal >= da && b.dal <= a).sort((x, y) => ini(x).localeCompare(ini(y)));
+    const rit = bookings.filter(b => b.stato === 'ritirata' && b.al <= a).sort((x, y) => fin(x).localeCompare(fin(y)));
+    const l1 = el('div', 'elenco'), l2 = el('div', 'elenco'), l3 = el('div', 'elenco');
+    cons.forEach(b => l1.append(cardPren(b))); if (!cons.length) l1.append(el('div', 'vuoto', 'Nessuna consegna in questi giorni.'));
+    rit.forEach(b => l2.append(cardPren(b))); if (!rit.length) l2.append(el('div', 'vuoto', 'Nessuna auto da riprendere in questi giorni.'));
+    const q = inp('search', '', { placeholder:'Targa, auto o nome del cliente' });
+    q.addEventListener('input', () => {
+      l3.replaceChildren(); const s = stretto(q.value); if (s.length < 2) return;
+      const tr = bookings.filter(b => b.stato !== 'chiusa' && stretto([b.cliente, b.tel, vehOf(b).modello, vehOf(b).targa].join(' ')).includes(s)).slice(0, 10);
+      tr.forEach(b => l3.append(cardPren(b))); if (!tr.length) l3.append(el('div', 'vuoto', 'Non trovo nessun noleggio aperto con «' + q.value + '».'));
+    });
+    monta('Noleggio Fast', '#', [el('h1', null, 'Consegna o ritiro'),
+      el('p', 'spiega', 'Tocca il noleggio giusto. Poi scrivi solo i km e quanto carburante c\'è. Vedi i noleggi da 3 giorni fa a 3 giorni avanti.'),
+      el('div', 'gruppo', '🔑 Da consegnare al cliente'), l1, el('div', 'gruppo', '↩️ Da riprendere dal cliente'), l2,
+      el('div', 'gruppo', 'Non è qui sopra?'), campo('Cercalo', q), l3]);
+  }
+
+  // --- una prenotazione: dati del cliente + consegna o ritiro ---
+  const haDati = b => { const c = b.dati && Array.isArray(b.dati.conducenti) && b.dati.conducenti[0]; return !!(c && (c.cf || c.patente)); };
+  function bloccoDati(b){
+    const box = el('div', 'blocco'), ok = haDati(b);
+    box.append(el('h2', null, 'Dati e documenti del cliente'));
+    if (ok){ box.append(el('div', 'avviso ok', '✓ I dati del cliente ci sono' + (b.dati.conducenti[0].nome ? ' (' + b.dati.conducenti[0].nome + ')' : '') + '.')); return box; }
+    box.append(el('p', 'spiega', 'Servono i dati di chi guida e le foto di patente e carta d\'identità, davanti e dietro. Scegli come:'));
+    const s1 = scelta('📲', 'Manda il link al cliente', 'Li inserisce lui dal suo telefono, quando vuole, e fotografa i documenti. Scegli questo se il cliente non è qui.', null, 'piccola');
+    const s2 = scelta('✍️', 'Li inserisco io adesso', 'Il cliente è qui davanti con patente e carta d\'identità: scrivi tu i dati e fai tu le foto.', null, 'piccola');
+    const s3 = el('button', 'link', 'Ho già mandato il link: controlla se i dati sono arrivati'); s3.type = 'button';
+    const msg = el('div', 'avviso nota'); msg.hidden = true;
+    async function vai(aMano){
+      if (DEMO){ toast('In anteprima il link non parte.'); return; }
+      msg.hidden = false; msg.className = 'avviso nota'; msg.textContent = 'Preparo il link…';
+      try {
+        const r = await api.link(b.id);
+        if (!r.ok) throw new Error(r.errore || 'link');
+        location.href = aMano ? 'noleggio-dati.html?v=' + encodeURIComponent(b.id) + '#k=' + r.codice : r.invio;
+      } catch(x){ msg.className = 'avviso err'; msg.textContent = 'Non riesco a preparare il link. Controlla la connessione e riprova.'; }
+    }
+    s1.addEventListener('click', () => vai(false)); s2.addEventListener('click', () => vai(true));
+    s3.addEventListener('click', () => controllaDati(b.id, msg));
+    box.append(s1, s2, msg, s3);
+    return box;
+  }
+  async function controllaDati(id, msg){
+    msg.hidden = false; msg.className = 'avviso nota'; msg.textContent = 'Controllo…';
+    try {
+      const r = await api.arrivati(id);
+      if (r.stato === 'ricevuti'){ await api.rileggi(id); toast('Dati del cliente ricevuti ✓'); vPren(id); return; }
+      msg.textContent = r.stato === 'mai_mandato' ? 'Il link non è ancora stato mandato a questo cliente.'
+        : 'Il cliente non ha ancora inviato i dati' + (r.foto ? ' (ha caricato ' + r.foto + ' foto su 4)' : '') + '. Riprova più tardi oppure chiamalo.';
+    } catch(x){ msg.className = 'avviso err'; msg.textContent = 'Non riesco a controllare. Riprova.'; }
+  }
+  function bloccoMovimento(b, uscita){
+    const v = vehOf(b), d = b.dati || {}, box = el('div', 'blocco');
+    const km = inp('text', '', { inputMode:'numeric', placeholder:'es. 45200', autocomplete:'off' });
+    const data = inp('date', oggi()), ora = inp('time', adesso());
+    let carb = '';
+    const pill = el('div', 'pillole');
+    CARB.forEach(c => { const p = el('button', 'pillola', c); p.type = 'button'; p.addEventListener('click', () => { carb = c; pill.querySelectorAll('.pillola').forEach(x => x.classList.toggle('si', x === p)); riarma(); }); pill.append(p); });
+    const r = el('div', 'due'); r.append(campo('Giorno', data), campo('Ora', ora));
+    const ok = el('button', 'btn verde', uscita ? 'Consegna l\'auto' : 'Chiudi il noleggio'); ok.type = 'button';
+    const conferma = el('div', 'avviso nota'); conferma.hidden = true;
+    let armato = false;
+    function riarma(){ armato = false; conferma.hidden = true; ok.textContent = uscita ? 'Consegna l\'auto' : 'Chiudi il noleggio'; }
+    [km, data, ora].forEach(x => x.addEventListener('input', riarma));
+    box.append(el('h2', null, uscita ? 'Consegna l\'auto al cliente' : 'Il cliente riporta l\'auto'),
+      el('p', 'spiega', uscita ? 'Sali in auto, accendi il quadro e guarda il cruscotto. Scrivi quello che vedi.' : 'Accendi il quadro e guarda il cruscotto. Scrivi quello che vedi adesso.'),
+      campo('1. Quanti km segna il cruscotto?', km, !uscita && d.kmOut != null && d.kmOut !== '' ? 'Alla consegna segnava ' + num(d.kmOut) + ' km.' : 'Solo il numero, senza punti.'));
+    const cc = el('div', 'campo'); cc.append(el('span', null, '2. Quanto carburante c\'è?'), pill);
+    if (!uscita && d.fuelOut) cc.append(el('small', null, 'Alla consegna era: ' + d.fuelOut + '.'));
+    box.append(cc);
+    const cq = el('div', 'campo'); cq.append(el('span', null, '3. Giorno e ora'), el('small', null, 'Sono già quelli di adesso. Cambiali solo se ' + (uscita ? 'la consegna' : 'la riconsegna') + ' è avvenuta in un altro momento.'), r);
+    box.append(cq, conferma, ok);
+    ok.addEventListener('click', async () => {
+      errore('');
+      const n = parseInt(String(km.value).replace(/[.\s]/g, ''), 10);
+      if (!/^\d+$/.test(String(km.value).replace(/[.\s]/g, '')) || !(n > 0)){ errore('Scrivi i km del cruscotto: solo il numero.'); km.focus(); return; }
+      if (!uscita && d.kmOut != null && d.kmOut !== '' && n < Number(d.kmOut)){ errore('I km non possono essere meno di quelli della consegna (' + num(d.kmOut) + '). Ricontrolla il cruscotto.'); km.focus(); return; }
+      if (!carb){ errore('Tocca quanto carburante c\'è nel serbatoio.'); return; }
+      if (!data.value || !ora.value){ errore('Manca il giorno o l\'ora.'); return; }
+      if (!uscita && (data.value + ' ' + ora.value) < ini(b)){ errore('La riconsegna non può essere prima della consegna (' + quando(b.dal, b.oraDal) + ').'); return; }
+      if (!armato){
+        armato = true; conferma.hidden = false;
+        conferma.textContent = 'Controlla: ' + (v.modello || '') + ' ' + (v.targa || '') + (uscita ? ' consegnata a ' : ' ripresa da ') + b.cliente + ' · ' + num(n) + ' km · carburante ' + carb + ' · ' + quando(data.value, ora.value) + '. Se è giusto premi ancora.';
+        ok.textContent = 'Sì, è giusto: conferma'; return;
+      }
+      ok.disabled = true; ok.textContent = 'Salvo…';
+      try {
+        const nb = await api.aggiorna(b.id, cur => {
+          const dd = cur.dati;
+          if (uscita){ dd.kmOut = n; dd.fuelOut = carb; return { stato:'ritirata', dal:data.value, ora_dal:ora.value, dati:dd }; }
+          dd.kmIn = n; dd.fuelIn = carb; return { stato:'chiusa', al:data.value, ora_al:ora.value, dati:dd };
+        });
+        vFatto(nb, uscita);
+      } catch(x){ errore('Non sono riuscito a salvare. Controlla la connessione e riprova.'); ok.disabled = false; riarma(); }
+    });
+    return box;
+  }
+  function vFatto(b, uscita){
+    const v = vehOf(b), d = b.dati || {}, pezzi = [el('div', 'avviso ok', uscita ? '✓ Auto consegnata. Il noleggio è aperto.' : '✓ Auto ripresa. Il noleggio è chiuso.')];
+    const riep = el('div', 'blocco');
+    riep.append(riga('Cliente', b.cliente), riga('Auto', (v.modello || '') + ' ' + (v.targa || '')));
+    if (uscita) riep.append(riga('Km alla consegna', num(d.kmOut)), riga('Carburante', d.fuelOut), riga('Deve riportarla', quando(b.al, b.oraAl)));
+    else {
+      riep.append(riga('Km alla riconsegna', num(d.kmIn)), riga('Carburante', d.fuelIn));
+      if (d.kmOut != null && d.kmOut !== ''){
+        const fatti = Number(d.kmIn) - Number(d.kmOut); riep.append(riga('Km percorsi', num(fatti)));
+        if (d.kmLimite){
+          const g = Math.max(1, diff(b.dal, b.al) + ((b.oraAl || '') > (b.oraDal || '') ? 1 : 0));
+          const q = d.kmPer === 'giorno' ? g : d.kmPer === 'settimana' ? Math.ceil(g / 7) : d.kmPer === 'mese' ? Math.max(1, Math.round(g / 30)) : 1;
+          const comp = q * Number(d.kmLimite); riep.append(riga('Km compresi', num(comp)));
+          if (fatti > comp) pezzi.push(el('div', 'avviso prova', 'Attenzione: ha fatto ' + num(fatti - comp) + ' km in più di quelli compresi. Avvisa l\'ufficio: vanno aggiunti al conto.'));
+        }
+      }
+      if (d.fuelOut && CARB.indexOf(d.fuelIn) > CARB.indexOf(d.fuelOut)) pezzi.push(el('div', 'avviso prova', 'Attenzione: è uscita con ' + d.fuelOut + ' ed è tornata con ' + d.fuelIn + '. Avvisa l\'ufficio: il carburante mancante va aggiunto al conto.'));
+    }
+    pezzi.push(riep);
+    const a = el('a', 'btn', 'Ho finito'); a.href = 'avvio.html'; const a2 = el('a', 'btn sec', 'Un\'altra consegna o ritiro'); a2.href = '#fast';
+    pezzi.push(a, a2);
+    monta('Noleggio Fast', '#fast', pezzi);
+  }
+  function vPren(id){
+    const b = bookings.find(x => x.id === id);
+    if (!b){ monta('Noleggio', '#', [el('div', 'vuoto', 'Non trovo questa prenotazione. Forse è stata cancellata.')]); return; }
+    const v = vehOf(b), st = STATI[b.stato] || [b.stato, ''], t = oggi();
+    const testa = el('div', 'blocco'), h = el('h1', null, b.cliente || 'Senza nome');
+    testa.append(h, (() => { const s = el('span', 'stato ' + st[1], st[0]); s.style.alignSelf = 'flex-start'; return s; })(),
+      riga('Auto', (v.modello || '') + ' ' + (v.targa || '')), riga('Ritiro', quando(b.dal, b.oraDal)), riga('Riconsegna', quando(b.al, b.oraAl)));
+    if (b.tel){ const r = el('div', 'riga'), a = el('a', null, b.tel); a.href = 'tel:' + b.tel.replace(/[^0-9+]/g, ''); a.style.cssText = 'font-weight:700;color:inherit'; r.append(el('span', null, 'Telefono'), a); testa.append(r); }
+    const pezzi = [];
+    if (appenaSalvata === id) pezzi.push(el('div', 'avviso ok', '✓ Prenotazione salvata. Ultimo passo: i dati e i documenti del cliente.'));
+    pezzi.push(testa);
+    if (b.stato !== 'chiusa') pezzi.push(bloccoDati(b));
+    if (b.stato === 'opzione' || b.stato === 'confermata'){
+      const vicino = b.dal >= addDays(t, -3) && b.dal <= addDays(t, 3);
+      if (vicino){
+        if (!haDati(b)) pezzi.push(el('div', 'avviso prova', 'Prima di dare l\'auto servono i dati e i documenti del cliente (qui sopra).'));
+        pezzi.push(bloccoMovimento(b, true));
+      } else {
+        const box = el('div', 'blocco'); box.append(el('h2', null, 'Consegna dell\'auto'), el('p', 'spiega', 'Il ritiro è previsto ' + quando(b.dal, b.oraDal) + '. Quel giorno apri Noleggio → Consegna o ritiro e trovi qui questo cliente.'));
+        const forza = el('button', 'link', 'Il cliente la ritira adesso'); forza.type = 'button';
+        forza.addEventListener('click', () => { box.replaceWith(bloccoMovimento(b, true)); });
+        box.append(forza); pezzi.push(box);
+      }
+    } else if (b.stato === 'ritirata'){
+      pezzi.push(bloccoMovimento(b, false));
+    } else {
+      const d = b.dati || {}, box = el('div', 'blocco'); box.append(el('h2', null, 'Noleggio chiuso'));
+      if (d.kmOut != null && d.kmOut !== '') box.append(riga('Km alla consegna', num(d.kmOut)));
+      if (d.kmIn != null && d.kmIn !== '') box.append(riga('Km alla riconsegna', num(d.kmIn)));
+      pezzi.push(box);
+    }
+    const fine = el('a', 'btn sec', appenaSalvata === id ? 'Ho finito, i dati li faccio dopo' : 'Torna all\'inizio'); fine.href = 'avvio.html'; pezzi.push(fine);
+    monta(b.stato === 'ritirata' ? 'Ritiro' : 'Prenotazione', appenaSalvata === id ? '#' : '#fast', pezzi);
+  }
+
+  // ---------- percorso ----------
+  function vai(){
+    if (!caricato) return;
+    const h = location.hash || '#';
+    const m = /^#p=([A-Za-z0-9-]+)$/.exec(h);
+    if (m){ vPren(m[1]); return; }
+    if (h === '#n1') vN1(); else if (h === '#n2') vN2(); else if (h === '#n3') vN3(); else if (h === '#n4') vN4(); else if (h === '#fast') vFast(); else { N = null; vInizio(); }
+  }
+  window.addEventListener('hashchange', vai);
+
+  _pronto.then(async function(){
+    schermo.replaceChildren(el('div', 'vuoto', 'Carico i noleggi…'));
+    try { await api.carica(); }
+    catch(x){ schermo.replaceChildren(); errore('Non riesco a leggere i noleggi. Controlla la connessione e ricarica la pagina.'); return; }
+    const p = new URLSearchParams(location.search), pid = p.get('p'), dove = p.get('vai');
+    if (pid || dove){
+      try { history.replaceState(null, '', 'noleggio-guida.html' + (pid ? '#p=' + pid : dove === 'nuova' ? '#n1' : dove === 'fast' ? '#fast' : '')); } catch(e){}
+    }
+    vai();
+    // ritorno da «Li inserisco io adesso»: porto subito i dati nella prenotazione
+    if (pid && p.get('dati') && !DEMO){
+      try { const r = await api.arrivati(pid); if (r.stato === 'ricevuti'){ await api.rileggi(pid); toast('Dati del cliente salvati nella prenotazione ✓'); vai(); } } catch(e){}
+    }
+  });
+  // quando si torna sulla pagina (per esempio dopo aver mandato il link) rileggo i dati
+  document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible' && caricato && !DEMO && !N && !/^#n/.test(location.hash)) api.carica().then(function(){ if (!document.querySelector('.blocco input')) vai(); else { /* c'è un modulo aperto: non lo tocco */ } }).catch(function(){}); });
+})();
+</script>
+<script src="richieste.js?v=20261227"></script>
+</body>
+</html>

@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Paghera Auto</title>
+<meta name="theme-color" content="#FFFFFF">
+<link rel="apple-touch-icon" href="icona-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Pagina di partenza dei venditori (31/12/2026): una barra di ricerca, il microfono e due pulsanti.
+   Cerca tra le prenotazioni del noleggio (nol_prenotazioni) e i veicoli in preconsegna (preconsegna_elenco_ufficio).
+   Accesso con il login del gestionale. */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--accent:#E85A00;--accent-d:#C04800;--text:#1A1A1A;--muted:#706C65;--line:#DEDAD4;--soft:#F6F4F0;--ok:#1E7A46}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:#FFF;color:var(--text);font-size:17px;line-height:1.4}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pagina{min-height:100%;max-width:640px;margin:0 auto;padding:7vh 18px 110px;display:flex;flex-direction:column;gap:18px}
+.logo{display:block;margin:0 auto 4px;height:58px;width:auto;max-width:70%}
+.demo{background:#FFF8E6;color:#7A5000;border-radius:10px;padding:10px 14px;font-size:14px;text-align:center}
+
+.cerca{display:flex;gap:10px;align-items:stretch}
+.barra{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:32px;padding:0 8px 0 18px;min-height:60px;background:#FFF;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+.barra:focus-within{border-color:var(--accent);box-shadow:0 2px 10px rgba(232,90,0,.18)}
+.barra svg{flex:none;color:var(--muted)}
+.barra input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:19px;min-height:56px}
+.barra input::placeholder{color:#A39E96}
+.barra input::-webkit-search-cancel-button{display:none}
+.togli{flex:none;border:0;background:transparent;width:44px;height:44px;border-radius:50%;font-size:22px;color:var(--muted);cursor:pointer}
+.mic{flex:none;width:60px;min-height:60px;border-radius:50%;border:0;background:var(--accent);color:#FFF;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+.mic:active{background:var(--accent-d)}
+.mic.ascolto{background:#C62828;animation:batte 1.1s ease-in-out infinite}
+@keyframes batte{0%,100%{box-shadow:0 0 0 0 rgba(198,40,40,.45)}50%{box-shadow:0 0 0 14px rgba(198,40,40,0)}}
+@media (prefers-reduced-motion:reduce){.mic.ascolto{animation:none}}
+.aiuto{text-align:center;color:var(--muted);font-size:15px;min-height:1.4em}
+.aiuto.voce{color:#C62828;font-weight:600}
+
+.due{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
+.grande{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;text-decoration:none;color:inherit;
+  border:1.5px solid var(--line);border-radius:18px;padding:22px 12px;min-height:150px;background:#FFF}
+.grande:active{background:var(--soft)}
+.grande .ic{font-size:40px;line-height:1}
+.grande b{font-size:21px;font-weight:800;letter-spacing:-.01em}
+.grande small{font-size:14px;color:var(--muted);line-height:1.3}
+@media (max-width:380px){.due{grid-template-columns:1fr}.grande{min-height:110px}}
+
+.esiti{display:flex;flex-direction:column;gap:8px}
+.gruppo{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:8px 4px 0}
+.esito{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-height:64px;background:#FFF}
+.esito:active{background:var(--soft)}
+.esito .ic{font-size:26px;flex:none}
+.esito .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.esito .t b{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.esito .t small{font-size:14px;color:var(--muted)}
+.esito .fr{flex:none;color:var(--muted);font-size:22px}
+.targa{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;letter-spacing:.04em}
+.stato{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 9px;background:var(--soft);color:var(--muted);margin-left:6px;vertical-align:middle}
+.stato.fuori{background:#E3F3EA;color:var(--ok)}
+.stato.attesa{background:#FFF1DC;color:#8A5A00}
+.nulla{text-align:center;color:var(--muted);padding:14px 8px;border:1px dashed var(--line);border-radius:14px}
+
+.piede{margin-top:auto;padding-top:26px;display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px}
+.piede a,.piede button{color:var(--muted);background:none;border:0;text-decoration:underline;cursor:pointer;min-height:40px;padding:0 6px}
+</style>
+</head>
+<body>
+<main class="pagina">
+  <img class="logo" src="logo-paghera.jpg" alt="Paghera Auto">
+  <div id="demo" class="demo" hidden>Anteprima con dati di prova.</div>
+
+  <form class="cerca" id="formCerca" role="search" autocomplete="off">
+    <label class="barra">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+      <input id="q" type="search" inputmode="search" enterkeyhint="search" placeholder="Cosa ti serve?" aria-label="Cerca una targa, un nome o un telefono">
+      <button class="togli" type="button" id="togli" aria-label="Cancella la ricerca" hidden>×</button>
+    </label>
+    <button class="mic" type="button" id="mic" aria-label="Parla: dico io cosa cercare" title="Parla">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+  </form>
+  <p class="aiuto" id="aiuto" aria-live="polite">Scrivi una targa, un nome o un telefono. Oppure tocca il microfono e dillo a voce.</p>
+
+  <div class="esiti" id="esiti" hidden></div>
+
+  <div class="due" id="due">
+    <a class="grande" id="vaiPre" href="https://pegghiu.github.io/preconsegna/">
+      <span class="ic" aria-hidden="true">🧽</span><b>Preconsegna</b><small>I veicoli da preparare prima della consegna</small>
+    </a>
+    <a class="grande" id="vaiNol" href="noleggio-guida.html">
+      <span class="ic" aria-hidden="true">🔑</span><b>Noleggio</b><small>Nuova prenotazione, consegna o ritiro di un'auto</small>
+    </a>
+  </div>
+
+  <div class="piede">
+    <button type="button" id="esci">Esci</button>
+  </div>
+</main>
+
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
+const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+/* === AUTH GUARD — login del gestionale (sicurezza, NON rimuovere) === */
+const _pronto = new Promise(function(ok){
+  if (DEMO){ ok(); return; }
+  _sb.auth.getSession().then(function(r){
+    if(!r.data || !r.data.session){ location.replace('login.html?next=' + encodeURIComponent('avvio.html')); }
+    else ok();
+  });
+  _sb.auth.onAuthStateChange(function(ev){ if(ev === 'SIGNED_OUT') location.replace('login.html?next=avvio.html'); });
+});
+
+(function(){
+  const $ = id => document.getElementById(id);
+  const AIUTO = 'Scrivi una targa, un nome o un telefono. Oppure tocca il microfono e dillo a voce.';
+  const PRECONSEGNA = 'https://pegghiu.github.io/preconsegna/';
+  const norm = t => String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const stretto = t => norm(t).replace(/[^a-z0-9]/g, '');
+  const itData = k => k ? String(k).slice(8, 10) + '/' + String(k).slice(5, 7) : '';
+  const STATI = { opzione:['Opzione','attesa'], confermata:['Prenotata',''], ritirata:['Fuori adesso','fuori'], chiusa:['Chiusa',''] };
+  const POS = { in_sede:'In sede', pronto_vendita:'Pronto per la vendita' };
+  if (DEMO) $('demo').hidden = false;
+
+  // ---------- dati: si leggono una volta, alla prima ricerca ----------
+  let dati = null, inCarico = null;
+  function leggi(){
+    if (dati) return Promise.resolve(dati);
+    if (inCarico) return inCarico;
+    inCarico = (DEMO ? Promise.resolve(finti()) : Promise.all([
+      _sb.from('nol_prenotazioni').select('id,car_id,cliente,tel,tel2,dal,ora_dal,al,ora_al,stato,dati').order('dal', { ascending:false }),
+      _sb.from('nol_flotta').select('id,modello,targa,riga_extra'),
+      _sb.rpc('preconsegna_elenco_ufficio')
+    ]).then(function(r){
+      const auto = {}; ((r[1].data) || []).forEach(c => { auto[c.id] = c; });
+      return {
+        nolOk: !r[0].error, preOk: !r[2].error,
+        nol: ((r[0].data) || []).map(function(b){
+          const c = auto[b.car_id] || {}, d = b.dati || {};
+          const modello = c.riga_extra ? (d.vModello || 'Veicolo extra') : (c.modello || ''), targa = c.riga_extra ? (d.vTarga || '') : (c.targa || '');
+          const cond = Array.isArray(d.conducenti) ? d.conducenti.map(x => x && x.nome).filter(Boolean).join(' ') : '';
+          return { id:b.id, cliente:b.cliente || '', modello, targa, dal:b.dal, al:b.al, oraDal:b.ora_dal || '', oraAl:b.ora_al || '', stato:b.stato,
+                   testo:[b.cliente, b.tel, b.tel2, modello, targa, cond].join(' ') };
+        }),
+        pre: (Array.isArray(r[2].data) ? r[2].data : []).map(function(v){
+          return Object.assign({}, v, { testo:[v.targa, v.marca, v.modello, v.note, v.operatore].join(' ') });
+        })
+      };
+    })).then(function(d){ dati = d; setTimeout(function(){ dati = null; inCarico = null; }, 120000); return d; })
+      .catch(function(){ inCarico = null; return { nolOk:false, preOk:false, nol:[], pre:[] }; });
+    return inCarico;
+  }
+  function finti(){
+    const oggi = new Date(), g = n => { const d = new Date(oggi.getTime() + n * 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const nol = [
+      { id:'d1', cliente:'Rossi Mario', modello:'Fiat Pandina', targa:'GZ325EN', dal:g(1), al:g(3), oraDal:'09:00', oraAl:'18:00', stato:'confermata', tel:'333 1234567' },
+      { id:'d2', cliente:'Edil Bianchi SRL', modello:'Renault Master Van', targa:'GS230XH', dal:g(-4), al:g(0), oraDal:'08:30', oraAl:'18:00', stato:'ritirata', tel:'0376 111222' },
+      { id:'d3', cliente:'Verdi Anna', modello:'Lancia Ypsilon', targa:'GV781RV', dal:g(5), al:g(12), oraDal:'10:00', oraAl:'10:00', stato:'opzione', tel:'347 7654321' }
+    ].map(b => Object.assign(b, { testo:[b.cliente, b.tel, b.modello, b.targa].join(' ') }));
+    const pre = [
+      { id:'p1', targa:'GC576MV', marca:'FIAT', modello:'DUCATO', km:'160000', posizione:'in_sede', note:'' },
+      { id:'p2', targa:'GB274CB', marca:'TOYOTA', modello:'PROACE', km:'133000', posizione:'pronto_vendita', note:'Manca seconda chiave' }
+    ].map(v => Object.assign(v, { testo:[v.targa, v.marca, v.modello, v.note].join(' ') }));
+    return { nolOk:true, preOk:true, nol, pre };
+  }
+
+  // ---------- ricerca ----------
+  function trova(lista, q){
+    const parole = norm(q).split(/\s+/).filter(Boolean), tutto = stretto(q);
+    if (!parole.length) return [];
+    return lista.filter(function(x){
+      const t = norm(x.testo), s = stretto(x.testo);
+      return parole.every(p => t.includes(p) || (stretto(p).length >= 2 && s.includes(stretto(p)))) || (tutto.length >= 4 && s.includes(tutto));
+    });
+  }
+  function el(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function riga(href, icona, titolo, sotto, fuori){
+    const a = el('a', 'esito'); a.href = href; if (fuori){ a.target = '_blank'; a.rel = 'noopener'; }
+    a.append(el('span', 'ic', icona));
+    const t = el('span', 't'); t.append(titolo, el('small', null, sotto)); a.append(t, el('span', 'fr', '›'));
+    return a;
+  }
+  let giro = 0;
+  async function cerca(){
+    const q = $('q').value.trim(), box = $('esiti'), io = ++giro;
+    $('togli').hidden = !q;
+    if (q.length < 2){ box.hidden = true; box.replaceChildren(); $('due').hidden = false; return; }
+    const d = await leggi(); if (io !== giro) return;
+    box.replaceChildren();
+    // parole che aprono una pagina
+    const n = norm(q);
+    if ('noleggio'.startsWith(n) || n.includes('nolegg')) box.append(riga('noleggio-guida.html', '🔑', el('b', null, 'Apri Noleggio'), 'Nuova prenotazione, consegna o ritiro'));
+    if ('preconsegna'.startsWith(n) || n.includes('preconsegn')) box.append(riga(PRECONSEGNA, '🧽', el('b', null, 'Apri Preconsegna'), 'I veicoli da preparare'));
+
+    const nol = trova(d.nol, q).sort((a, b) => (a.stato === 'chiusa') - (b.stato === 'chiusa') || String(b.dal).localeCompare(String(a.dal)));
+    const pre = trova(d.pre, q);
+    if (nol.length){
+      box.append(el('div', 'gruppo', 'Noleggio · ' + nol.length + (nol.length === 1 ? ' prenotazione' : ' prenotazioni')));
+      nol.slice(0, 8).forEach(function(b){
+        const tit = el('b', null, b.cliente || 'Senza nome'), st = STATI[b.stato] || [b.stato, ''];
+        tit.append(el('span', 'stato ' + st[1], st[0]));
+        box.append(riga('noleggio-guida.html?p=' + encodeURIComponent(b.id), '🔑', tit, (b.modello || '') + (b.targa ? ' · ' + b.targa : '') + ' · dal ' + itData(b.dal) + ' al ' + itData(b.al)));
+      });
+      if (nol.length > 8) box.append(el('div', 'nulla', 'Ce ne sono altre ' + (nol.length - 8) + ': scrivi qualcosa in più per restringere.'));
+    }
+    if (pre.length){
+      box.append(el('div', 'gruppo', 'Preconsegna · ' + pre.length + (pre.length === 1 ? ' veicolo' : ' veicoli')));
+      pre.slice(0, 8).forEach(function(v){
+        const tit = el('b'); tit.append(el('span', 'targa', v.targa || '—'), ' ' + [v.marca, v.modello].filter(Boolean).join(' '));
+        const km = v.km ? Number(String(v.km).replace(/\D/g, '')).toLocaleString('it-IT') + ' km' : '';
+        box.append(riga(PRECONSEGNA, '🧽', tit, [POS[v.posizione] || v.posizione, km, v.note].filter(Boolean).join(' · ') || 'Apri la preconsegna', true));
+      });
+      if (pre.length > 8) box.append(el('div', 'nulla', 'Ce ne sono altri ' + (pre.length - 8) + ': scrivi qualcosa in più per restringere.'));
+    }
+    if (!box.children.length){
+      box.append(el('div', 'nulla', (!d.nolOk && !d.preOk) ? 'Non riesco a leggere i dati. Controlla la connessione e riprova.'
+        : 'Non trovo niente con «' + q + '» tra i noleggi e i veicoli in preconsegna. Controlla come l\'hai scritto.'));
+    } else if (!d.nolOk || !d.preOk){
+      box.append(el('div', 'nulla', !d.nolOk ? 'Adesso non riesco a leggere i noleggi.' : 'Adesso non riesco a leggere la preconsegna.'));
+    }
+    box.hidden = false; $('due').hidden = false;
+  }
+  let attesa = null;
+  $('q').addEventListener('input', function(){ clearTimeout(attesa); attesa = setTimeout(cerca, 180); });
+  $('formCerca').addEventListener('submit', function(ev){
+    ev.preventDefault(); clearTimeout(attesa);
+    cerca().then(function(){ const primi = $('esiti').querySelectorAll('a.esito'); if (primi.length === 1) primi[0].click(); });
+  });
+  $('togli').addEventListener('click', function(){ $('q').value = ''; cerca(); $('q').focus(); });
+
+  // ---------- voce: detto e lui cerca o apre ----------
+  const Rico = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rico = null, ascolto = false;
+  function dico(t, voce){ const a = $('aiuto'); a.textContent = t; a.classList.toggle('voce', !!voce); }
+  function comando(frase){
+    const n = norm(frase).replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!n) return false;
+    if (/preconsegn/.test(n)){ dico('Apro Preconsegna…'); location.href = PRECONSEGNA; return true; }
+    if (/nuov[ao] (prenotazione|noleggio)|\bprenota\b|nuova prenot/.test(n)){ dico('Apro la nuova prenotazione…'); location.href = 'noleggio-guida.html?vai=nuova'; return true; }
+    if (/\bfast\b|\bconsegn|\britir|riconsegn|\brientr/.test(n)){ dico('Apro consegna e ritiro…'); location.href = 'noleggio-guida.html?vai=fast'; return true; }
+    if (/^(apri |vai a |vai al |apri il )?nolegg\w*$/.test(n)){ dico('Apro Noleggio…'); location.href = 'noleggio-guida.html'; return true; }
+    return false;
+  }
+  function daVoce(frase){
+    if (comando(frase)) return;
+    let t = String(frase).replace(/[.!?]$/, '').trim();
+    t = t.replace(/^(cerca|cercami|trova|trovami|dammi|apri|mostra|mostrami)\s+/i, '').replace(/^(la |il |lo |l')?(targa|cliente|signor|signora|numero|telefono)\s+/i, '');
+    // una targa detta a pezzi ("gi zeta 325 e enne") resta com'è: la ricerca confronta anche senza spazi
+    $('q').value = t; dico('Ho capito: «' + t + '»'); cerca();
+  }
+  if (!Rico){
+    $('mic').addEventListener('click', function(){ dico('Su questo browser la voce non funziona: usa Chrome, oppure il microfono della tastiera del telefono.', true); $('q').focus(); });
+  } else {
+    $('mic').addEventListener('click', function(){
+      if (ascolto){ try { rico.stop(); } catch(e){} return; }
+      rico = new Rico(); rico.lang = 'it-IT'; rico.interimResults = true; rico.maxAlternatives = 1;
+      let finale = '';
+      rico.onstart = function(){ ascolto = true; $('mic').classList.add('ascolto'); $('mic').setAttribute('aria-label', 'Sto ascoltando: tocca per fermare'); dico('Ti ascolto… dì una targa, un nome, oppure «noleggio» o «preconsegna».', true); };
+      rico.onresult = function(ev){
+        let t = ''; for (let i = 0; i < ev.results.length; i++){ t += ev.results[i][0].transcript; if (ev.results[i].isFinal) finale = t; }
+        $('q').value = t; $('togli').hidden = !t;
+      };
+      rico.onerror = function(ev){
+        const m = ev.error === 'not-allowed' || ev.error === 'service-not-allowed' ? 'Il microfono è bloccato: dai il permesso al microfono per questa pagina e riprova.'
+          : ev.error === 'no-speech' ? 'Non ho sentito niente. Tocca il microfono e riprova.' : 'Non ti ho capito. Tocca il microfono e riprova.';
+        dico(m, true);
+      };
+      rico.onend = function(){
+        ascolto = false; $('mic').classList.remove('ascolto'); $('mic').setAttribute('aria-label', 'Parla: dico io cosa cercare');
+        const t = (finale || $('q').value).trim();
+        if (t) daVoce(t); else if (!$('aiuto').classList.contains('voce') || /Ti ascolto/.test($('aiuto').textContent)) dico(AIUTO);
+      };
+      try { rico.start(); } catch(e){ dico('Il microfono non parte. Riprova.', true); }
+    });
+  }
+
+  $('esci').addEventListener('click', async function(){
+    if (DEMO) return;
+    if (!window.confirm('Esco dal gestionale su questo dispositivo?')) return;
+    await _sb.auth.signOut(); location.replace('login.html?next=avvio.html');
+  });
+
+  _pronto.then(function(){
+    leggi(); // preparo i dati mentre la persona pensa
+    if (window.matchMedia('(min-width:900px)').matches) $('q').focus();
+  });
+})();
+</script>
+<script src="richieste.js?v=20261227"></script>
+</body>
+</html>

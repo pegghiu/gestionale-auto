@@ -361,5 +361,19 @@ details summary{cursor:pointer;font-weight:600}
   });
 })();
 </script>
+<script>
+/* Venditore che inserisce i dati al posto del cliente: arriva da noleggio-guida.html con ?v=<id prenotazione>#k=<codice> (31/12/2026) */
+(function(){
+  var v=new URLSearchParams(location.search).get('v');
+  if(!v||!/^[A-Za-z0-9-]{6,40}$/.test(v)||!/^#k=/.test(location.hash)) return;
+  var f=document.getElementById('cliente'), g=document.getElementById('grazie'), c=document.getElementById('consenso'); if(!f||!g) return;
+  var n=document.createElement('div'); n.className='msg ok';
+  n.textContent='Stai inserendo i dati al posto del cliente. Fatti dare patente e carta d\'identit\u00e0, copia i dati e fotografa i documenti davanti e dietro. Alla fine premi \u00abInvia i dati\u00bb.';
+  f.insertBefore(n,f.firstChild);
+  if(c&&c.parentNode){var sp=c.parentNode.querySelector('span'); if(sp) sp.textContent='Il cliente ha letto l\'informativa e acconsente al trattamento dei suoi dati e delle immagini dei documenti per il noleggio.';}
+  var ps=g.querySelectorAll('p'); if(ps.length) ps[ps.length-1].textContent='Dati e foto salvati. Torna alla prenotazione per finire.';
+  var a=document.createElement('a'); a.className='btn'; a.href='noleggio-guida.html?p='+encodeURIComponent(v)+'&dati=1'; a.textContent='Torna alla prenotazione'; g.appendChild(a);
+})();
+</script>
 </body>
 </html>

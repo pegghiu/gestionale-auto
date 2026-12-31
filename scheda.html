@@ -1677,7 +1677,9 @@ async function cambiaDivisione(codice){
 // Scelta dalla tendina dei suffissi
 function scegliTipo(v){
   if (v === 'V' && divCorrente().codice === 'OFFICINA' && DIVISIONI.VENDITE) { SL.tipo = ''; setDivisione('VENDITE'); setTipoScheda('V'); return; }
+  const _prima = SL.tipo || '';
   setTipoScheda(v);
+  pagDaCP(_prima, v);
   if (v === 'CAA') pagApri(true);
 }
 
@@ -3659,6 +3661,31 @@ function pagSuffisso(){
   if (SL.tipo === 'CA' && p.stato === 'parziale' && amm.includes('CAA')) { setTipoScheda('CAA'); return 'CAA'; }
   if (SL.tipo === 'CAA' && p.stato === 'nessuno' && amm.includes('CA')) { setTipoScheda('CA'); return 'CA'; }
   return '';
+}
+// REGOLA -CP (Gianluca, 31/12/2026): mettere -CP vale come pagamento in contanti, oggi, di quello che resta da pagare.
+// Il pagamento nasce da solo (auto:'CP'); se poi da -CP si torna a un suffisso non pagato (aperta, -CA, -CAA, -CAF, -G), quel pagamento automatico se ne va.
+function pagDaCP(prima, dopo){
+  if (SL._loading || prima === dopo) return;
+  let msg = '';
+  if (dopo === 'CP') {
+    const p = pagCalcola();
+    if (p.resta > 0.004) {
+      if (!SL.riepilogo_override) SL.riepilogo_override = generaRiepilogoDaRapportini();
+      const rip = SL.riepilogo_override; if (!Array.isArray(rip.pagamenti)) rip.pagamenti = [];
+      rip.pagamenti.push({ data: _pagOggi(), importo: p.resta, metodo: 'contanti', nota: '', auto: 'CP' });
+      rip.pagamenti.sort((a, b) => String(a.data).localeCompare(String(b.data)));
+      msg = '✓ -CP: segnato il pagamento in contanti di ' + fmt(p.resta) + ' con la data di oggi';
+    }
+  } else if (prima === 'CP' && ['', 'CA', 'CAA', 'CAF', 'G'].includes(dopo)) {   // torna a un suffisso "non pagata"; verso scontrino o fattura (R, SF, F) il pagamento resta
+    const rip = SL.riepilogo_override;
+    if (rip && Array.isArray(rip.pagamenti) && rip.pagamenti.some(x => x.auto === 'CP')) {
+      rip.pagamenti = rip.pagamenti.filter(x => x.auto !== 'CP');
+      if (!rip.pagamenti.length) delete rip.pagamenti;
+      msg = '✓ Tolto il -CP: tolto anche il pagamento in contanti che aveva segnato';
+    }
+  }
+  if (!msg) return;
+  SL._dirty = true; aggiornaTotali(); salvaDebounced(msg);
 }
 function pagApri(daSuffisso){
   // aperto ma senza pagamenti: il tasto lo richiude (il riquadro resta nascosto finché è vuoto)
