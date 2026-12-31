@@ -214,7 +214,7 @@ const _pronto = new Promise(function(ok){
       pre.slice(0, 8).forEach(function(v){
         const tit = el('b'); tit.append(el('span', 'targa', v.targa || '—'), ' ' + [v.marca, v.modello].filter(Boolean).join(' '));
         const km = v.km ? Number(String(v.km).replace(/\D/g, '')).toLocaleString('it-IT') + ' km' : '';
-        box.append(riga(PRECONSEGNA, '🧽', tit, [POS[v.posizione] || v.posizione, km, v.note].filter(Boolean).join(' · ') || 'Apri la preconsegna', true));
+        box.append(riga(PRECONSEGNA + (v.targa ? '?targa=' + encodeURIComponent(String(v.targa).toUpperCase().replace(/[^A-Z0-9]/g, '')) : ''), '🧽', tit, [POS[v.posizione] || v.posizione, km, v.note].filter(Boolean).join(' · ') || 'Apri la preconsegna', true));
       });
       if (pre.length > 8) box.append(el('div', 'nulla', 'Ce ne sono altri ' + (pre.length - 8) + ': scrivi qualcosa in più per restringere.'));
     }
