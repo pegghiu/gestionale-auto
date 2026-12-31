@@ -63,6 +63,8 @@ button,input{font:inherit;color:inherit}
 .stato{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 9px;background:var(--soft);color:var(--muted);margin-left:6px;vertical-align:middle}
 .stato.fuori{background:#E3F3EA;color:var(--ok)}
 .stato.attesa{background:#FFF1DC;color:#8A5A00}
+.risposta{background:#FFF3EC;border:1.5px solid var(--accent);border-radius:14px;padding:14px 16px;font-size:17px;line-height:1.45}
+.risposta b{display:block;margin-bottom:4px}
 .nulla{text-align:center;color:var(--muted);padding:14px 8px;border:1px dashed var(--line);border-radius:14px}
 
 .piede{margin-top:auto;padding-top:26px;display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px}
@@ -84,7 +86,7 @@ button,input{font:inherit;color:inherit}
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
     </button>
   </form>
-  <p class="aiuto" id="aiuto" aria-live="polite">Scrivi una targa, un nome o un telefono. Oppure tocca il microfono e dillo a voce.</p>
+  <p class="aiuto" id="aiuto" aria-live="polite">Scrivi una targa o un nome, oppure chiedi: «a che punto è il Ducato GC576MV?». Puoi anche toccare il microfono e dirlo a voce.</p>
 
   <div class="esiti" id="esiti" hidden></div>
 
@@ -119,7 +121,7 @@ const _pronto = new Promise(function(ok){
 
 (function(){
   const $ = id => document.getElementById(id);
-  const AIUTO = 'Scrivi una targa, un nome o un telefono. Oppure tocca il microfono e dillo a voce.';
+  const AIUTO = 'Scrivi una targa o un nome, oppure chiedi: «a che punto è il Ducato GC576MV?». Puoi anche toccare il microfono e dirlo a voce.';
   const PRECONSEGNA = 'https://pegghiu.github.io/preconsegna/';
   const norm = t => String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const stretto = t => norm(t).replace(/[^a-z0-9]/g, '');
@@ -149,7 +151,7 @@ const _pronto = new Promise(function(ok){
                    testo:[b.cliente, b.tel, b.tel2, modello, targa, cond].join(' ') };
         }),
         pre: (Array.isArray(r[2].data) ? r[2].data : []).map(function(v){
-          return Object.assign({}, v, { testo:[v.targa, v.marca, v.modello, v.note, v.operatore].join(' ') });
+          return Object.assign({}, v, { testo:[v.targa, v.marca, v.modello, v.note, v.operatore].concat(v.da_fare || [], v.non_ok || [], v.fatti || []).join(' ') });
         })
       };
     })).then(function(d){ dati = d; setTimeout(function(){ dati = null; inCarico = null; }, 120000); return d; })
@@ -164,20 +166,30 @@ const _pronto = new Promise(function(ok){
       { id:'d3', cliente:'Verdi Anna', modello:'Lancia Ypsilon', targa:'GV781RV', dal:g(5), al:g(12), oraDal:'10:00', oraAl:'10:00', stato:'opzione', tel:'347 7654321' }
     ].map(b => Object.assign(b, { testo:[b.cliente, b.tel, b.modello, b.targa].join(' ') }));
     const pre = [
-      { id:'p1', targa:'GC576MV', marca:'FIAT', modello:'DUCATO', km:'160000', posizione:'in_sede', note:'' },
+      { id:'p1', targa:'GC576MV', marca:'FIAT', modello:'DUCATO', km:'160000', posizione:'in_sede', note:'', da_fare:['AZZERAMENTO SERVICE+DATA CARTELLINO','ANTENNA'], non_ok:['CONTROLLO CLIMA'], fatti:['TIRARE FRENO A MANO','DISTRIBUZIONE 192.000 KM','OLIO+FILTRO'] },
+      { id:'p3', targa:'FX111AA', marca:'FIAT', modello:'DUCATO', km:'90000', posizione:'in_sede', note:'', da_fare:[], non_ok:[], fatti:['TAGLIANDO'] },
       { id:'p2', targa:'GB274CB', marca:'TOYOTA', modello:'PROACE', km:'133000', posizione:'pronto_vendita', note:'Manca seconda chiave' }
-    ].map(v => Object.assign(v, { testo:[v.targa, v.marca, v.modello, v.note].join(' ') }));
+    ].map(v => Object.assign(v, { testo:[v.targa, v.marca, v.modello, v.note].concat(v.da_fare || [], v.non_ok || [], v.fatti || []).join(' ') }));
     return { nolOk:true, preOk:true, nol, pre };
   }
 
-  // ---------- ricerca ----------
-  function trova(lista, q){
-    const parole = norm(q).split(/\s+/).filter(Boolean), tutto = stretto(q);
-    if (!parole.length) return [];
-    return lista.filter(function(x){
-      const t = norm(x.testo), s = stretto(x.testo);
-      return parole.every(p => t.includes(p) || (stretto(p).length >= 2 && s.includes(stretto(p)))) || (tutto.length >= 4 && s.includes(tutto));
-    });
+  // ---------- ricerca: si può scrivere o dire una frase intera («dimmi a che punto è il ducato rossi») ----------
+  const VUOTE = new Set('dimmi dammi dici dire mi me ci che a al allo alla ai alle e ed è e\' era il lo la i gli le l un uno una di del dello della dei degli delle d da dal dalla in nel nella con su sul sulla per tra fra punto siamo sta stanno stato situazione come messo messa dove dov cosa quando quanto manca mancano cerca cercami trova trovami fammi vedere mostra mostrami sapere vorrei voglio puoi quel quello quella questo questa veicolo auto macchina furgone mezzo cliente signor signora targa pronto pronta finito finita lavori lavoro preconsegna noleggio adesso ora oggi grazie torna tornano tornare rientra rientrano riporta com c ce n ne ha hanno fa fare fatto fatti quale quali se si no del'.split(' '));
+  function parolePiene(q){
+    const tutte = norm(q).replace(/[^a-z0-9àèéìòù' ]/g, ' ').replace(/'/g, ' ').split(/\s+/).filter(Boolean);
+    if (tutte.length <= 1) return tutte;
+    const piene = tutte.filter(p => !VUOTE.has(p));
+    return piene.length ? piene : tutte;
+  }
+  const domanda = q => /\b(dimmi|a che punto|com e mess|come siamo|dov e|quando|cosa manca|quanto manca|e pront|situazione)/.test(norm(q).replace(/'/g, ' '));
+  function contiene(x, p){ const s = stretto(p); return norm(x.testo).includes(p) || (s.length >= 2 && stretto(x.testo).includes(s)); }
+  // prima provo con tutte le parole; se non trovo niente tengo quello che ne contiene di più e dico quali parole non ho trovato
+  function trova(lista, parole, tutto){
+    if (!parole.length) return { esatti:[], vicini:[], perse:[] };
+    const esatti = lista.filter(x => parole.every(p => contiene(x, p)) || (tutto.length >= 4 && stretto(x.testo).includes(tutto)));
+    if (esatti.length || parole.length < 2) return { esatti, vicini:[], perse:[] };
+    let meglio = 0; const voti = lista.map(x => { const n = parole.filter(p => contiene(x, p)).length; if (n > meglio) meglio = n; return [x, n]; });
+    return { esatti:[], vicini:meglio ? voti.filter(v => v[1] === meglio).map(v => v[0]) : [], perse:[] };
   }
   function el(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   function riga(href, icona, titolo, sotto, fuori){
@@ -186,20 +198,61 @@ const _pronto = new Promise(function(ok){
     const t = el('span', 't'); t.append(titolo, el('small', null, sotto)); a.append(t, el('span', 'fr', '›'));
     return a;
   }
-  let giro = 0;
+  const minuscolo = t => String(t || '').toLowerCase();
+  const elenco = a => a.map(minuscolo).join(', ');
+  function puntoPre(v){ const f = (v.fatti || []).length, d = (v.da_fare || []).length, n = (v.non_ok || []).length, tot = f + d + n; return { f, d, n, tot, pct:tot ? Math.round(f * 100 / tot) : null }; }
+  // la risposta in parole semplici, da leggere o da ascoltare
+  function fraseePre(v){
+    const k = puntoPre(v), nome = [v.marca, v.modello].filter(Boolean).map(t => t.charAt(0) + minuscolo(t.slice(1))).join(' ') + (v.targa ? ' ' + v.targa : '');
+    let t = nome + ': ' + minuscolo(POS[v.posizione] || v.posizione || 'in preconsegna') + '.';
+    if (!k.tot) return t + ' Non ci sono lavori segnati.';
+    if (!k.d && !k.n) return t + ' Lavori finiti: ' + k.f + ' su ' + k.tot + '.';
+    t += ' Lavori fatti ' + k.f + ' su ' + k.tot + '.';
+    if (k.d) t += ' Da fare: ' + elenco(v.da_fare) + '.';
+    if (k.n) t += ' Non a posto: ' + elenco(v.non_ok) + '.';
+    return t;
+  }
+  function fraseNol(b){
+    const st = b.stato === 'ritirata' ? 'è fuori adesso, deve tornare il ' + itData(b.al) + (b.oraAl ? ' alle ' + b.oraAl : '')
+      : b.stato === 'chiusa' ? 'noleggio chiuso, dal ' + itData(b.dal) + ' al ' + itData(b.al)
+      : (b.stato === 'opzione' ? 'opzione da confermare' : 'prenotata') + ', ritiro il ' + itData(b.dal) + (b.oraDal ? ' alle ' + b.oraDal : '') + ', riconsegna il ' + itData(b.al);
+    return (b.cliente || 'Cliente') + ', ' + (b.modello || 'auto') + (b.targa ? ' ' + b.targa : '') + ': ' + st + '.';
+  }
+  function parla(t){
+    try { if (!window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/\b([A-Z]{2})(\d{3})([A-Z]{2})\b/g, (m, a, n, z) => (a + n + z).split('').join(' '))); u.lang = 'it-IT'; u.rate = 1; speechSynthesis.speak(u); } catch(e){}
+  }
+  let giro = 0, daVoceAdesso = false;
   async function cerca(){
-    const q = $('q').value.trim(), box = $('esiti'), io = ++giro;
+    const q = $('q').value.trim(), box = $('esiti'), io = ++giro, aVoce = daVoceAdesso; daVoceAdesso = false;
     $('togli').hidden = !q;
     if (q.length < 2){ box.hidden = true; box.replaceChildren(); $('due').hidden = false; return; }
     const d = await leggi(); if (io !== giro) return;
     box.replaceChildren();
+    const parole = parolePiene(q), tutto = stretto(parole.join(' ')), n = norm(q), una = parole.length === 1 ? parole[0] : '';
     // parole che aprono una pagina
-    const n = norm(q);
-    if ('noleggio'.startsWith(n) || n.includes('nolegg')) box.append(riga('noleggio-guida.html', '🔑', el('b', null, 'Apri Noleggio'), 'Nuova prenotazione, consegna o ritiro'));
-    if ('preconsegna'.startsWith(n) || n.includes('preconsegn')) box.append(riga(PRECONSEGNA, '🧽', el('b', null, 'Apri Preconsegna'), 'I veicoli da preparare'));
+    if (una && ('noleggio'.startsWith(una) || una.includes('nolegg'))) box.append(riga('noleggio-guida.html', '🔑', el('b', null, 'Apri Noleggio'), 'Nuova prenotazione, consegna o ritiro'));
+    if (una && ('preconsegna'.startsWith(una) || una.includes('preconsegn'))) box.append(riga(PRECONSEGNA, '🧽', el('b', null, 'Apri Preconsegna'), 'I veicoli da preparare'));
 
-    const nol = trova(d.nol, q).sort((a, b) => (a.stato === 'chiusa') - (b.stato === 'chiusa') || String(b.dal).localeCompare(String(a.dal)));
-    const pre = trova(d.pre, q);
+    const tn = trova(d.nol, parole, tutto), tp = trova(d.pre, parole, tutto);
+    const esatto = tn.esatti.length + tp.esatti.length > 0;
+    const nol = (esatto ? tn.esatti : tn.vicini).sort((a, b) => (a.stato === 'chiusa') - (b.stato === 'chiusa') || String(b.dal).localeCompare(String(a.dal)));
+    const pre = esatto ? tp.esatti : tp.vicini;
+    const aperti = nol.filter(b => b.stato !== 'chiusa'), quanti = pre.length + aperti.length;
+    let detto = '';
+    if (!esatto && (nol.length || pre.length)){
+      const tutti = nol.concat(pre), perse = parole.filter(p => !tutti.some(x => contiene(x, p)));
+      detto = 'Non trovo niente con ' + (perse.length ? '«' + perse.join(' ') + '»' : 'tutte queste parole insieme') + '. Ti mostro quello che ci va più vicino.';
+      box.append(el('div', 'nulla', detto));
+    }
+    // risposta: quando resta una cosa sola (o poche) la dico subito
+    if (esatto && quanti === 1 && (domanda(q) || aVoce || parole.length >= 2 || pre.length === 1)){
+      detto = pre.length ? fraseePre(pre[0]) : fraseNol(aperti[0]);
+      const r = el('div', 'risposta'); r.append(el('b', null, pre.length ? 'Preconsegna' : 'Noleggio'), detto); box.append(r);
+    } else if (esatto && quanti > 1 && quanti <= 3 && (domanda(q) || aVoce)){
+      detto = 'Ne ho trovati ' + quanti + '. ' + pre.map(fraseePre).concat(aperti.map(fraseNol)).join(' ');
+      const r = el('div', 'risposta'); r.append(el('b', null, 'Ne ho trovati ' + quanti)); pre.map(fraseePre).concat(aperti.map(fraseNol)).forEach(t => r.append(el('div', null, t))); box.append(r);
+    } else if (esatto && quanti > 3) detto = 'Ne ho trovati ' + (pre.length + nol.length) + '. Dimmi anche la targa o qualcosa in più.';
+
     if (nol.length){
       box.append(el('div', 'gruppo', 'Noleggio · ' + nol.length + (nol.length === 1 ? ' prenotazione' : ' prenotazioni')));
       nol.slice(0, 8).forEach(function(b){
@@ -213,24 +266,28 @@ const _pronto = new Promise(function(ok){
       box.append(el('div', 'gruppo', 'Preconsegna · ' + pre.length + (pre.length === 1 ? ' veicolo' : ' veicoli')));
       pre.slice(0, 8).forEach(function(v){
         const tit = el('b'); tit.append(el('span', 'targa', v.targa || '—'), ' ' + [v.marca, v.modello].filter(Boolean).join(' '));
-        const km = v.km ? Number(String(v.km).replace(/\D/g, '')).toLocaleString('it-IT') + ' km' : '';
-        box.append(riga(PRECONSEGNA + (v.targa ? '?targa=' + encodeURIComponent(String(v.targa).toUpperCase().replace(/[^A-Z0-9]/g, '')) : ''), '🧽', tit, [POS[v.posizione] || v.posizione, km, v.note].filter(Boolean).join(' · ') || 'Apri la preconsegna', true));
+        const km = v.km ? Number(String(v.km).replace(/\D/g, '')).toLocaleString('it-IT') + ' km' : '', k = puntoPre(v);
+        const lav = !k.tot ? '' : (!k.d && !k.n) ? 'lavori finiti' : 'lavori ' + k.f + ' su ' + k.tot + (k.d ? ' · ' + k.d + ' da fare' : '') + (k.n ? ' · ' + k.n + ' non a posto' : '');
+        if (k.tot) tit.append(el('span', 'stato ' + ((!k.d && !k.n) ? 'fuori' : 'attesa'), k.pct + '%'));
+        box.append(riga(PRECONSEGNA + (v.targa ? '?targa=' + encodeURIComponent(String(v.targa).toUpperCase().replace(/[^A-Z0-9]/g, '')) : ''), '🧽', tit, [POS[v.posizione] || v.posizione, lav, km].filter(Boolean).join(' · ') || 'Apri la preconsegna', true));
       });
       if (pre.length > 8) box.append(el('div', 'nulla', 'Ce ne sono altri ' + (pre.length - 8) + ': scrivi qualcosa in più per restringere.'));
     }
     if (!box.children.length){
-      box.append(el('div', 'nulla', (!d.nolOk && !d.preOk) ? 'Non riesco a leggere i dati. Controlla la connessione e riprova.'
-        : 'Non trovo niente con «' + q + '» tra i noleggi e i veicoli in preconsegna. Controlla come l\'hai scritto.'));
+      detto = (!d.nolOk && !d.preOk) ? 'Non riesco a leggere i dati. Controlla la connessione e riprova.'
+        : 'Non trovo niente con «' + parole.join(' ') + '» tra i noleggi e i veicoli in preconsegna.';
+      box.append(el('div', 'nulla', detto + ((d.nolOk || d.preOk) ? ' Controlla come l\'hai scritto.' : '')));
     } else if (!d.nolOk || !d.preOk){
       box.append(el('div', 'nulla', !d.nolOk ? 'Adesso non riesco a leggere i noleggi.' : 'Adesso non riesco a leggere la preconsegna.'));
     }
     box.hidden = false; $('due').hidden = false;
+    if (aVoce && detto) parla(detto);
   }
   let attesa = null;
   $('q').addEventListener('input', function(){ clearTimeout(attesa); attesa = setTimeout(cerca, 180); });
   $('formCerca').addEventListener('submit', function(ev){
     ev.preventDefault(); clearTimeout(attesa);
-    cerca().then(function(){ const primi = $('esiti').querySelectorAll('a.esito'); if (primi.length === 1) primi[0].click(); });
+    cerca().then(function(){ const primi = $('esiti').querySelectorAll('a.esito'); if (primi.length === 1 && !$('esiti').querySelector('.risposta')) primi[0].click(); });
   });
   $('togli').addEventListener('click', function(){ $('q').value = ''; cerca(); $('q').focus(); });
 
@@ -241,6 +298,7 @@ const _pronto = new Promise(function(ok){
   function comando(frase){
     const n = norm(frase).replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!n) return false;
+    if (n.split(' ').length > 3 && !/^(apri|vai)\b/.test(n)) return false; // una frase lunga è una domanda, non un comando
     if (/preconsegn/.test(n)){ dico('Apro Preconsegna…'); location.href = PRECONSEGNA; return true; }
     if (/nuov[ao] (prenotazione|noleggio)|\bprenota\b|nuova prenot/.test(n)){ dico('Apro la nuova prenotazione…'); location.href = 'noleggio-guida.html?vai=nuova'; return true; }
     if (/\bfast\b|\bconsegn|\britir|riconsegn|\brientr/.test(n)){ dico('Apro consegna e ritiro…'); location.href = 'noleggio-guida.html?vai=fast'; return true; }
@@ -249,10 +307,8 @@ const _pronto = new Promise(function(ok){
   }
   function daVoce(frase){
     if (comando(frase)) return;
-    let t = String(frase).replace(/[.!?]$/, '').trim();
-    t = t.replace(/^(cerca|cercami|trova|trovami|dammi|apri|mostra|mostrami)\s+/i, '').replace(/^(la |il |lo |l')?(targa|cliente|signor|signora|numero|telefono)\s+/i, '');
-    // una targa detta a pezzi ("gi zeta 325 e enne") resta com'è: la ricerca confronta anche senza spazi
-    $('q').value = t; dico('Ho capito: «' + t + '»'); cerca();
+    const t = String(frase).replace(/[.!?]$/, '').trim();
+    $('q').value = t; dico('Ho capito: «' + t + '»'); daVoceAdesso = true; cerca();
   }
   if (!Rico){
     $('mic').addEventListener('click', function(){ dico('Su questo browser la voce non funziona: usa Chrome, oppure il microfono della tastiera del telefono.', true); $('q').focus(); });
@@ -261,7 +317,7 @@ const _pronto = new Promise(function(ok){
       if (ascolto){ try { rico.stop(); } catch(e){} return; }
       rico = new Rico(); rico.lang = 'it-IT'; rico.interimResults = true; rico.maxAlternatives = 1;
       let finale = '';
-      rico.onstart = function(){ ascolto = true; $('mic').classList.add('ascolto'); $('mic').setAttribute('aria-label', 'Sto ascoltando: tocca per fermare'); dico('Ti ascolto… dì una targa, un nome, oppure «noleggio» o «preconsegna».', true); };
+      rico.onstart = function(){ ascolto = true; $('mic').classList.add('ascolto'); $('mic').setAttribute('aria-label', 'Sto ascoltando: tocca per fermare'); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch(e){} dico('Ti ascolto… dì una targa, un nome, oppure chiedi «a che punto è…».', true); };
       rico.onresult = function(ev){
         let t = ''; for (let i = 0; i < ev.results.length; i++){ t += ev.results[i][0].transcript; if (ev.results[i].isFinal) finale = t; }
         $('q').value = t; $('togli').hidden = !t;

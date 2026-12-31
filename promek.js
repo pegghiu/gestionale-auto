@@ -121,7 +121,7 @@
       } else {
         var orario = mdOre > 0 ? r2(mdTot / mdOre) : 0;
         if(mdOre > 0 && Math.abs(r2(orario * mdOre) - mdTot) < 0.005) manodopera.push({ ore:mdOre, prezzo:orario, sconto:scPct, descrizione:descr });
-        else manodopera.push({ ore:1, prezzo:mdTot, sconto:scPct, descrizione:descr + (mdOre > 0 ? ' (' + String(mdOre).replace('.', ',') + ' ore)' : '') });
+        else manodopera.push({ ore:1, prezzo:mdTot, sconto:scPct, descrizione:descr });
       }
     }
 
@@ -142,7 +142,7 @@
         // stessa regola dello sconto in euro: percentuale sui ricambi e il resto sulla manodopera, così l'imponibile torna al centesimo
         if(fD < 1) ricambi.forEach(unisciD);
         var ricDopoD = ricambi.reduce(function(a, x){ return a + r2(nettoD(x, x.qty)); }, 0), restoD = r2(impCli - ricDopoD);
-        if(manodopera.length && restoD > 0) manodopera = [{ ore:1, prezzo:restoD, sconto:0, descrizione:descr + (mdOre > 0 ? ' (' + String(mdOre).replace('.', ',') + ' ore)' : '') }];
+        if(manodopera.length && restoD > 0) manodopera = [{ ore:1, prezzo:restoD, sconto:0, descrizione:descr }];
         else if(fD < 1) manodopera.forEach(unisciD);
       }
     } else if(scTot > 0){
@@ -163,7 +163,7 @@
           var ricDopo = ricambi.reduce(function(a, x){ return a + r2(nettoRiga(x, x.qty)); }, 0);
           var resto = r2(r2(lordo * f) - ricDopo);
           if(manodopera.length && resto > 0){
-            manodopera = [{ ore:1, prezzo:resto, sconto:0, descrizione:descr + (mdOre > 0 ? ' (' + String(mdOre).replace('.', ',') + ' ore)' : '') }];
+            manodopera = [{ ore:1, prezzo:resto, sconto:0, descrizione:descr }];
           } else if(f < 1){ manodopera.forEach(unisci); }
         }
       }
