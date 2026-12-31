@@ -528,7 +528,7 @@ const _pronto = new Promise(function(ok){
   function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,3200); }
 
   // ---------- dati ----------
-  let cars = [], bookings = [], listino = [], PAR = {iva:22, km_extra:0.3, franchigia:500, sconto_riparazione:25, sconto_cesare_nostra:30, sconto_cesare_car:40};
+  let cars = [], bookings = [], listino = [], PAR = {carburante_ottavo_panda:10, iva:22, km_extra:0.3, franchigia:500, sconto_riparazione:25, sconto_cesare_nostra:30, sconto_cesare_car:40};
   let caricato = false;
   const isBonus = id => { const c=cars.find(x=>x.id===id); return !!(c && c.riga_extra); };
   const fleet = () => cars.filter(c=>!c.riga_extra);
@@ -1883,7 +1883,7 @@ const _pronto = new Promise(function(ok){
         az.append(ci, el("span",null,"€ IVA compresa"), bt("Conferma e aggiungi","si","primary"), bt("Non addebitare","no")); }
       d.append(az); box.append(d);
     };
-    const ko=numF("#fKmOut"), ki=numF("#fKmIn"), lim=numF("#fKm"), ex=numF("#fKmExtra");
+    const ko=numF("#fKmOut"), ki=numF("#fKmIn"), lim=numF("#fKm"), ex0=numF("#fKmExtra"), ex = ex0!=null && ex0>0 ? ex0 : PAR.km_extra;
     if(ko!=null && ki!=null && ki>ko && lim!=null && lim>0){
       const g=giorniNol(), per=$("#fKmPer").value, n = per==="giorno" ? g : per==="settimana" ? Math.ceil(g/7) : per==="mese" ? Math.max(1,Math.round(g/30)) : 1;
       const comp=lim*n, fatti=ki-ko, piu=fatti-comp;
@@ -1893,8 +1893,9 @@ const _pronto = new Promise(function(ok){
           "Km extra ("+itNum(piu,0)+" km"+(ex?" × "+kmE(ex)+" €":"")+")"); }
     }
     const fo=ottavi($("#fFuelOut").value), fi=ottavi($("#fFuelIn").value);
-    if(fo!=null && fi!=null && fi<fo){ const m=fo-fi, pr=PAR.carburante_ottavo>0 ? PAR.carburante_ottavo : null, imp = pr ? r2(m*pr) : null;
-      riga("carb","Carburante: uscita con "+$("#fFuelOut").value+", rientro con "+$("#fFuelIn").value+" → mancano "+m+"/8 di serbatoio"+(imp!=null?" × "+eur(pr)+" € = "+eur(imp)+" € IVA compresa":": scrivi l'importo del contributo"), imp,
+    if(fo!=null && fi!=null && fi<fo){ const m=fo-fi, cc=cars.find(x=>x.id===$("#fCar").value)||{}, panda=/panda|pandina/i.test(cc.riga_extra ? $("#fVModello").value : cc.modello||""),
+        pr=PAR.carburante_ottavo>0 ? PAR.carburante_ottavo : (panda && PAR.carburante_ottavo_panda>0 ? PAR.carburante_ottavo_panda : null), imp = pr ? r2(m*pr) : null;
+      riga("carb","Carburante: uscita con "+$("#fFuelOut").value+", rientro con "+$("#fFuelIn").value+" → mancano "+m+"/8 di serbatoio"+(imp!=null?" × circa "+eur(pr)+" € = "+eur(imp)+" € IVA compresa"+(panda?" (Panda: circa 10 € ogni 100 km, 1/8 ≈ 100 km; correggi se serve)":""):": scrivi l'importo del contributo"), imp,
         "Contributo mancato rifornimento ("+m+"/8 di serbatoio)"); }
     const sig=JSON.stringify([righe, w_ex.filter(x=>x.tipo), w_no]); if(box.dataset.sig===sig) return; box.dataset.sig=sig;
     box.replaceChildren(); righe.forEach(r=>disegna(...r));

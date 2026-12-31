@@ -131,7 +131,7 @@ const _pronto = new Promise(function(ok){
   if (DEMO){ $('prova').hidden = false; $('prova').textContent = 'Anteprima con dati di prova: qui non si salva niente.'; }
 
   // ---------- dati ----------
-  let cars = [], bookings = [], listino = [], PAR = { iva:22, km_extra:0.3, franchigia:500 }, caricato = false;
+  let cars = [], bookings = [], listino = [], PAR = { iva:22, km_extra:0.3, franchigia:500, carburante_ottavo_panda:10 }, caricato = false;
   const fromRow = r => ({ id:r.id, carId:r.car_id, cliente:r.cliente || '', tipoCliente:r.tipo_cliente || 'privato', tel:r.tel || '', tel2:r.tel2 || '',
     dal:r.dal, oraDal:r.ora_dal || '', al:r.al, oraAl:r.ora_al || '', stato:r.stato, prezzo:r.prezzo, prezzoPer:r.prezzo_per || '', tariffa:r.tariffa || '', dati:r.dati || {} });
   const isBonus = id => { const c = cars.find(x => x.id === id); return !!(c && c.riga_extra); };
@@ -638,15 +638,15 @@ const _pronto = new Promise(function(ok){
           const q = d.kmPer === 'giorno' ? g : d.kmPer === 'settimana' ? Math.ceil(g / 7) : d.kmPer === 'mese' ? Math.max(1, Math.round(g / 30)) : 1;
           const comp = q * Number(d.kmLimite); riep.append(riga('Km compresi', num(comp)));
           if (fatti > comp){
-            const piu = fatti - comp, ex = Number(d.kmExtra) > 0 ? Number(d.kmExtra) : 0, imp = ex ? Math.round(piu * ex * 100) / 100 : null;
+            const piu = fatti - comp, ex = Number(d.kmExtra) > 0 ? Number(d.kmExtra) : (PAR.km_extra > 0 ? PAR.km_extra : 0), imp = ex ? Math.round(piu * ex * 100) / 100 : null;
             pezzi.push(addebito(b, 'km', 'noKm', 'Ha fatto ' + num(piu) + ' km in più di quelli compresi' + (imp != null ? ': ' + num(piu) + ' km × ' + soldi(ex, 3) + ' € = ' + soldi(imp) + ' € (IVA compresa).' : '. Manca la tariffa dei km in più: scrivi tu l\'importo.'),
               imp, 'Km extra (' + num(piu) + ' km' + (ex ? ' × ' + soldi(ex, 3) + ' €' : '') + ')'));
           }
         }
       }
       if (d.fuelOut && CARB.indexOf(d.fuelIn) > CARB.indexOf(d.fuelOut)){
-        const m = CARB.indexOf(d.fuelIn) - CARB.indexOf(d.fuelOut), pr = PAR.carburante_ottavo > 0 ? PAR.carburante_ottavo : 0, imp = pr ? Math.round(m * pr * 100) / 100 : null;
-        pezzi.push(addebito(b, 'carb', 'noCarb', 'È uscita con ' + d.fuelOut + ' ed è tornata con ' + d.fuelIn + ': mancano ' + m + '/8 di serbatoio' + (imp != null ? ' × ' + soldi(pr) + ' € = ' + soldi(imp) + ' € (IVA compresa).' : '. Scrivi quanto aggiungere al conto per il carburante.'),
+        const m = CARB.indexOf(d.fuelIn) - CARB.indexOf(d.fuelOut), panda = /panda|pandina/i.test(v.modello || ''), pr = PAR.carburante_ottavo > 0 ? PAR.carburante_ottavo : (panda && PAR.carburante_ottavo_panda > 0 ? PAR.carburante_ottavo_panda : 0), imp = pr ? Math.round(m * pr * 100) / 100 : null;
+        pezzi.push(addebito(b, 'carb', 'noCarb', 'È uscita con ' + d.fuelOut + ' ed è tornata con ' + d.fuelIn + ': mancano ' + m + '/8 di serbatoio' + (imp != null ? ' × circa ' + soldi(pr) + ' € = ' + soldi(imp) + ' € (IVA compresa). Se non ti torna, correggi l\'importo.' : '. Scrivi quanto aggiungere al conto per il carburante.'),
           imp, 'Contributo mancato rifornimento (' + m + '/8 di serbatoio)'));
       }
     }
