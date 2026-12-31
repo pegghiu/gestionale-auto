@@ -226,6 +226,7 @@ details.box>summary{cursor:pointer;font-size:.9rem}
       <a class="btn" href="noleggio-guida.html?vai=fast">Noleggio Fast</a>
       <button class="btn" id="btnUndo" type="button" hidden></button>
       <button class="btn" id="btnFleet" type="button">Flotta</button>
+      <label class="btn" id="btnImpFoto" title="Importa le foto dei documenti esportate dal planner vecchio (file foto-noleggio-N.json)">Importa foto<input id="impFoto" type="file" accept=".json,application/json" multiple hidden></label>
       <button class="btn" id="btnAggiorna" type="button">Aggiorna</button>
       <button class="btn primary" id="btnNew" type="button">+ Nuova prenotazione</button>
     </div>
@@ -1144,27 +1145,75 @@ const _pronto = new Promise(function(ok){
         }
       }
     };
+    // ---------- modulo comunicazione dati per decurtazione punti: ridisegnato (non è più una scansione), già compilato ----------
+    function drawModulo(c){
+      doc.addPage("a4");
+      const ML=50, MR=545, MW=MR-ML; doc.setTextColor(...BLACK); doc.setDrawColor(60,60,60); doc.setLineWidth(.5);
+      const F=(st,sz)=>{ doc.setFont("helvetica",st); doc.setFontSize(sz); };
+      // paragrafo a capo automatico con pezzi normali, in grassetto (b), in corsivo (i) o sottolineati (u)
+      const rich=(y, segs, sz, lh, x0, w)=>{
+        x0=x0==null?ML:x0; w=w||MW; const words=[];
+        segs.forEach(s=>String(s.t).split(/\s+/).forEach(t=>{ if(t) words.push({t, st:s.b?"bold":s.i?"italic":"normal", u:!!s.u}); }));
+        let x=x0;
+        words.forEach((wd,i)=>{
+          F(wd.st,sz); const ww=doc.getTextWidth(wd.t), sp=doc.getTextWidth(" ");
+          if(x>x0 && x+ww>x0+w){ x=x0; y+=lh; }
+          doc.text(wd.t,x,y); if(wd.u) doc.line(x,y+1.3,x+ww+(words[i+1]&&words[i+1].u?sp:0),y+1.3);
+          x+=ww+sp;
+        });
+        return y+lh;
+      };
+      // riga di campi: stringa = etichetta, {v,w} = riga da compilare con il valore già scritto (w:"fill" = fino al margine)
+      const row=(y, parts, x0, x1)=>{
+        let x=x0==null?ML:x0; const end=x1||MR;
+        parts.forEach((p,i)=>{
+          if(typeof p==="string"){ F("normal",9.5); doc.text(p,x,y); x+=doc.getTextWidth(p)+3; }
+          else {
+            let w=p.w; if(w==="fill"){ let dopo=0; parts.slice(i+1).forEach(q=>{ F("normal",9.5); dopo += typeof q==="string" ? doc.getTextWidth(q)+3 : (q.w==="fill"?0:q.w+3); }); w=Math.max(40,end-x-dopo); }
+            doc.line(x,y+2,x+w,y+2);
+            if(p.v){ F("bold",10); let v=String(p.v); while(doc.getTextWidth(v)>w-4 && v.length>1) v=v.slice(0,-1); doc.text(v,x+3,y); }
+            x+=w+3;
+          }
+        });
+      };
+      let y=74;
+      F("bold",13); doc.text("- A -",(ML+MR)/2,y,{align:"center"}); y+=22;
+      F("bold",9.8); doc.text("MODULO COMUNICAZIONE DATI PER DECURTAZIONE PUNTI/SOSPENSIONE PATENTE",(ML+MR)/2,y,{align:"center"}); y+=20;
+      y=rich(y,[{t:"Da compilare dal conducente del veicolo, anche se si tratta dell'intestatario del verbale. Il presente modello potrà essere utilizzato per la comunicazione dei dati anche ai fini della sospensione della patente,"},{t:"se prevista",u:true}],9.5,12.5); y+=18;
+      row(y,["Rif. Verbale n.",{w:95},"registro n.",{w:95}],170); y+=24;
+      row(y,["Il sottoscritto/a",{v:(c.nome||"").toUpperCase(),w:"fill"}]); y+=22;
+      row(y,["nato/a il",{v:c.natoIlIt,w:105},"a",{v:c.natoA,w:"fill"},"(Prov",{v:c.natoProv,w:50},")"]); y+=22;
+      row(y,["residente a",{v:c.resComune,w:"fill"},"(Prov",{v:c.resProv,w:50},")"]); y+=22;
+      row(y,["in Via/piazza",{v:c.resVia,w:"fill"},"N",{v:c.resCivico,w:50},"CAP",{v:c.resCap,w:80}]); y+=22;
+      row(y,["Telefono",{v:c.tel,w:165},"Codice Fiscale",{v:c.cf,w:"fill"}]); y+=24;
+      y=rich(y,[{t:"Dopo aver preso visione e piena conoscenza del verbale di contestazione di cui sopra, elevato dalla ______________________________ rinunciando espressamente all'eventuale rinotificazione dello stesso, consapevole delle responsabilità e sanzioni penali nel caso di false attestazioni (art. 76 D.P.R. 445/2000) e sotto la propria personale responsabilità"}],9.5,12.5); y+=2;
+      F("bold",9.8); doc.text("DICHIARA",(ML+MR)/2,y,{align:"center"}); y+=13;
+      y=rich(y,[{t:"che nelle circostanze di tempo e di luogo in esso riportate si trovava alla guida del veicolo con il quale è stata commessa la violazione contestata."}],9.5,12.5);
+      y=rich(y,[{t:"Ai fini dell'applicazione delle conseguenti misure indicate nel verbale (decurtazione punti e/o sospensione della patente) comunica di essere titolare della seguente patente di guida"},{t:"(scrivere in stampatello e in modo chiaramente leggibile):",u:true}],9.5,12.5); y+=12;
+      row(y,["Categoria",{v:c.patCat,w:80},"N°",{v:c.patente,w:170},"rilasciata da",{v:c.patenteDa,w:"fill"}]); y+=22;
+      row(y,["in data",{v:c.patenteDataIt,w:175},"e valida sino al",{v:c.patenteScadIt,w:"fill"}]); y+=24;
+      y=rich(y,[{t:"Allego alla presente dichiarazione una copia fotostatica della patente di guida,",b:true},{t:"fronte/retro, firmata in originale e completa della seguente dicitura: *"}],9.5,12.5);
+      y=rich(y,[{t:"“Io sottoscritto/a (nome e cognome) nato/a (data e luogo di nascita) DICHIARO che la fotocopia del presente documento di guida è conforme all'originale in mio possesso e che, a norma di legge, è valida a tutti gli effetti come dichiarazione sostitutiva di atto di notorietà, anche per autenticare la firma apposta sulla presente”",i:true}],9.5,12.5,ML+4,MW-8); y+=22;
+      doc.setLineDashPattern([1,2],0); doc.line(ML,y,ML+150,y); doc.line(ML+166,y,ML+250,y); doc.line(310,y+16,MR-30,y+16); doc.setLineDashPattern([],0);
+      F("normal",9.5); doc.text("lì",ML+154,y); doc.text("(luogo e data)",ML,y+12); doc.text("(Firma del Dichiarante)",310,y+28); y+=62;
+      F("bold",9.8); doc.text("MODALITA' DI COMPILAZIONE",(ML+MR)/2,y,{align:"center"}); y+=13;
+      y=rich(y,[{t:"Devono essere indicati"},{t:"TUTTI",b:true,u:true},{t:"i dati richiesti, compreso il telefono e il codice fiscale, e deve essere allegata la fotocopia della patente del dichiarante riportante la dicitura sopra riportata*. Qualora l'infrazione sia stata commessa alla guida di un veicolo per il quale sia prescritto il possesso della Carta di Qualificazione del Conducente - CQC (veicoli del peso complessivo maggiore di 3,5 Ton. se per trasporto di cose, o superiori a 9 posti, se per trasporto di persone, utilizzati ai fini commerciali) dovrà essere allegata ANCHE la fotocopia della CQC."}],9.5,12.5);
+      y=rich(y,[{t:"La presente dichiarazione e la fotocopia dei documenti dovranno essere inoltrate entro 60 (sessanta) giorni solari dall'avvenuta notifica del verbale al ____________________________________________ utilizzando le seguenti modalità:"}],9.5,12.5);
+      F("normal",9.5); doc.text("1- consegna a mano",ML,y); y+=12.5; doc.text("2- a mezzo raccomandata rr.",ML,y); y+=12.5;
+      y=rich(y,[{t:"3-"},{t:"I soli titolari di casella di posta elettronica certificata,",u:true},{t:"possono inviare gli allegati utilizzando l'indirizzo mail ______________________________"}],9.5,12.5); y+=6;
+      y=rich(y,[{t:"A causa di problemi riscontrati nella corretta ricezione dei dati,"},{t:"non possono essere accettate comunicazioni inviate mediante fax.",b:true}],9.5,12.5);
+      y=rich(y,[{t:"La mancata trasmissione della presente comunicazione entro il termine indicato darà luogo all'applicazione della sanzione prevista dall'art. 126 bis c. 2 del C.d.S. a carico dell'obbligato in solido."}],9.5,12.5);
+      y=rich(y,[{t:"Qualora il conducente sia persona diversa dal proprietario del veicolo e la presente non venga firmata in originale o non venga allegata copia della patente di guida, il verbale di contestazione sarà notificato alla persona indicata come trasgressore, con aggravio a suo carico delle relative spese di riverbalizzazione e notifica pari ad Euro 15,00."}],9.5,12.5);
+      doc.setTextColor(...BLACK);
+    }
     drawContratto("COPIA PER IL CLIENTE");
     doc.addPage("letter");
     drawContratto("COPIA PER PAGHERA AUTO S.R.L.");
 
-    // ---------- per ogni conducente: modulo punti (se il modulo è sul sito) e foglio dei documenti con dichiarazione ----------
+    // ---------- per ogni conducente: modulo punti e foglio dei documenti con dichiarazione ----------
     const list = (d.conducenti && d.conducenti.length) ? d.conducenti : [{}];
     list.forEach(c=>{
-      if(modImg){
-        doc.addPage("a4");
-        doc.addImage(modImg, "JPEG", 0, 0, 595.28, 841.89);
-        const k = 595.28/1653;                // px della scansione -> pt
-        const put = (px, py, t, size) => { if(!t) return; doc.setFont("helvetica","bold"); doc.setFontSize(size||10); doc.setTextColor(10,30,110); doc.text(String(t), px*k, (py-6)*k); };
-        put(300, 470, (c.nome||"").toUpperCase());
-        put(225, 523, c.natoIlIt); put(530, 522, c.natoA); put(1165, 520, c.natoProv);
-        put(260, 576, c.resComune); put(1112, 574, c.resProv);
-        put(275, 629, c.resVia); put(925, 627, c.resCivico); put(1105, 627, c.resCap);
-        put(235, 681, c.tel); put(825, 679, c.cf);
-        put(245, 971, c.patCat); put(460, 970, c.patente); put(975, 968, c.patenteDa, 9);
-        put(215, 1024, c.patenteDataIt); put(775, 1022, c.patenteScadIt);
-        doc.setTextColor(...BLACK);
-      }
+      drawModulo(c);
       // foglio A4 verticale: documenti allegati (se ci sono le foto) e dichiarazione di conformità
       const docs=(c.docParts && c.docParts.length) ? c.docParts : [];
       const PW=595.28, PH=841.89, MX=28, GAP=12, AW=PW-2*MX;
@@ -1237,7 +1286,7 @@ const _pronto = new Promise(function(ok){
     // foto dei documenti: quelle caricate qui e quelle arrivate dal link del cliente
     if(editing){ if(await docDaLink(editing.id)) await caricaDoc(editing); }
     drivers.forEach((x,i)=>{ x.docParts=docs.filter(q=>q.conducente===i).map(docUrl); });
-    const [logo, modulo] = await Promise.all([imgData("logo-paghera.jpg"), imgData("modulo-punti.jpg")]);
+    const logo = await imgData("logo-paghera.jpg"), modulo = null;
     let blob;
     try{ blob = buildContract(window.jspdf.jsPDF, d, logo, modulo).output("blob"); }
     catch(x){ err.textContent="Non sono riuscito a creare il contratto. Controlla i dati e riprova."; return false; }
@@ -1701,6 +1750,31 @@ const _pronto = new Promise(function(ok){
   });
   $("#fleetClose").addEventListener("click",()=>$("#dlgFleet").close());
   $("#btnFleet").addEventListener("click",openFleet);
+
+  // ---------- importa le foto dei documenti esportate dal planner vecchio (file foto-noleggio-N.json) ----------
+  $("#impFoto").addEventListener("change", async e=>{
+    const files=[...e.target.files]; if(!files.length) return;
+    let messe=0, gia=0, senza=0, errori=0, tot=0;
+    try{
+      const q=await _sb.from("nol_documenti").select("prenotazione_id,conducente,tipo").like("tipo","vecchio:%"); if(q.error) throw q.error;
+      const fatte=new Set((q.data||[]).map(d=>d.prenotazione_id+"|"+d.conducente+"|"+d.tipo));
+      const perVecchio={}; bookings.forEach(b=>{ if(b.vecchioId) perVecchio[b.vecchioId]=b.id; });
+      for(const f of files){
+        let j; try{ j=JSON.parse(await f.text()); }catch(x){ errori++; continue; }
+        const foto=Array.isArray(j && j.foto) ? j.foto : [];
+        for(const x of foto){
+          tot++; toast("Importo le foto: "+tot+"…");
+          const pid=perVecchio[String(x.b)], tipo="vecchio:"+x.id;
+          if(!pid || !/^data:image\//.test(String(x.d||""))){ senza++; continue; }
+          const k=pid+"|"+(+x.c||0)+"|"+tipo; if(fatte.has(k)){ gia++; continue; }
+          const r=await _sb.from("nol_documenti").insert({prenotazione_id:pid, conducente:+x.c||0, tipo, b64:x.d, creato_da:"planner vecchio"});
+          if(r.error){ errori++; continue; } fatte.add(k); messe++;
+        }
+      }
+      toast(messe+" foto importate"+(gia?", "+gia+" c'erano già":"")+(senza?", "+senza+" senza prenotazione":"")+(errori?", "+errori+" non riuscite":""));
+    }catch(x){ toast("Importazione non riuscita"+(x&&x.message?": "+x.message:"")+". Se manca la tabella delle foto va prima confermata su Supabase."); }
+    finally{ e.target.value=""; }
+  });
 
   // ---------- annulla l'ultima modifica ----------
   let ultima=null;
