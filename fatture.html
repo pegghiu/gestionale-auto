@@ -28,6 +28,8 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #E85A
 .somme small{display:block;font-size:12px;color:#706C65;font-weight:600}
 .somme b{font-size:20px;font-variant-numeric:tabular-nums}
 .sotto{color:#706C65;font-size:13px}
+.nuova{font:600 15px 'Helvetica Neue',Arial,sans-serif;padding:9px 18px;border-radius:6px;border:1px solid #E85A00;background:#E85A00;color:#FFF;cursor:pointer;min-height:40px}
+.apri{font:inherit;font-weight:700;background:none;border:0;color:#1A4FAA;text-decoration:underline;cursor:pointer;padding:4px 0}
 .tab{overflow:auto;padding:6px 10px}
 table{width:100%;border-collapse:collapse}
 th{text-align:left;font-size:12px;color:#706C65;border-bottom:2px solid #BBB;padding:8px;white-space:nowrap}
@@ -47,6 +49,7 @@ tr.ann .r,tr.ann .n{text-decoration:line-through}
     <label>Dal<input type="date" id="dal"></label>
     <label>Al<input type="date" id="al"></label>
     <label style="flex:1 1 220px">Cerca<input type="search" id="cerca" placeholder="Numero, cliente, targa o scheda"></label>
+    <button type="button" id="nuova" class="nuova" hidden>+ Nuova fattura</button>
   </div>
   <div class="serie" id="serie" role="group" aria-label="Filtra per serie"></div>
   <div id="stato" class="box sotto" role="status">Carico…</div>
@@ -57,6 +60,8 @@ tr.ann .r,tr.ann .n{text-decoration:line-through}
 <script>
 const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
 </script>
+<script src="fattura-xml.js?v=20261231b"></script>
+<script src="fattura-nuova.js?v=20261231a"></script>
 <script>
 // Elenco unico delle fatture del gestionale (Gianluca, 31/12/2026): prima per data (la più recente in alto), poi per suffisso
 // nell'ordine F, N, V, C, L (fatture_serie.ordine), poi per numero. I bottoni mostrano una serie sola.
@@ -68,12 +73,13 @@ const ESITI = { non_inviata:['Da inviare','#FFF3C4','#6B5200'], in_invio:['In in
   mancata_consegna:['Emessa, non recapitata','#FFF3C4','#6B5200'], scartata:['Scartata dallo SdI','#B82020','#FFF'], accettata:['Accettata','#CDEFD9','#1F7A35'], rifiutata:['Rifiutata','#B82020','#FFF'], decorsi_termini:['Consegnata','#CDEFD9','#1F7A35'] };
 let SERIE = [], righe = [], scelta = '', giro = 0;
 const ordine = s => (SERIE.find(x => x.serie === s) || { ordine:99 }).ordine;
-const numero = d => d.numero_base + '-' + d.serie;
+const bozza = d => d.numero_base === 0;                 // scritta a mano, ancora senza numero
+const numero = d => (bozza(d) ? 'Bozza ' : d.numero_base) + '-' + d.serie;
 const nScheda = d => (d.rapportini && d.rapportini.numero) || '';
 const valida = d => d.stato !== 'annullato' && d.sdi_stato !== 'scartata' && d.sdi_stato !== 'non_inviata' && !!d.sdi_stato;
 function stato(t, err){ $('stato').textContent = t || ''; $('stato').hidden = !t; $('stato').className = 'box sotto' + (err ? ' err' : ''); }
 function etichetta(d){
-  const e = d.stato === 'annullato' ? ['Annullata','#E4E1DB','#56524C'] : (ESITI[d.sdi_stato] || ESITI.non_inviata);
+  const e = d.stato === 'annullato' ? ['Annullata','#E4E1DB','#56524C'] : bozza(d) ? ['Bozza','#E4E1DB','#56524C'] : (ESITI[d.sdi_stato] || ESITI.non_inviata);
   return '<span class="st" style="background:' + e[1] + ';color:' + e[2] + '">' + e[0] + '</span>';
 }
 async function carica(){
@@ -91,7 +97,7 @@ async function carica(){
     }
   } catch(e){ if (io === giro){ righe = []; disegna(); stato('Elenco non letto: ' + (e.message || e) + '. Ricarica la pagina e riprova.', true); } return; }
   if (io !== giro) return;
-  righe = tutte.sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : ordine(a.serie) - ordine(b.serie) || b.numero_base - a.numero_base);
+  righe = tutte.sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : ordine(a.serie) - ordine(b.serie) || bozza(b) - bozza(a) || b.numero_base - a.numero_base);
   disegna();
 }
 function disegna(){
@@ -104,7 +110,7 @@ function disegna(){
   $('somme').hidden = $('tab').hidden = !l.length;
   stato(l.length ? '' : righe.length ? 'Nessuna fattura con questa scelta.' : 'Nessuna fattura fatta dal gestionale in questo periodo.');
   $('tab').innerHTML = '<table><thead><tr><th>Data</th><th>Numero</th><th>Cliente</th><th>Targa</th><th>Scheda</th><th class="r">Imponibile</th><th class="r">IVA</th><th class="r">Totale</th><th>Stato</th></tr></thead><tbody>' +
-    l.map(d => '<tr class="' + (d.stato === 'annullato' ? 'ann' : '') + '"><td>' + gg(d.data) + '</td><td class="n">' + esc(numero(d)) + '</td><td>' + esc(d.cliente_nome || '') + '</td><td>' + esc(d.veicolo_targa || '') + '</td><td>' +
+    l.map(d => '<tr class="' + (d.stato === 'annullato' ? 'ann' : '') + '"><td>' + gg(d.data) + '</td><td class="n">' + (bozza(d) ? '<button type="button" class="apri" data-id="' + esc(d.id) + '">' + esc(numero(d)) + '</button>' : esc(numero(d))) + '</td><td>' + esc(d.cliente_nome || '') + '</td><td>' + esc(d.veicolo_targa || '') + '</td><td>' +
       (d.scheda_id ? '<a href="scheda.html?id=' + encodeURIComponent(d.scheda_id) + '">' + esc(nScheda(d) || 'Apri') + '</a>' : '') + '</td><td class="r">' + eur(d.imponibile) + '</td><td class="r">' + eur(d.iva) + '</td><td class="r"><b>' + eur(d.totale) + '</b></td><td>' + etichetta(d) + '</td></tr>').join('') + '</tbody></table>';
 }
 (async function(){
@@ -117,6 +123,9 @@ function disegna(){
   $('dal').value = anno + '-01-01'; $('al').value = anno + '-12-31';
   $('dal').onchange = $('al').onchange = carica; $('cerca').oninput = disegna;
   $('serie').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; scelta = b.dataset.s; disegna(); const n = $('serie').querySelector('[data-s="' + scelta + '"]'); if (n) n.focus(); };
+  const apri = id => FatturaNuova.apri({ sb:_sb, serie:SERIE, scelta, id, dopo:carica }).catch(e => stato(e.message || String(e), true));
+  $('nuova').hidden = false; $('nuova').onclick = () => apri();
+  $('tab').onclick = ev => { const b = ev.target.closest('.apri'); if (b) apri(b.dataset.id); };
   await carica();
 })();
 </script>

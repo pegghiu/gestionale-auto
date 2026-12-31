@@ -7,10 +7,13 @@
      cliente = riga della tabella clienti
      dati    = { trasmittente (se non è Aruba), numero, data:'AAAA-MM-GG', progressivo, veicolo:{modello,targa,km}, pagamento, iban, rea }
    Con errori l'xml è null: meglio nessun file che uno scartato dallo SdI.
-   Solo clienti italiani e IVA 22%. Pubblica amministrazione esclusa.
+   Solo clienti italiani. IVA 22%, oppure job.margine = vendita a margine (serie -C): IVA non esposta,
+   natura N5, art. 36 D.L. 41/1995 (come in ProMEK, schermate di Gianluca del 31/12/2026).
+   Riga con testo:true = solo descrizione, senza prezzo. Pubblica amministrazione esclusa.
    ============================================================ */
 (function(radice){
   var IVA = 22;
+  var MARGINE = { natura:'N5', norma:'Regime del margine - art. 36 D.L. 41/1995 conv. L. 85/1995' };
   var TRASMITTENTE = '01879020517';   // Aruba PEC: lo chiede la guida di «Carica fatture»
   var AZIENDA = { piva:'02630620207', nome:'PAGHERA AUTO S.R.L.', regime:'RF01', indirizzo:'VIA MEDOLE 81', cap:'46043', comune:'CASTIGLIONE DELLE STIVIERE', provincia:'MN' };
   var PAGAMENTI = { contanti:'MP01', assegno:'MP02', bonifico:'MP05', carta:'MP08', pos:'MP08' };
@@ -81,26 +84,27 @@
       l.push({ codice:testo(cod, 35), descr:testo(descr, 1000) || testo(cod, 35) || 'Ricambio', q:q, um:um, prezzo:prezzo, sconto:sconto, totale:r2(q * prezzo * (1 - sconto / 100)) });
     }
     (job.ricambi || []).forEach(function(x){
+      if(x.testo){ var tx = testo(x.descrizione, 1000); if(tx) l.push({ codice:'', descr:tx, q:0, prezzo:0, sconto:0, totale:0, testo:true }); return; }
       if(x.iva != null && x.iva !== '' && Number(x.iva) !== IVA) errori.push('IVA ' + x.iva + '% su «' + x.descrizione + '»: per ora si fa solo il 22%');
       una(x.codice, x.descrizione, x.qty, x.prezzo, x.sconto, 'NR');
     });
     (job.manodopera || []).forEach(function(x){ una('', x.descrizione || 'Manodopera', x.ore, x.prezzo, x.sconto, 'ORE'); });
-    if(!l.length) errori.push('Non ci sono righe');
+    if(!l.some(function(x){ return !x.testo; })) errori.push('Non ci sono righe');
     return l;
   }
 
   function genera(job, cliente, dati){
     dati = dati || {};
-    var errori = [], avvisi = [], cl = intestatario(cliente, errori, avvisi), l = righe(job, errori);
+    var errori = [], avvisi = [], cl = intestatario(cliente, errori, avvisi), l = righe(job, errori), aliq = job.margine ? 0 : IVA;
     if(!/\d/.test(dati.numero || '') || !/^[\x21-\x7e]{1,20}$/.test(dati.numero)) errori.push('Numero della fattura mancante o non valido');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(dati.data || '')) errori.push('Data della fattura mancante');
     if(!/^[A-Za-z0-9]{1,5}$/.test(dati.progressivo || '')) errori.push('Progressivo del file mancante (massimo 5 lettere o cifre)');
     var somma = function(){ return r2(l.reduce(function(a, x){ return a + x.totale; }, 0)); };
-    var imponibile = somma(), imposta = r2(imponibile * IVA / 100), totale = r2(imponibile + imposta);
+    var imponibile = somma(), imposta = r2(imponibile * aliq / 100), totale = r2(imponibile + imposta);
 
     // «Totale da pagare» più basso: niente riga a parte (Gianluca, 29/12/2026), lo sconto va dentro la riga più grossa
     if(job.arrotonda != null && l.length){
-      var voluto = r2(job.arrotonda), impV = r2(voluto / (1 + IVA / 100)), diff = r2(imponibile - impV);
+      var voluto = r2(job.arrotonda), impV = r2(voluto / (1 + aliq / 100)), diff = r2(imponibile - impV);
       var grossa = l.reduce(function(a, x){ return x.totale > a.totale ? x : a; });
       if(diff < 0 || diff >= grossa.totale) errori.push('Il totale da pagare non si riesce a riportare sulle righe');
       else {
@@ -122,10 +126,10 @@
     var causale = testo([v.modello, v.targa && 'Targa ' + v.targa, km > 0 && 'Km ' + km, job.numero && 'Scheda ' + job.numero].filter(Boolean).join(' - '), 200);
     var linee = l.map(function(x, i){
       return g('DettaglioLinee', t('NumeroLinea', i + 1) + (x.codice ? g('CodiceArticolo', t('CodiceTipo', 'INTERNO') + t('CodiceValore', x.codice)) : '') +
-        t('Descrizione', x.descr) + t('Quantita', dec(x.q)) + t('UnitaMisura', x.um) + t('PrezzoUnitario', dec(x.prezzo)) +
+        t('Descrizione', x.descr) + (x.testo ? '' : t('Quantita', dec(x.q)) + t('UnitaMisura', x.um)) + t('PrezzoUnitario', dec(x.prezzo)) +
         (x.sconto > 0 ? g('ScontoMaggiorazione', t('Tipo', 'SC') + t('Percentuale', f2(x.sconto))) : '') +
         (x.abbuono > 0 ? g('ScontoMaggiorazione', t('Tipo', 'SC') + t('Importo', dec(x.abbuono))) : '') +
-        t('PrezzoTotale', f2(x.totale)) + t('AliquotaIVA', f2(IVA)));
+        t('PrezzoTotale', f2(x.totale)) + t('AliquotaIVA', f2(aliq)) + (job.margine ? t('Natura', MARGINE.natura) : ''));
     }).join('');
     var header = g('FatturaElettronicaHeader',
       g('DatiTrasmissione', g('IdTrasmittente', t('IdPaese', 'IT') + t('IdCodice', dati.trasmittente || TRASMITTENTE)) + t('ProgressivoInvio', dati.progressivo) + t('FormatoTrasmissione', 'FPR12') + t('CodiceDestinatario', cl.sdi) + t('PECDestinatario', cl.pec)) +
@@ -135,7 +139,7 @@
         (dati.rea ? g('IscrizioneREA', t('Ufficio', 'MN') + t('NumeroREA', dati.rea) + t('CapitaleSociale', '150000.00') + t('StatoLiquidazione', 'LN')) : '')) + cl.xml);
     var corpo = g('FatturaElettronicaBody',
       g('DatiGenerali', g('DatiGeneraliDocumento', t('TipoDocumento', 'TD01') + t('Divisa', 'EUR') + t('Data', dati.data) + t('Numero', dati.numero) + t('ImportoTotaleDocumento', f2(totale)) + t('Causale', causale))) +
-      g('DatiBeniServizi', linee + g('DatiRiepilogo', t('AliquotaIVA', f2(IVA)) + t('ImponibileImporto', f2(imponibile)) + t('Imposta', f2(imposta)) + t('EsigibilitaIVA', 'I'))) +
+      g('DatiBeniServizi', linee + g('DatiRiepilogo', t('AliquotaIVA', f2(aliq)) + (job.margine ? t('Natura', MARGINE.natura) : '') + t('ImponibileImporto', f2(imponibile)) + t('Imposta', f2(imposta)) + (job.margine ? t('RiferimentoNormativo', MARGINE.norma) : t('EsigibilitaIVA', 'I')))) +
       (mp ? g('DatiPagamento', t('CondizioniPagamento', 'TP02') + g('DettaglioPagamento', t('ModalitaPagamento', mp) + t('ImportoPagamento', f2(totale)) + (mp === 'MP05' ? t('IBAN', String(dati.iban || '').replace(/\s/g, '')) : ''))) : ''));
     esito.xml = '<?xml version="1.0" encoding="UTF-8"?>\n<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">' + header + corpo + '</p:FatturaElettronica>\n';
     esito.nomeFile = 'IT' + AZIENDA.piva + '_' + dati.progressivo + '.xml';

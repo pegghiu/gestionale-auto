@@ -1,0 +1,175 @@
+/* ============================================================
+   NUOVA FATTURA dalla lista fatture (Gianluca, 31/12/2026)
+   Noleggio (-N), vendite con IVA esposta (-V), vendite a margine (-C)
+   si scrivono a mano da fatture.html. Officina (-F) e Ayvens (-L)
+   nascono dalla scheda. Qui si salvano solo BOZZE: nessun numero
+   (numero_base 0) e nessun invio. Il numero lo darà fattura_numera.
+   ============================================================ */
+(function(){
+  var MANO = ['N', 'V', 'C'];
+  var PAG = { bonifico:'Bonifico', bancomat:'Carta', contanti:'Contanti', assegno:'Assegno' };
+  var DESCR = { N:'NOLEGGIO ', V:'AUTOVETTURA ', C:'AUTOVETTURA USATA ' };
+  // righe solo descrittive che si usano di solito nelle vendite (dalle fatture di ProMEK)
+  var FRASI = ["SPESE DI PASSAGGIO DI PROPRIETA' COMPRESE", 'VEICOLO VENDUTO VISTO E PIACIUTO SENZA ALCUNA FORMA DI GARANZIA NELLO STATO IN CUI SI TROVA COME IN ACCORDI CON IL CLIENTE'];
+  var r2 = function(n){ n = Number(n) || 0; return Math.round((n + (n >= 0 ? 1e-9 : -1e-9)) * 100) / 100; };
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function eur(n){ return (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €'; }
+  function num(t){ t = String(t == null ? '' : t).replace(/[\s€]/g, ''); if(t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; }
+  function scritto(n){ return n == null || n === '' ? '' : String(n).replace('.', ','); }
+  function oggi(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function nomeDi(c){ return String(c.ragione_sociale || [c.cognome, c.nome].filter(Boolean).join(' ') || '').trim(); }
+
+  // Conti: riga arrotondata al centesimo, IVA sul totale. A margine l'IVA non si espone: il prezzo è quello finale.
+  function conti(serie, righe){
+    var imp = r2(righe.filter(function(x){ return !x.testo; }).reduce(function(a, x){ return a + r2(x.qty * x.prezzo * (1 - (x.sconto || 0) / 100)); }, 0)), iva = serie === 'C' ? 0 : r2(imp * 0.22);
+    return { imponibile:imp, iva:iva, totale:r2(imp + iva) };
+  }
+
+  var CSS = '#fnOver{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto}' +
+    '#fnOver .fin{background:#FFF;border-radius:10px;width:min(860px,100%);box-shadow:0 20px 60px rgba(0,0,0,.3)}' +
+    '#fnOver .tes{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid #DEDAD4}#fnOver .tes b{font-size:17px}' +
+    '#fnOver .cor{padding:18px 20px;display:flex;flex-direction:column;gap:16px}#fnOver h3{font-size:14px;margin-bottom:8px}' +
+    '#fnOver .gr{display:grid;grid-template-columns:repeat(12,1fr);gap:10px}#fnOver label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#706C65;font-weight:600;min-width:0}' +
+    '#fnOver input,#fnOver select{font:15px "Helvetica Neue",Arial,sans-serif;padding:8px 10px;border:1px solid #C4C0B8;border-radius:6px;background:#FFF;color:#1A1A1A;min-height:40px;width:100%}' +
+    '#fnOver button{font:600 14px "Helvetica Neue",Arial,sans-serif;padding:9px 14px;border-radius:6px;border:1px solid #C4C0B8;background:#FFF;color:#1A1A1A;cursor:pointer;min-height:40px}' +
+    '#fnOver button.pri{background:#E85A00;border-color:#E85A00;color:#FFF}#fnOver button:disabled{opacity:.5;cursor:default}' +
+    '#fnOver .c2{grid-column:span 2}#fnOver .c3{grid-column:span 3}#fnOver .c4{grid-column:span 4}#fnOver .c5{grid-column:span 5}#fnOver .c6{grid-column:span 6}#fnOver .c8{grid-column:span 8}#fnOver .c12{grid-column:span 12}' +
+    '#fnTrova{border:1px solid #DEDAD4;border-radius:6px;margin-top:6px;max-height:230px;overflow:auto}#fnTrova button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #EEE;border-radius:0;font-weight:400}' +
+    '#fnOver .rg{display:grid;grid-template-columns:1fr 70px 110px 80px 100px 40px;gap:8px;align-items:end;margin-bottom:8px}#fnOver .rg output{text-align:right;padding:10px 0;font-variant-numeric:tabular-nums}' +
+    '#fnOver .no{border-radius:6px;padding:10px 12px;font-size:13px}@media(max-width:640px){#fnOver .gr>*{grid-column:span 12}#fnOver .rg{grid-template-columns:1fr 1fr 1fr;border-bottom:1px solid #DEDAD4;padding-bottom:10px}#fnOver .rg .de{grid-column:1/-1}}';
+  var GIALLO = 'background:#FFF4E5;border:1px solid #F0C27A', ROSSO = 'background:#FBE9E9;border:1px solid #E3A9A9;color:#8C1D1D';
+
+  // opz = { sb, serie:[{serie,nome}], id (bozza da riaprire), dopo() }
+  async function apri(opz){
+    var sb = opz.sb, d = null, righe = [], cliente = null, sporco = false, giro = 0, timer = null, toccata = false;
+    if(opz.id){
+      var q = await sb.from('documenti').select('*').eq('id', opz.id).eq('numero_base', 0).single();
+      if(q.error) throw new Error('Bozza non letta: ' + q.error.message);
+      d = q.data;
+    }
+    var k = d && d.contenuto || {};
+    if(!document.getElementById('fnCss')){ var st = document.createElement('style'); st.id = 'fnCss'; st.textContent = CSS; document.head.appendChild(st); }
+    var vecchia = document.getElementById('fnOver'); if(vecchia) vecchia.remove();
+    var o = document.createElement('div'); o.id = 'fnOver';
+    var campo = function(id, et, cl, val, extra){ return '<label class="' + cl + '">' + et + '<input id="' + id + '" value="' + esc(val) + '" ' + (extra || '') + '></label>'; };
+    o.innerHTML = '<div class="fin" role="dialog" aria-modal="true" aria-label="Fattura"><div class="tes"><b>' + (d ? 'Bozza di fattura' : 'Nuova fattura') + '</b><button type="button" id="fnX">Chiudi</button></div><div class="cor">' +
+      '<div class="gr"><label class="c6">Serie<select id="fnSerie">' + opz.serie.filter(function(s){ return MANO.indexOf(s.serie) >= 0; }).map(function(s){ return '<option value="' + s.serie + '">-' + s.serie + ' · ' + esc(s.nome) + '</option>'; }).join('') + '</select></label>' +
+        campo('fnData', 'Data', 'c3', d ? d.data : oggi(), 'type="date"') +
+        '<label class="c3">Pagamento<select id="fnPag"><option value="">Non indicato</option>' + Object.keys(PAG).map(function(x){ return '<option value="' + x + '">' + PAG[x] + '</option>'; }).join('') + '</select></label></div>' +
+      '<div><h3>Cliente</h3><label>Cerca in anagrafica<input id="fnCerca" type="search" placeholder="Nome, partita IVA o codice fiscale" autocomplete="off"></label><div id="fnTrova" hidden></div>' +
+        '<div class="gr" style="margin-top:10px">' + campo('fnNome', 'Nome o ragione sociale', 'c6', d && d.cliente_nome) + campo('fnPiva', 'Partita IVA', 'c3', d && d.cliente_piva) + campo('fnCf', 'Codice fiscale', 'c3', d && d.cliente_cf) +
+        campo('fnVia', 'Indirizzo', 'c5', d && d.cliente_indirizzo) + campo('fnCap', 'CAP', 'c2', d && d.cliente_cap, 'inputmode="numeric"') + campo('fnCom', 'Comune', 'c3', d && d.cliente_citta) + campo('fnProv', 'Prov.', 'c2', d && d.cliente_provincia, 'maxlength="2"') +
+        campo('fnSdi', 'Codice destinatario', 'c4', d && d.cliente_sdi, 'maxlength="7"') + campo('fnPec', 'PEC', 'c8', d && d.cliente_pec, 'type="email"') + '</div></div>' +
+      '<div><h3>Veicolo</h3><div class="gr">' + campo('fnTarga', 'Targa', 'c3', d && d.veicolo_targa) + campo('fnMod', 'Marca e modello', 'c6', d && d.veicolo_modello) + campo('fnKm', 'Km', 'c3', d && d.veicolo_km, 'inputmode="numeric"') + '</div></div>' +
+      '<div><h3 id="fnRigheT"></h3><div id="fnRighe"></div><button type="button" id="fnPiu">+ Aggiungi riga</button> <button type="button" id="fnPiuT">+ Riga descrittiva</button><datalist id="fnFrasi">' + FRASI.map(function(x){ return '<option value="' + esc(x) + '"></option>'; }).join('') + '</datalist></div>' +
+      '<div id="fnTot" style="font-size:15px"></div><div id="fnNote"></div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="pri" id="fnSalva">Salva bozza</button>' + (d ? '<button type="button" id="fnVia2">Elimina bozza</button>' : '') + '</div>' +
+      '<div class="sotto">La bozza non ha numero e non parte. L’invio allo SdI non è ancora acceso.</div><div id="fnMsg" role="status"></div></div></div>';
+    document.body.appendChild(o);
+    var $ = function(i){ return o.querySelector('#' + i); };
+    cliente = k.cliente_id ? { id:k.cliente_id, tipo:k.cliente_tipo, nome:k.cliente_nome1, cognome:k.cliente_cognome } : null;
+    $('fnSerie').value = d ? d.serie : (MANO.indexOf(opz.scelta) >= 0 ? opz.scelta : 'N'); $('fnPag').value = d && d.metodo_pagamento || '';
+    righe = (k.righe || []).map(function(x){ return { testo:!!x.testo, descrizione:x.descrizione, qty:scritto(x.qty), prezzo:scritto(x.prezzo), sconto:scritto(x.sconto || '') }; });
+    if(!righe.length) righe = [{ descrizione:DESCR[$('fnSerie').value], qty:'1', prezzo:'', sconto:'' }]; else toccata = true;
+    function msg(t, stile){ $('fnMsg').innerHTML = t ? '<div class="no" style="' + (stile || ROSSO) + '">' + esc(t) + '</div>' : ''; }
+
+    function disegnaRighe(){
+      $('fnRighe').innerHTML = righe.map(function(x, i){ if(x.testo) return '<div class="rg" data-i="' + i + '"><label class="de" style="grid-column:1/-2">Riga descrittiva<input data-k="descrizione" list="fnFrasi" value="' + esc(x.descrizione) + '"></label><button type="button" data-via="' + i + '" aria-label="Togli la riga ' + (i + 1) + '" style="padding:0">×</button></div>';
+        return '<div class="rg" data-i="' + i + '"><label class="de">Descrizione<input data-k="descrizione" value="' + esc(x.descrizione) + '"></label><label>Quantità<input data-k="qty" inputmode="decimal" value="' + esc(x.qty) + '"></label>' +
+        '<label>Prezzo €<input data-k="prezzo" inputmode="decimal" value="' + esc(x.prezzo) + '"></label><label>Sconto %<input data-k="sconto" inputmode="decimal" value="' + esc(x.sconto) + '"></label><output></output><button type="button" data-via="' + i + '" aria-label="Togli la riga ' + (i + 1) + '" style="padding:0">×</button></div>'; }).join('');
+      somma();
+    }
+    // righe leggibili; quelle del tutto vuote si saltano, quelle a metà danno errore
+    function lette(){
+      var err = [], l = [];
+      righe.forEach(function(x, i){
+        var q = num(x.qty), p = num(x.prezzo), s = String(x.sconto).trim() === '' ? 0 : num(x.sconto), t = String(x.descrizione).trim();
+        if(x.testo){ if(t) l.push({ descrizione:t, testo:true }); return; }
+        if(!t && !String(x.prezzo).trim()) return;
+        if(!t || !(q > 0) || !(p >= 0) || !(s >= 0 && s <= 100)){ err.push('Riga ' + (i + 1) + ': controlla descrizione, quantità, prezzo e sconto'); return; }
+        l.push({ descrizione:t, qty:q, prezzo:p, sconto:s });
+      });
+      return { righe:l, errori:err };
+    }
+    function comeCliente(){ var c = cliente || {}, v = function(i){ return $(i).value.trim(); };
+      // nome e cognome separati valgono solo se il nome non è stato cambiato a mano
+      var stesso = c.nome && c.cognome && [c.cognome + ' ' + c.nome, c.nome + ' ' + c.cognome].map(function(x){ return x.trim().toUpperCase(); }).indexOf(v('fnNome').toUpperCase()) >= 0;
+      return { tipo:v('fnPiva') ? 'b2b' : 'b2c', nome:stesso ? c.nome : '', cognome:stesso ? c.cognome : '', ragione_sociale:v('fnNome'), piva:v('fnPiva'), cf:v('fnCf'), indirizzo:v('fnVia'), cap:v('fnCap'), comune:v('fnCom'), provincia:v('fnProv'), codice_sdi:v('fnSdi'), pec:v('fnPec') }; }
+    function somma(){
+      var s = $('fnSerie').value, l = lette(), c = conti(s, l.righe);
+      $('fnRigheT').textContent = s === 'C' ? 'Righe (prezzo finale, IVA non esposta)' : 'Righe (prezzi senza IVA)';
+      o.querySelectorAll('.rg').forEach(function(el, i){ var x = righe[i]; if(x.testo) return; var t = num(x.qty) * num(x.prezzo) * (1 - (num(x.sconto) || 0) / 100); el.querySelector('output').textContent = isFinite(t) ? eur(r2(t)) : ''; });
+      $('fnTot').innerHTML = s === 'C' ? 'Totale <b>' + eur(c.totale) + '</b>' : 'Imponibile <b>' + eur(c.imponibile) + '</b> · IVA 22% <b>' + eur(c.iva) + '</b> · Totale <b style="font-size:18px">' + eur(c.totale) + '</b>';
+      // stessi controlli del file per lo SdI: qui avvisano soltanto, la bozza si salva comunque
+      var e = window.FatturaXml.genera({ ricambi:l.righe.map(function(x){ return { testo:x.testo, codice:'', descrizione:x.descrizione, qty:x.qty, prezzo:x.prezzo, sconto:x.sconto }; }), margine:s === 'C', totale:c.totale }, comeCliente(), { numero:'1-' + s, data:$('fnData').value, progressivo:'00001', veicolo:{} });
+      var manca = l.errori.concat(e.errori).filter(function(x, i, a){ return a.indexOf(x) === i; });
+      var priv = !$('fnPiva').value.trim() && l.righe.some(function(x){ return x.testo && /garanzia/i.test(x.descrizione) && /senza|esclu/i.test(x.descrizione); });
+      if(priv) manca.push('Cliente privato: la garanzia di legge sull’usato non si può escludere con una frase in fattura');
+      $('fnNote').innerHTML = manca.length ? '<div class="no" style="' + GIALLO + '"><b>Prima dell’invio servirà:</b><br>' + manca.map(function(x){ return '• ' + esc(x); }).join('<br>') + '</div>' : '';
+      return { lette:l, conti:c };
+    }
+    disegnaRighe();
+
+    o.addEventListener('input', function(ev){
+      var t = ev.target; if(t.id === 'fnCerca'){ cerca(t.value); return; }
+      sporco = true; $('fnX').textContent = 'Chiudi'; msg('');
+      if(t.dataset.k){ righe[+t.closest('.rg').dataset.i][t.dataset.k] = t.value; if(t.dataset.k === 'descrizione') toccata = true; }
+      // finché la descrizione non si tocca, si compone da sola: AUTOVETTURA USATA + modello + TARGA
+      if(!toccata && ['fnSerie', 'fnMod', 'fnTarga'].indexOf(t.id) >= 0){
+        var tg = $('fnTarga').value.toUpperCase().replace(/\s/g, '');
+        righe[0].descrizione = DESCR[$('fnSerie').value] + $('fnMod').value.trim().toUpperCase() + (tg ? ' TARGA: ' + tg : '');
+        $('fnRighe').querySelector('[data-k=descrizione]').value = righe[0].descrizione;
+      }
+      somma();
+    });
+    $('fnRighe').addEventListener('click', function(ev){ var b = ev.target.closest('[data-via]'); if(!b) return; righe.splice(+b.dataset.via, 1); if(!righe.length) righe.push({ descrizione:'', qty:'1', prezzo:'', sconto:'' }); sporco = toccata = true; disegnaRighe(); });
+    $('fnPiu').onclick = function(){ righe.push({ descrizione:'', qty:'1', prezzo:'', sconto:'' }); toccata = true; disegnaRighe(); $('fnRighe').lastElementChild.querySelector('input').focus(); };
+    $('fnPiuT').onclick = function(){ righe.push({ testo:true, descrizione:'' }); sporco = toccata = true; disegnaRighe(); $('fnRighe').lastElementChild.querySelector('input').focus(); };
+    $('fnX').onclick = function(){ if(sporco && this.textContent === 'Chiudi'){ this.textContent = 'Chiudi senza salvare?'; return; } o.remove(); };
+
+    function cerca(testo){
+      clearTimeout(timer); var io = ++giro, w = String(testo).replace(/[,()%*_"'\\]/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 5);
+      if(w.join('').length < 2){ $('fnTrova').hidden = true; return; }
+      timer = setTimeout(async function(){
+        var q = sb.from('clienti').select('id,tipo,ragione_sociale,nome,cognome,piva,cf,indirizzo,cap,comune,provincia,codice_sdi,pec');
+        w.forEach(function(p){ q = q.or(['ragione_sociale', 'cognome', 'nome', 'piva', 'cf'].map(function(c){ return c + '.ilike.%' + p + '%'; }).join(',')); });
+        var r = await q.order('ragione_sociale').limit(20); if(io !== giro) return;
+        var box = $('fnTrova'); box.hidden = false;
+        if(r.error || !r.data.length){ box.innerHTML = '<div style="padding:10px">' + (r.error ? 'Ricerca non riuscita: ' + esc(r.error.message) : 'Nessun cliente trovato: scrivi i dati qui sotto.') + '</div>'; return; }
+        box.innerHTML = r.data.map(function(c, i){ return '<button type="button" data-c="' + i + '"><b>' + esc(nomeDi(c)) + '</b> <span style="color:#706C65">' + esc([c.comune, c.piva || c.cf].filter(Boolean).join(' · ')) + '</span></button>'; }).join('');
+        box.onclick = function(ev){ var b = ev.target.closest('[data-c]'); if(!b) return; var c = r.data[+b.dataset.c]; cliente = c; sporco = true;
+          [['fnNome', nomeDi(c)], ['fnPiva', c.piva], ['fnCf', c.cf], ['fnVia', c.indirizzo], ['fnCap', window.FatturaXml.cap(c.cap)], ['fnCom', c.comune], ['fnProv', c.provincia], ['fnSdi', c.codice_sdi], ['fnPec', c.pec]].forEach(function(x){ $(x[0]).value = x[1] || ''; });
+          box.hidden = true; $('fnCerca').value = ''; somma(); };
+      }, 250);
+    }
+
+    $('fnSalva').onclick = async function(){
+      var x = somma(), v = function(i){ return $(i).value.trim() || null; }, km = parseInt(String($('fnKm').value).replace(/\D/g, ''), 10);
+      if(x.lette.errori.length){ msg(x.lette.errori.join('. ')); return; }
+      if(!v('fnNome')){ msg('Scrivi almeno il nome del cliente.'); $('fnNome').focus(); return; }
+      if(!v('fnData')){ msg('Manca la data.'); return; }
+      var riga = { serie:$('fnSerie').value, data:v('fnData'), metodo_pagamento:$('fnPag').value || null, cliente_nome:v('fnNome'), cliente_piva:v('fnPiva'), cliente_cf:v('fnCf'), cliente_indirizzo:v('fnVia'), cliente_cap:v('fnCap'), cliente_citta:v('fnCom'),
+        cliente_provincia:v('fnProv'), cliente_sdi:v('fnSdi'), cliente_pec:v('fnPec'), veicolo_targa:v('fnTarga') && v('fnTarga').toUpperCase().replace(/\s/g, ''), veicolo_modello:v('fnMod'), veicolo_km:isFinite(km) ? km : null,
+        imponibile:x.conti.imponibile, iva:x.conti.iva, totale:x.conti.totale,
+        contenuto:{ righe:x.lette.righe, cliente_id:cliente && cliente.id || null, cliente_tipo:cliente && cliente.tipo || null, cliente_nome1:cliente && cliente.nome || null, cliente_cognome:cliente && cliente.cognome || null } };
+      this.disabled = true; msg('');
+      var r;
+      try {
+        if(d) r = await sb.from('documenti').update(riga).eq('id', d.id).eq('numero_base', 0).select('id');
+        else r = await sb.from('documenti').insert(Object.assign({ numero:'BOZZA-' + crypto.randomUUID(), numero_base:0, tipo:'fattura', stato:'bozza', sdi_stato:'non_inviata' }, riga)).select('id');
+      } catch(e){ r = { error:e }; }
+      this.disabled = false;
+      if(r.error || !r.data || !r.data.length){ msg('Bozza non salvata: ' + (r.error && r.error.message || 'non è più una bozza, aggiorna la pagina')); return; }
+      o.remove(); opz.dopo();
+    };
+    if(d) $('fnVia2').onclick = async function(){
+      if(this.textContent === 'Elimina bozza'){ this.textContent = 'Confermi? Si elimina la bozza'; return; }
+      this.disabled = true;
+      var r = await sb.from('documenti').delete().eq('id', d.id).eq('numero_base', 0).select('id');
+      if(r.error || !r.data.length){ this.disabled = false; msg('Bozza non eliminata: ' + (r.error && r.error.message || 'aggiorna la pagina')); return; }
+      o.remove(); opz.dopo();
+    };
+    $('fnCerca').focus();
+  }
+  window.FatturaNuova = { apri:apri, conti:conti };
+})();
