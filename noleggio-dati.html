@@ -376,7 +376,7 @@ details summary{cursor:pointer;font-weight:600}
   if(!v||!/^[A-Za-z0-9-]{6,40}$/.test(v)||!/^#k=/.test(location.hash)) return;
   var f=document.getElementById('cliente'), g=document.getElementById('grazie'), c=document.getElementById('consenso'); if(!f||!g) return;
   var n=document.createElement('div'); n.className='msg ok';
-  n.textContent='Stai inserendo i dati al posto del cliente. Fatti dare patente e carta d\'identit\u00e0, copia i dati e fotografa i documenti davanti e dietro. Alla fine premi \u00abInvia i dati\u00bb.';
+  n.textContent='Stai inserendo i dati al posto del cliente. Fatti dare patente e documento d\'identit\u00e0, copia i dati e fotografa i documenti davanti e dietro. Alla fine premi \u00abInvia i dati\u00bb.';
   f.insertBefore(n,f.firstChild);
   // quello che sappiamo già del cliente (da un noleggio precedente o dall'officina) lo trova già scritto
   try{var pre=JSON.parse(sessionStorage.getItem('nol_pre')||'null');
