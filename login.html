@@ -90,8 +90,13 @@ _sb.auth.onAuthStateChange(function(ev, sessione){
 });
 
 // Se già loggato, vai dritto dentro (ma non se sta scegliendo la password)
-_sb.auth.getSession().then(function(r){
-  if(r.data && r.data.session){ if(daMail) mostraNuova(r.data.session); else location.replace(next); }
+// login.html?cambia=1 : esce dall'accesso in uso SOLO su questo browser e lascia entrare con un altro (31/12/2026)
+_sb.auth.getSession().then(async function(r){
+  if(r.data && r.data.session){
+    if(daMail) mostraNuova(r.data.session);
+    else if(params.get('cambia') === '1'){ try { await _sb.auth.signOut({ scope: 'local' }); } catch(e){} }
+    else location.replace(next);
+  }
 });
 
 document.getElementById('nuovaForm').addEventListener('submit', async function(e){
