@@ -6,6 +6,7 @@
      job     = PromekUI.prepara(...)  (stesse righe che vanno su ProMEK)
      cliente = riga della tabella clienti
      dati    = { trasmittente (se non è Aruba), numero, data:'AAAA-MM-GG', progressivo, veicolo:{modello,targa,km}, pagamento, iban }
+   Nota di credito: dati.nota = { numero, data } della fattura da stornare (TD04, importi positivi).
    Con errori l'xml è null: meglio nessun file che uno scartato dallo SdI.
    Solo clienti italiani. IVA 22%, oppure job.margine = vendita a margine (serie -C): IVA non esposta,
    natura N5, art. 36 D.L. 41/1995 (come in ProMEK, schermate di Gianluca del 31/12/2026).
@@ -116,6 +117,11 @@
     if(Math.abs(totale - atteso) > 0.02) errori.push('La fattura fa ' + f2(totale) + ' € ma la scheda ' + f2(atteso) + ' €');
     else if(totale !== atteso) avvisi.push('Differenza di arrotondamento: fattura ' + f2(totale) + ' €, scheda ' + f2(atteso) + ' €');
     if(totale <= 0) errori.push('Il totale è zero');
+    if(dati.nota){
+      if(!/\d/.test(dati.nota.numero || '') || !/^[\x21-\x7e]{1,20}$/.test(dati.nota.numero)) errori.push('Numero della fattura da stornare mancante o non valido');
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(dati.nota.data || '')) errori.push('Data della fattura da stornare mancante');
+      else if(dati.nota.data > dati.data) errori.push('La fattura da stornare è successiva alla nota di credito');
+    }
     var mp = dati.pagamento ? PAGAMENTI[dati.pagamento] : '';
     if(dati.pagamento && !mp) errori.push('Modalità di pagamento non prevista: ' + dati.pagamento);
     var esito = { xml:null, nomeFile:null, imponibile:imponibile, imposta:imposta, totale:totale, errori:errori, avvisi:avvisi };
@@ -137,7 +143,7 @@
         g('Sede', t('Indirizzo', AZIENDA.indirizzo) + t('CAP', AZIENDA.cap) + t('Comune', AZIENDA.comune) + t('Provincia', AZIENDA.provincia) + t('Nazione', 'IT')) +
         g('IscrizioneREA', t('Ufficio', 'MN') + t('NumeroREA', AZIENDA.rea) + t('CapitaleSociale', '150000.00') + t('SocioUnico', 'SM') + t('StatoLiquidazione', 'LN'))) + cl.xml);
     var corpo = g('FatturaElettronicaBody',
-      g('DatiGenerali', g('DatiGeneraliDocumento', t('TipoDocumento', 'TD01') + t('Divisa', 'EUR') + t('Data', dati.data) + t('Numero', dati.numero) + t('ImportoTotaleDocumento', f2(totale)) + t('Causale', causale))) +
+      g('DatiGenerali', g('DatiGeneraliDocumento', t('TipoDocumento', dati.nota ? 'TD04' : 'TD01') + t('Divisa', 'EUR') + t('Data', dati.data) + t('Numero', dati.numero) + t('ImportoTotaleDocumento', f2(totale)) + t('Causale', causale)) + (dati.nota ? g('DatiFattureCollegate', t('IdDocumento', dati.nota.numero) + t('Data', dati.nota.data)) : '')) +
       g('DatiBeniServizi', linee + g('DatiRiepilogo', t('AliquotaIVA', f2(aliq)) + (job.margine ? t('Natura', MARGINE.natura) : '') + t('ImponibileImporto', f2(imponibile)) + t('Imposta', f2(imposta)) + (job.margine ? t('RiferimentoNormativo', MARGINE.norma) : t('EsigibilitaIVA', 'I')))) +
       (mp ? g('DatiPagamento', t('CondizioniPagamento', 'TP02') + g('DettaglioPagamento', t('ModalitaPagamento', mp) + t('ImportoPagamento', f2(totale)) + (mp === 'MP05' ? t('IBAN', String(dati.iban || '').replace(/\s/g, '')) : ''))) : ''));
     esito.xml = '<?xml version="1.0" encoding="UTF-8"?>\n<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">' + header + corpo + '</p:FatturaElettronica>\n';
