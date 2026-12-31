@@ -3425,6 +3425,13 @@ function confermaTariffaMd(){
   chiudiMo('moTariffaMd');
   _ridisegnaRiepilogo('✓ Tariffa oraria ' + fmt(rip.manodopera_tariffa));
 }
+// Schede salvate prima del 31/12/2026 con le ore cambiate a mano e l'importo rimasto quello vecchio: tasto rosso «Ricalcola» sulla riga.
+function ricalcolaMd(){
+  const rip = SL.riepilogo_override; if (!rip) return;
+  rip.manodopera_mano = true; rip.manodopera_vista = _sommeOre();
+  rip.manodopera_totale = _mdImporto(rip);
+  _ridisegnaRiepilogo('✓ Manodopera: ' + fmtH(parseFloat(rip.manodopera_ore)||0) + ' × ' + fmt(_mdTariffa(rip)) + ' = ' + fmt(rip.manodopera_totale));
+}
 function allineaManodopera(){
   const rip = SL.riepilogo_override;
   if (!rip || !Array.isArray(rip.ricambi) || SL.tipo || rip.manodopera_mano) return;
@@ -4162,7 +4169,7 @@ function renderRiepilogo(){
       <td style="text-align:right;white-space:nowrap">
         <button type="button" class="btn btn-s btn-sm" onclick="apriTariffaMd()" title="Tariffa oraria: clicca per cambiarla" style="font-size:15px;padding:3px 7px">${fmt(_mdTariffa(rip))}/h ✎</button>
       </td>
-      <td style="text-align:right;font-size:15px;font-weight:700;padding-right:10px;white-space:nowrap" title="Ore × tariffa oraria: non si scrive a mano. Cambia le ore o la tariffa.">${fmt(md)}</td>
+      <td style="text-align:right;font-size:15px;font-weight:700;padding-right:10px;white-space:nowrap" title="Ore × tariffa oraria: non si scrive a mano. Cambia le ore o la tariffa.">${fmt(md)}${(mdOre > 0 && Math.abs(md - _mdImporto(rip)) > 0.005) ? `<br><button type="button" class="btn btn-sm" onclick="ricalcolaMd()" title="L'importo non corrisponde a ore × tariffa (${fmtH(mdOre)} × ${fmt(_mdTariffa(rip))}): clicca per correggerlo" style="margin-top:3px;background:#B82020;border-color:#B82020;color:#FFF;font-size:13px;padding:3px 7px">⚠ Ricalcola → ${fmt(_mdImporto(rip))}</button>` : ''}</td>
       ${mdCellaNetto}
       ${mdCellaRicarico}
       <td style="text-align:right;white-space:nowrap">
