@@ -496,7 +496,11 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
       location.replace('login.html?next=' + next);
     } else {
       // venditori (Matteo, Andrea): solo noleggio e preconsegna, quindi vanno alla loro pagina di partenza (31/12/2026)
-      _sb.rpc('ufficio_completo').then(function(u){ if(u && u.data === false) location.replace('avvio.html'); });
+      // chi noleggia da fuori (Cesare) va al suo calendario; i venditori alla loro pagina di partenza
+      _sb.rpc('mio_ruolo').then(function(m){
+        if(m && m.data === 'esterno'){ location.replace('noleggio-calendario.html'); return; }
+        _sb.rpc('ufficio_completo').then(function(u){ if(u && u.data === false) location.replace('avvio.html'); });
+      });
     }
   });
   _sb.auth.onAuthStateChange(function(ev){

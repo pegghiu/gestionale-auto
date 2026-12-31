@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="robots" content="noindex">
+<title>Paghera Auto · Calendario noleggio</title>
+<meta name="theme-color" content="#FFFFFF">
+<link rel="apple-touch-icon" href="icona-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+/* Calendario noleggio per chi noleggia da fuori (31/12/2026).
+   Vede le vetture libere e occupate (senza nomi), le sue prenotazioni in chiaro, e manda una richiesta
+   che entra sul planner come opzione. Non legge nessuna tabella: passa dalle funzioni nol_est_* del database. */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--accent:#E85A00;--accent-d:#C04800;--text:#1A1A1A;--muted:#706C65;--line:#DEDAD4;--soft:#F6F4F0;--ok:#1E7A46;--occ:#BDB8B0;--mia:#E85A00;--att:#F6B98C}
+[hidden]{display:none!important}
+body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:#FFF;color:var(--text);font-size:17px;line-height:1.4}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pagina{max-width:980px;margin:0 auto;padding:14px 16px 90px;display:flex;flex-direction:column;gap:18px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header img{height:40px;width:auto}
+header .chi{flex:1;min-width:0}
+header .chi b{display:block;font-size:19px}
+header .chi small{color:var(--muted);font-size:14px}
+.esci{border:1px solid var(--line);background:#FFF;border-radius:20px;padding:8px 16px;min-height:44px;cursor:pointer}
+.avviso{background:#FFF8E6;color:#7A5000;border-radius:10px;padding:10px 14px;font-size:15px}
+.errore{background:#FDECEC;color:#8E1B1B;border-radius:10px;padding:12px 14px;font-size:16px}
+.fatto{background:#E7F5EC;color:#14532D;border-radius:10px;padding:12px 14px;font-size:16px;font-weight:600}
+h1{font-size:22px;letter-spacing:-.01em}
+h2{font-size:19px;margin-bottom:2px}
+.spiega{color:var(--muted);font-size:15px}
+section{display:flex;flex-direction:column;gap:10px}
+.quando{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.campo{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted);font-weight:600}
+.campo input,.campo select,.campo textarea{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-height:50px;font-size:17px;font-weight:400;color:var(--text);background:#FFF;width:100%}
+.campo .due{display:grid;grid-template-columns:1.5fr 1fr;gap:6px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1.5px solid var(--line);background:#FFF;border-radius:22px;padding:8px 14px;min-height:44px;cursor:pointer;font-size:15px}
+.chip:active{background:var(--soft)}
+.riep{font-size:15px;color:var(--muted)}
+.auto{border:1.5px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.auto.libera{border-color:#B9DCC6}
+.auto.occupata{background:var(--soft);color:var(--muted)}
+.auto .testa{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.auto .testa b{font-size:18px;color:var(--text)}
+.targa{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:#FFF;color:var(--text)}
+.stato{margin-left:auto;font-size:14px;font-weight:700;border-radius:12px;padding:3px 10px}
+.stato.si{background:#E7F5EC;color:var(--ok)}
+.stato.no{background:#E4E0DA;color:#55514B}
+.prezzi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.prezzo{background:var(--soft);border-radius:12px;padding:8px 10px;font-size:14px;color:var(--muted)}
+.prezzo b{display:block;font-size:19px;color:var(--text)}
+.btn{border:0;background:var(--accent);color:#FFF;border-radius:14px;padding:12px 18px;min-height:52px;font-weight:700;font-size:17px;cursor:pointer}
+.btn:active{background:var(--accent-d)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.chiaro{background:#FFF;color:var(--text);border:1.5px solid var(--line);font-weight:600}
+.btn.rosso{background:#FFF;color:#8E1B1B;border:1.5px solid #E5B5B5;font-weight:600}
+.btn.rosso.sicuro{background:#C62828;color:#FFF;border-color:#C62828}
+
+.mese{display:flex;align-items:center;gap:10px}
+.mese b{flex:1;text-align:center;font-size:18px}
+.mese button{border:1.5px solid var(--line);background:#FFF;border-radius:50%;width:46px;height:46px;font-size:20px;cursor:pointer}
+.legenda{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.legenda i{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:5px;border:1px solid var(--line)}
+.griglia{overflow-x:auto;border:1px solid var(--line);border-radius:12px;-webkit-overflow-scrolling:touch}
+table{border-collapse:separate;border-spacing:0;font-size:13px}
+th,td{border-right:1px solid #EEEBE6;border-bottom:1px solid #EEEBE6}
+thead th{position:sticky;top:0;background:#FFF;font-weight:600;color:var(--muted);padding:4px 0;min-width:28px;text-align:center;line-height:1.15}
+thead th.fest{color:#B23B3B}
+thead th.primo{border-left:2px solid var(--muted)}
+thead th.oggi{background:var(--accent);color:#FFF;border-radius:6px 6px 0 0}
+th.nome{position:sticky;left:0;z-index:2;background:#FFF;text-align:left;padding:6px 8px;min-width:132px;max-width:132px;font-weight:600;color:var(--text);line-height:1.2}
+th.nome small{display:block;font-weight:400;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+thead th.nome{z-index:3}
+td{height:40px;min-width:28px;padding:0;cursor:pointer}
+td.passato{opacity:.45;cursor:default}
+td.oggi{box-shadow:inset 2px 0 0 var(--accent),inset -2px 0 0 var(--accent)}
+
+.mia{border:1.5px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.mia.evid{border-color:var(--accent);box-shadow:0 0 0 3px rgba(232,90,0,.18)}
+.mia .testa{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.mia .testa b{font-size:18px}
+.badge{margin-left:auto;font-size:13px;font-weight:700;border-radius:12px;padding:3px 10px}
+.badge.opzione{background:#FFF0E2;color:#9A4A00}
+.badge.confermata{background:#E7F5EC;color:var(--ok)}
+.badge.ritirata{background:#E3EEFB;color:#1D4F91}
+.badge.chiusa{background:#E4E0DA;color:#55514B}
+.mia p{font-size:15px;color:var(--muted)}
+.mia p b{color:var(--text);font-weight:600}
+details summary{cursor:pointer;color:var(--muted);font-size:15px;padding:8px 0;min-height:44px}
+details .lista{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.lista{display:flex;flex-direction:column;gap:10px}
+.vuoto{color:var(--muted);font-size:15px;padding:8px 0}
+
+dialog{border:0;border-radius:18px;padding:0;width:min(520px,94vw);max-height:92vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg{padding:18px;display:flex;flex-direction:column;gap:12px}
+.dlg h2{font-size:20px}
+.scelta{display:flex;gap:12px;align-items:flex-start;border:1.5px solid var(--line);border-radius:14px;padding:12px;cursor:pointer}
+.scelta:has(input:checked){border-color:var(--accent);background:#FFF6EF}
+.scelta input{width:22px;height:22px;margin-top:2px;accent-color:var(--accent);flex:none}
+.scelta b{display:block;font-size:17px}
+.scelta small{color:var(--muted);font-size:14px}
+.scelta .imp{margin-left:auto;text-align:right;white-space:nowrap;font-weight:700;font-size:18px}
+.scelta .imp small{display:block;font-weight:400}
+.fila{display:flex;gap:10px}
+.fila .btn{flex:1}
+@media (max-width:480px){.quando{grid-template-columns:1fr}.prezzi{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="pagina">
+  <header>
+    <img src="logopaghera.jpg" alt="Paghera Auto" onerror="this.hidden=true">
+    <div class="chi"><b id="ciao">Calendario noleggio</b><small>Paghera Auto · vetture a noleggio</small></div>
+    <button type="button" class="esci" id="esci">Esci</button>
+  </header>
+  <div class="avviso" id="demo" hidden>Anteprima con dati finti: niente di quello che fai qui viene salvato.</div>
+  <div class="avviso" id="ante" hidden>Anteprima dell'ufficio: stai vedendo la pagina come la vedrà chi noleggia da fuori. Da qui non si mandano richieste.</div>
+  <div class="errore" id="err" hidden role="alert"></div>
+  <div class="fatto" id="ok" hidden role="status"></div>
+
+  <div id="corpo" hidden>
+    <section>
+      <h1>Quando ti serve l'auto?</h1>
+      <p class="spiega">Scegli il giorno in cui la ritiri e il giorno in cui la riporti. Sotto vedi subito quali auto sono libere e quanto costano.</p>
+      <div class="quando">
+        <label class="campo">Ritiro<span class="due"><input type="date" id="dal"><input type="time" id="oraDal" step="900"></span></label>
+        <label class="campo">Riconsegna<span class="due"><input type="date" id="al"><input type="time" id="oraAl" step="900"></span></label>
+      </div>
+      <div class="chips" id="chips"></div>
+      <p class="riep" id="riep"></p>
+      <div class="lista" id="auto"></div>
+    </section>
+
+    <section>
+      <h2>Calendario</h2>
+      <p class="spiega">Grigio = auto occupata. Arancione = prenotata da te. Bianco = libera: tocca un giorno bianco per chiedere l'auto da quel giorno.</p>
+      <div class="mese"><button type="button" id="mPrima" aria-label="Quattro settimane prima">‹</button><b id="mNome"></b><button type="button" id="mDopo" aria-label="Quattro settimane dopo">›</button></div>
+      <div class="legenda">
+        <span><i style="background:#FFF"></i>Libera</span><span><i style="background:var(--occ)"></i>Occupata</span>
+        <span><i style="background:var(--mia)"></i>Tua, confermata</span><span><i style="background:var(--att)"></i>Tua, in attesa di risposta</span>
+      </div>
+      <div class="griglia" id="griglia"></div>
+    </section>
+
+    <section>
+      <h2>Le tue prenotazioni</h2>
+      <div class="lista" id="mie"></div>
+      <details id="passateBox" hidden><summary id="passateTit"></summary><div class="lista" id="passate"></div></details>
+    </section>
+  </div>
+</main>
+
+<dialog id="dlg"><form class="dlg" id="form" method="dialog">
+  <h2>Chiedi questa auto</h2>
+  <p class="spiega" id="dRiep"></p>
+  <div id="dOpz" style="display:flex;flex-direction:column;gap:8px"></div>
+  <label class="campo">Nome del cliente (chi prende l'auto)<input type="text" id="fCliente" maxlength="120" autocomplete="off"></label>
+  <label class="campo">Telefono del cliente (se lo hai)<input type="tel" id="fTel" maxlength="40" autocomplete="off"></label>
+  <label class="campo">Vuoi dirci qualcosa? (facoltativo)<textarea id="fNote" rows="2" maxlength="500"></textarea></label>
+  <p class="spiega">La richiesta arriva in ufficio e l'auto resta ferma per te. Diventa una prenotazione vera quando l'ufficio la conferma.</p>
+  <div class="errore" id="dErr" hidden role="alert"></div>
+  <div class="fila"><button type="button" class="btn chiaro" id="dNo">Indietro</button><button type="submit" class="btn" id="dSi">Manda la richiesta</button></div>
+</form></dialog>
+
+<script>
+const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
+const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+const QUI = 'noleggio-calendario.html';
+/* === AUTH GUARD — login del gestionale (sicurezza, NON rimuovere) === */
+const _pronto = new Promise(function(ok){
+  if (DEMO){ ok(); return; }
+  _sb.auth.getSession().then(function(r){
+    if(!r.data || !r.data.session){ location.replace('login.html?next=' + encodeURIComponent(QUI)); }
+    else ok();
+  });
+  _sb.auth.onAuthStateChange(function(ev){ if(ev === 'SIGNED_OUT') location.replace('login.html?next=' + QUI); });
+});
+
+(function(){
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const parse = k => new Date(k + 'T00:00:00Z');
+  const key = d => d.toISOString().slice(0, 10);
+  const addDays = (k, n) => { const d = parse(k); d.setUTCDate(d.getUTCDate() + n); return key(d); };
+  const diff = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+  const itData = k => k ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : '';
+  const itCorta = k => k ? k.slice(8, 10) + '/' + k.slice(5, 7) : '';
+  const eur = n => Number(n).toLocaleString('it-IT', { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 }) + ' €';
+  const r2 = n => Math.round(n * 100) / 100;
+  const GIORNI = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
+  const STATI = { opzione:'In attesa di risposta', confermata:'Confermata', ritirata:'Auto fuori adesso', chiusa:'Chiusa' };
+  const PER = { giorno:'al giorno', settimana:'a settimana', mese:'al mese', totale:'in tutto' };
+  function meseDopo(k){ const d = parse(k), g = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1); const max = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(g, max)); return key(d); }
+
+  let D = null;            // dati dal database
+  let N = null;            // periodo scelto
+  let soloAuto = '';       // vettura scelta toccando il calendario
+  let mese = '';           // primo giorno del mese mostrato
+  let scelta = null;       // vettura per cui si sta mandando la richiesta
+  let evid = '';
+
+  function errore(t){ const e = $('err'); e.hidden = !t; e.textContent = t || ''; if (t) e.scrollIntoView({ block:'center' }); }
+  function fatto(t){ const e = $('ok'); e.hidden = !t; e.textContent = t || ''; if (t) e.scrollIntoView({ block:'center' }); }
+
+  // ---------- dati ----------
+  function finti(){
+    const oggi = key(new Date()), a = (n) => addDays(oggi, n);
+    const L1 = { giorno:40, settimana:250, mese:650, weekend:60, km_giorno:100, km_settimana:500, km_mese:1500, km_weekend:200 };
+    const L2 = { giorno:70, settimana:350, mese:950, weekend:120, km_giorno:100, km_settimana:500, km_mese:1500, km_weekend:200 };
+    const L3 = { giorno:130, settimana:600, mese:1400, weekend:250, km_giorno:100, km_settimana:500, km_mese:1500, km_weekend:200 };
+    return { chi:'Cesare', anteprima:false, oggi, sconti:{ c30:30, c40:40 }, iva:22,
+      auto:[ { id:'a1', modello:'Ford Transit Custom Van', targa:'AA111AA', categoria:'van', listino:L2 },
+             { id:'a2', modello:'Fiat Pandina', targa:'BB222BB', categoria:'base', listino:L1 },
+             { id:'a3', modello:'Fiat Pandina', targa:'CC333CC', categoria:'base', listino:L1 },
+             { id:'a4', modello:'Ford Tourneo Custom 9 posti', targa:'DD444DD', categoria:'bus', listino:L3 },
+             { id:'a5', modello:'Nissan Qashqai', targa:'EE555EE', categoria:'top', listino:L2 },
+             { id:'a6', modello:'Vettura senza listino', targa:'FF666FF', categoria:'top', listino:null } ],
+      occupate:[ { car:'a1', dal:a(-3), ora_dal:'09:00', al:a(2), ora_al:'12:00' }, { car:'a2', dal:a(1), ora_dal:'15:00', al:a(9), ora_al:'09:00' },
+                 { car:'a5', dal:a(-20), ora_dal:'09:00', al:oggi, ora_al:'' }, { car:'a4', dal:a(6), ora_dal:'18:30', al:a(9), ora_al:'09:00' } ],
+      mie:[ { id:'m1', car:'a3', extra:false, modello:'Fiat Pandina', targa:'CC333CC', cliente:'Rossi Mario', tel:'333 1234567', dal:a(-10), ora_dal:'09:00', al:a(20), ora_al:'09:00', fuori_oltre:false, stato:'ritirata', opzione:'c30', prezzo:372.95, prezzo_per:'mese', annullabile:false },
+            { id:'m2', car:'a4', extra:false, modello:'Ford Tourneo Custom 9 posti', targa:'DD444DD', cliente:'Polisportiva Esempio', tel:'', dal:a(12), ora_dal:'09:00', al:a(14), ora_al:'18:00', fuori_oltre:false, stato:'opzione', opzione:'c40', prezzo:63.94, prezzo_per:'giorno', annullabile:true },
+            { id:'m3', car:'x1', extra:true, modello:'Fiat Ducato', targa:'ZZ999ZZ', cliente:'Bianchi SRL', tel:'', dal:a(-90), ora_dal:'09:00', al:a(-60), ora_al:'09:00', fuori_oltre:false, stato:'chiusa', opzione:'c30', prezzo:595, prezzo_per:'mese', annullabile:false } ] };
+  }
+  async function carica(){
+    if (DEMO){ if (!D) D = finti(); return; }
+    const r = await _sb.rpc('nol_est_calendario');
+    if (r.error) throw r.error;
+    D = r.data;
+  }
+
+  // ---------- conti (stesse regole del planner) ----------
+  const ini = b => b.dal + ' ' + (b.ora_dal || '00:00');
+  const fin = b => (b.fuori_oltre ? D.oggi + ' 23:59' : b.al + ' ' + (b.ora_al || '23:59'));
+  const periodi = car => D.occupate.filter(o => o.car === car).map(o => ({ da:ini(o), a:fin(o), dal:o.dal, al:o.al, tipo:'o' }))
+    .concat(D.mie.filter(m => m.car === car && !m.extra && m.stato !== 'chiusa').map(m => ({ da:ini(m), a:fin(m), dal:m.dal, al:m.fuori_oltre ? D.oggi : m.al, tipo:m.stato === 'opzione' ? 'a' : 'm', id:m.id })));
+  const sopra = (car, da, a) => periodi(car).filter(p => p.da < a && da < p.a);
+  function tariffaPer(dal, al){
+    if (parse(dal).getUTCDay() === 5 && diff(dal, al) === 3) return 'w';
+    const n = diff(dal, al) + 1; return n >= 28 ? 'm' : n >= 7 ? 's' : 'g';
+  }
+  function conto(a){
+    const l = a.listino; if (!l) return null;
+    const t = { g:{ ivato:+l.giorno, per:'giorno', km:l.km_giorno, nome:'a giorni' }, s:{ ivato:+l.settimana, per:'settimana', km:l.km_settimana, nome:'a settimane' },
+                m:{ ivato:+l.mese, per:'mese', km:l.km_mese, nome:'a mesi' }, w:{ ivato:+l.weekend, per:'totale', km:l.km_weekend, nome:'fine settimana' } }[tariffaPer(N.dal, N.al)];
+    const g = Math.max(1, diff(N.dal, N.al) + ((N.oraAl || '') > (N.oraDal || '') ? 1 : 0));
+    let q = 1, um = '';
+    if (t.per === 'giorno'){ q = g; um = g === 1 ? 'giorno' : 'giorni'; }
+    else if (t.per === 'settimana'){ q = Math.ceil(g / 7); um = q === 1 ? 'settimana' : 'settimane'; }
+    else if (t.per === 'mese'){ q = Math.max(1, Math.round(g / 30)); um = q === 1 ? 'mese' : 'mesi'; }
+    const iva = 1 + (+D.iva || 22) / 100;
+    const con = perc => { const pz = r2(r2(t.ivato / iva) * (1 - perc / 100)); let tot = r2(q * pz * iva); if (Math.abs(tot - Math.round(tot)) <= 0.011 * q) tot = Math.round(tot); return tot; };
+    return { t, g, q, um, listino:q * t.ivato, c30:con(+D.sconti.c30), c40:con(+D.sconti.c40), km:t.per === 'totale' ? t.km : q * t.km };
+  }
+
+  // ---------- 1. quando + vetture ----------
+  function periodoValido(){
+    if (!N.dal || !N.al) return 'Scegli il giorno di ritiro e quello di riconsegna.';
+    if (N.dal < D.oggi) return 'Il ritiro non può essere in un giorno già passato.';
+    if (N.al < N.dal || (N.al === N.dal && (N.oraAl || '') <= (N.oraDal || ''))) return 'La riconsegna deve essere dopo il ritiro.';
+    return '';
+  }
+  function scriviCampi(){ $('dal').value = N.dal; $('al').value = N.al; $('oraDal').value = N.oraDal; $('oraAl').value = N.oraAl; $('dal').min = D.oggi; $('al').min = N.dal || D.oggi; }
+  function disegnaAuto(){
+    const box = $('auto'); box.replaceChildren();
+    const ko = periodoValido(); $('riep').textContent = '';
+    if (ko){ box.append(el('p', 'vuoto', ko)); return; }
+    const lista = D.auto.map(a => ({ a, occ:sopra(a.id, N.dal + ' ' + N.oraDal, N.al + ' ' + N.oraAl), c:conto(a) }));
+    const libere = lista.filter(x => !x.occ.length);
+    $('riep').textContent = 'Dal ' + itData(N.dal) + ' ore ' + N.oraDal + ' al ' + itData(N.al) + ' ore ' + N.oraAl + ': ' +
+      (libere.length === 0 ? 'nessuna auto libera.' : libere.length === 1 ? '1 auto libera.' : libere.length + ' auto libere.');
+    lista.sort((x, y) => (x.occ.length ? 1 : 0) - (y.occ.length ? 1 : 0) || (y.a.id === soloAuto) - (x.a.id === soloAuto));
+    lista.forEach(x => {
+      const libera = !x.occ.length, c = el('div', 'auto ' + (libera ? 'libera' : 'occupata'));
+      const t = el('div', 'testa'); t.append(el('b', null, x.a.modello), el('span', 'targa', x.a.targa || ''), el('span', 'stato ' + (libera ? 'si' : 'no'), libera ? 'Libera' : 'Occupata'));
+      c.append(t);
+      if (!libera){
+        c.append(el('p', 'spiega', 'Occupata ' + x.occ.map(p => p.dal === p.al ? 'il ' + itCorta(p.dal) : 'dal ' + itCorta(p.dal) + ' al ' + itCorta(p.al)).join(', ') + (x.occ.some(p => p.tipo !== 'o') ? ' (da una tua prenotazione)' : '') + '.'));
+      } else {
+        if (x.c){
+          const p = el('div', 'prezzi');
+          [['c30', 'gestione Paghera Auto'], ['c40', 'gestione tua, fattura a Car SRL']].forEach(([k, d]) => {
+            const b = el('div', 'prezzo'); b.append(el('b', null, eur(x.c[k])), 'sconto ' + D.sconti[k] + '% · ' + d); p.append(b);
+          });
+          c.append(p, el('p', 'spiega', (x.c.um ? x.c.q + ' ' + x.c.um + ' (' + x.c.t.nome + ')' : 'Tariffa fine settimana') + ' · listino ' + eur(x.c.listino) + ' · prezzi IVA compresa · ' + Number(x.c.km).toLocaleString('it-IT') + ' km compresi'));
+        } else c.append(el('p', 'spiega', 'Il prezzo di questa vettura lo decide l\'ufficio.'));
+        const b = el('button', 'btn', 'Chiedi questa auto'); b.type = 'button'; b.addEventListener('click', () => apriRichiesta(x.a, x.c)); c.append(b);
+      }
+      box.append(c);
+    });
+  }
+  function leggiCampi(){
+    N.dal = $('dal').value; N.al = $('al').value; N.oraDal = $('oraDal').value || '09:00'; N.oraAl = $('oraAl').value || '09:00';
+    if (N.dal && (!N.al || N.al < N.dal)){ N.al = N.dal > N.al ? addDays(N.dal, 1) : N.al; }
+    scriviCampi(); disegnaAuto();
+  }
+  function chips(){
+    const c = $('chips'); c.replaceChildren();
+    [['1 giorno', () => { N.al = addDays(N.dal, 1); N.oraAl = N.oraDal; }],
+     ['Fine settimana', () => { const wd = parse(N.dal).getUTCDay(); N.dal = addDays(N.dal, ((5 - wd) + 7) % 7); N.oraDal = '18:30'; N.al = addDays(N.dal, 3); N.oraAl = '09:00'; }],
+     ['1 settimana', () => { N.al = addDays(N.dal, 7); N.oraAl = N.oraDal; }],
+     ['1 mese', () => { N.al = meseDopo(N.dal); N.oraAl = N.oraDal; }]].forEach(([t, f]) => {
+      const b = el('button', 'chip', t); b.type = 'button';
+      b.addEventListener('click', () => { if (!N.dal || N.dal < D.oggi) N.dal = D.oggi; f(); scriviCampi(); disegnaAuto(); }); c.append(b);
+    });
+  }
+
+  // ---------- 2. calendario ----------
+  const COL = { l:'#FFFFFF', o:'var(--occ)', m:'var(--mia)', a:'var(--att)' };
+  function mezza(car, giorno, pom){
+    const da = giorno + (pom ? ' 13:00' : ' 00:00'), a = pom ? addDays(giorno, 1) + ' 00:00' : giorno + ' 13:00';
+    const p = periodi(car).filter(x => x.da < a && da < x.a);
+    if (!p.length) return { k:'l' };
+    const mio = p.find(x => x.tipo !== 'o'); return mio ? { k:mio.tipo, id:mio.id } : { k:'o' };
+  }
+  function disegnaGriglia(){
+    const n = 35, fmt = k => parse(k).toLocaleDateString('it-IT', { day:'numeric', month:'short', timeZone:'UTC' });
+    $('mNome').textContent = fmt(mese) + ' – ' + fmt(addDays(mese, n - 1)) + ' ' + addDays(mese, n - 1).slice(0, 4);
+    const t = el('table'), th = el('thead'), r0 = el('tr'); r0.append(el('th', 'nome', 'Vettura'));
+    const giorni = []; for (let i = 0; i < n; i++) giorni.push(addDays(mese, i));
+    giorni.forEach(g => { const wd = parse(g).getUTCDay(), h = el('th', (wd === 0 ? 'fest ' : '') + (g.slice(8) === '01' ? 'primo ' : '') + (g === D.oggi ? 'oggi' : '')); h.append(String(+g.slice(8)), el('br'), GIORNI[wd].slice(0, 2)); if (g.slice(8) === '01' || g === mese) h.title = fmt(g); if (g === D.oggi) h.id = 'colOggi'; r0.append(h); });
+    th.append(r0); t.append(th);
+    const tb = el('tbody');
+    D.auto.forEach(a => {
+      const r = el('tr'), h = el('th', 'nome'); h.append(a.modello.length > 22 ? a.modello.slice(0, 21) + '…' : a.modello, el('small', null, a.targa || '')); h.title = a.modello; r.append(h);
+      giorni.forEach(g => {
+        const m = mezza(a.id, g, false), p = mezza(a.id, g, true), c = el('td', (g < D.oggi ? 'passato ' : '') + (g === D.oggi ? 'oggi' : ''));
+        c.style.background = m.k === p.k ? COL[m.k] : 'linear-gradient(90deg,' + COL[m.k] + ' 50%,' + COL[p.k] + ' 50%)';
+        const mio = m.id || p.id, libera = m.k === 'l' || p.k === 'l';
+        c.title = a.modello + ' · ' + itCorta(g) + ' · ' + (mio ? 'tua prenotazione' : m.k === 'l' && p.k === 'l' ? 'libera' : libera ? 'libera per mezza giornata' : 'occupata');
+        if (mio) c.addEventListener('click', () => { evid = mio; disegnaMie(); const e = document.getElementById('mia-' + mio); if (e){ const dt = e.closest('details'); if (dt) dt.open = true; e.scrollIntoView({ block:'center', behavior:'smooth' }); } });
+        else if (libera && g >= D.oggi) c.addEventListener('click', () => { soloAuto = a.id; N.dal = g; N.al = addDays(g, 1); N.oraDal = p.k !== 'l' ? '09:00' : (m.k !== 'l' ? '15:00' : N.oraDal); N.oraAl = N.oraDal; scriviCampi(); disegnaAuto(); fatto(''); $('dal').scrollIntoView({ block:'start', behavior:'smooth' }); });
+        r.append(c);
+      });
+      tb.append(r);
+    });
+    t.append(tb); $('griglia').replaceChildren(t);
+    const co = document.getElementById('colOggi'); if (co) $('griglia').scrollLeft = Math.max(0, co.offsetLeft - 150);
+  }
+
+  // ---------- 3. le sue prenotazioni ----------
+  function scheda(m){
+    const c = el('div', 'mia' + (m.id === evid ? ' evid' : '')); c.id = 'mia-' + m.id;
+    const t = el('div', 'testa'); t.append(el('b', null, m.cliente || 'Senza nome'), el('span', 'badge ' + m.stato, m.stato === 'ritirata' && m.fuori_oltre ? 'Auto fuori, da riportare' : STATI[m.stato] || m.stato)); c.append(t);
+    const p1 = el('p'); p1.append(el('b', null, m.modello || 'Vettura'), m.targa ? ' ' : ''); if (m.targa) p1.append(el('span', 'targa', m.targa)); c.append(p1);
+    c.append(el('p', null, 'Ritiro ' + itData(m.dal) + (m.ora_dal ? ' ore ' + m.ora_dal : '') + ' → riconsegna ' + itData(m.al) + (m.ora_al ? ' ore ' + m.ora_al : '')));
+    const d = []; if (m.opzione) d.push('sconto ' + (D.sconti[m.opzione] || '') + '%' + (m.opzione === 'c40' ? ' · fattura a Car SRL' : ' · gestione Paghera Auto'));
+    if (m.prezzo != null) d.push(eur(m.prezzo) + ' + IVA ' + (PER[m.prezzo_per] || ''));
+    if (m.tel) d.push('tel. ' + m.tel);
+    if (d.length) c.append(el('p', null, d.join(' · ')));
+    if (m.stato === 'opzione') c.append(el('p', null, 'L\'auto è ferma per te. Aspetta la conferma dell\'ufficio.'));
+    if (m.annullabile){
+      const b = el('button', 'btn rosso', 'Annulla la richiesta'); b.type = 'button';
+      b.addEventListener('click', async () => {
+        if (!b.classList.contains('sicuro')){ b.classList.add('sicuro'); b.textContent = 'Sicuro? Tocca ancora per annullare'; setTimeout(() => { b.classList.remove('sicuro'); b.textContent = 'Annulla la richiesta'; }, 5000); return; }
+        b.disabled = true;
+        try {
+          if (DEMO){ D.mie = D.mie.filter(x => x.id !== m.id); }
+          else { const r = await _sb.rpc('nol_est_annulla', { p_id:m.id }); if (r.error) throw r.error; if (!r.data || !r.data.ok){ errore((r.data && r.data.motivo) || 'Non sono riuscito ad annullare.'); await carica(); tutto(); return; } await carica(); }
+          tutto(); fatto('Richiesta annullata: l\'auto è di nuovo libera.');
+        } catch (e){ b.disabled = false; errore('Non sono riuscito ad annullare. Riprova tra poco.'); }
+      });
+      c.append(b);
+    }
+    return c;
+  }
+  function disegnaMie(){
+    const vive = D.mie.filter(m => m.stato !== 'chiusa').sort((a, b) => a.dal < b.dal ? -1 : 1), chiuse = D.mie.filter(m => m.stato === 'chiusa');
+    $('mie').replaceChildren(...(vive.length ? vive.map(scheda) : [el('p', 'vuoto', 'Adesso non hai prenotazioni aperte.')]));
+    $('passateBox').hidden = !chiuse.length; $('passateTit').textContent = 'Prenotazioni già chiuse (' + chiuse.length + ')';
+    $('passate').replaceChildren(...chiuse.map(scheda));
+  }
+
+  // ---------- richiesta ----------
+  function apriRichiesta(a, c){
+    scelta = a; errore(''); fatto(''); $('dErr').hidden = true;
+    $('dRiep').textContent = a.modello + (a.targa ? ' ' + a.targa : '') + ' · dal ' + itData(N.dal) + ' ore ' + N.oraDal + ' al ' + itData(N.al) + ' ore ' + N.oraAl + (c ? ' · ' + (c.um ? c.q + ' ' + c.um : 'fine settimana') : '');
+    const box = $('dOpz'); box.replaceChildren();
+    [['c30', 'Gestione Paghera Auto'], ['c40', 'Gestione tua, fattura a Car SRL']].forEach(([k, d], i) => {
+      const l = el('label', 'scelta'), r = el('input'); r.type = 'radio'; r.name = 'opz'; r.value = k; r.required = true;
+      const t = el('span'); t.append(el('b', null, 'Sconto ' + D.sconti[k] + '%'), el('small', null, d));
+      l.append(r, t);
+      if (c){ const im = el('span', 'imp', eur(c[k])); im.append(el('small', null, 'IVA compresa')); l.append(im); }
+      box.append(l);
+    });
+    $('dSi').disabled = !!D.anteprima; $('dSi').textContent = D.anteprima ? 'Anteprima: non si manda' : 'Manda la richiesta';
+    $('dlg').showModal();
+  }
+  $('dNo').addEventListener('click', () => $('dlg').close());
+  $('form').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const de = $('dErr'), dice = t => { de.hidden = !t; de.textContent = t || ''; };
+    const opz = (document.querySelector('input[name=opz]:checked') || {}).value, cliente = $('fCliente').value.trim();
+    if (!opz) return dice('Scegli una delle due opzioni.');
+    if (cliente.length < 2){ $('fCliente').focus(); return dice('Scrivi il nome del cliente.'); }
+    dice(''); const b = $('dSi'); b.disabled = true; b.textContent = 'Sto mandando…';
+    try {
+      const p = { car:scelta.id, dal:N.dal, ora_dal:N.oraDal, al:N.al, ora_al:N.oraAl, opzione:opz, cliente, tel:$('fTel').value.trim(), note:$('fNote').value.trim() };
+      if (DEMO){
+        const c = conto(scelta);
+        D.mie.push({ id:'n' + Date.now(), car:scelta.id, extra:false, modello:scelta.modello, targa:scelta.targa, cliente, tel:p.tel, dal:p.dal, ora_dal:p.ora_dal, al:p.al, ora_al:p.ora_al, fuori_oltre:false, stato:'opzione', opzione:opz, prezzo:c ? r2(r2(c.t.ivato / 1.22) * (1 - D.sconti[opz] / 100)) : null, prezzo_per:c ? c.t.per : null, annullabile:true });
+      } else {
+        const r = await _sb.rpc('nol_est_richiedi', { p });
+        if (r.error) throw r.error;
+        if (!r.data || !r.data.ok){ dice((r.data && r.data.motivo) || 'La richiesta non è partita.'); if (r.data && r.data.occupata){ await carica(); tutto(); } return; }
+        evid = r.data.id; await carica();
+      }
+      $('dlg').close(); $('fCliente').value = ''; $('fTel').value = ''; $('fNote').value = ''; soloAuto = '';
+      tutto(); fatto('Richiesta mandata. L\'auto è ferma per te: l\'ufficio la conferma e la trovi qui sotto, in «Le tue prenotazioni».');
+    } catch (e){ dice('La richiesta non è partita. Controlla la connessione e riprova.'); }
+    finally { b.disabled = !!D.anteprima; b.textContent = D.anteprima ? 'Anteprima: non si manda' : 'Manda la richiesta'; }
+  });
+
+  function tutto(){ disegnaAuto(); disegnaGriglia(); disegnaMie(); }
+
+  // ---------- avvio ----------
+  ['dal', 'al', 'oraDal', 'oraAl'].forEach(id => $(id).addEventListener('change', () => { soloAuto = ''; leggiCampi(); }));
+  $('mPrima').addEventListener('click', () => { mese = addDays(mese, -28); disegnaGriglia(); });
+  $('mDopo').addEventListener('click', () => { mese = addDays(mese, 28); disegnaGriglia(); });
+  $('esci').addEventListener('click', async () => { if (DEMO) return; await _sb.auth.signOut(); location.replace('login.html?next=' + QUI); });
+  if (DEMO) $('demo').hidden = false;
+
+  _pronto.then(async () => {
+    try { await carica(); }
+    catch (e){
+      errore(e && (e.code === '42501' || /non consentito/i.test(e.message || '')) ? 'Questa pagina non è prevista per il tuo accesso. Se pensi sia un errore, senti l\'ufficio di Paghera Auto.' : 'Non riesco a leggere il calendario. Controlla la connessione e ricarica la pagina.');
+      return;
+    }
+    $('ciao').textContent = D.chi ? 'Ciao ' + D.chi : 'Calendario noleggio';
+    $('ante').hidden = !D.anteprima;
+    N = { dal:D.oggi, oraDal:'09:00', al:addDays(D.oggi, 1), oraAl:'09:00' };
+    mese = addDays(D.oggi, -2);
+    $('corpo').hidden = false; chips(); scriviCampi(); tutto();
+  });
+})();
+</script>
+</body>
+</html>
