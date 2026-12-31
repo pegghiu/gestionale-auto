@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scontrini — Paghera Auto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Helvetica Neue',Arial,sans-serif;background:#EDEBE6;color:#1A1A1A;font-size:14px;line-height:1.45}
+[hidden]{display:none!important}
+.hdr{background:#1A1A1A;color:#FFF;padding:12px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.hdr b{font-size:16px;margin-right:auto}
+.hdr a{color:#FFF;font-size:13px;text-decoration:none;opacity:.85}
+button{font:600 14px 'Helvetica Neue',Arial,sans-serif;padding:10px 16px;border-radius:6px;border:1px solid #DEDAD4;background:#FFF;color:#1A1A1A;cursor:pointer;min-height:40px}
+button.pri{background:#E85A00;border-color:#E85A00;color:#FFF}
+button.rosso{background:#B82020;border-color:#B82020;color:#FFF}
+button:disabled{opacity:.5;cursor:default}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 60px}
+.box{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:14px 18px;margin-bottom:14px}
+.filtri{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end}
+.filtri label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#706C65;font-weight:600}
+input[type=date],input[type=search],input[type=text]{font:15px 'Helvetica Neue',Arial,sans-serif;padding:8px 10px;border:1px solid #DEDAD4;border-radius:6px;background:#FFF;min-height:40px}
+.somme{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.somme div{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:12px 16px}
+.somme small{display:block;font-size:12px;color:#706C65;font-weight:600}
+.somme b{font-size:20px;font-variant-numeric:tabular-nums}
+.sotto{color:#706C65;font-size:13px}
+.tab{overflow:auto;padding:6px 10px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:#706C65;border-bottom:2px solid #BBB;padding:8px;white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid #EEE;vertical-align:middle}
+.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}
+tbody tr:hover td,tbody tr:focus-within td{background:#FFF8F2}
+tr.ann td{color:#9A9690}
+tr.ann .r,tr.ann .n{text-decoration:line-through}
+tr.dub td{background:#FDECEC}
+.n{font-family:monospace;font-weight:700;font-size:15px}
+.st{display:inline-block;padding:3px 9px;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap}
+.err{background:#FBE9E9;border-color:#E3B4B4;color:#8C1D1D}
+.scelta{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid #DEDAD4;border-radius:6px;cursor:pointer}
+.scelta input{margin-top:3px;width:18px;height:18px;accent-color:#B82020;flex:none}
+</style>
+</head>
+<body>
+<div class="hdr"><a href="index.html">‹ Menu</a><b>Scontrini</b><a href="schede.html">Lista schede ›</a></div>
+<div class="wrap">
+  <div id="spento" class="box" style="background:#FFF3C4;border-color:#E0B400" hidden><b>Il collegamento con la cassa è spento.</b> La lista si può guardare, ma da qui non si annulla niente.</div>
+  <div class="box filtri">
+    <label>Dal<input type="date" id="dal"></label>
+    <label>Al<input type="date" id="al"></label>
+    <label style="flex:1 1 220px">Cerca<input type="search" id="cerca" placeholder="Numero, scheda, targa o cliente"></label>
+    <button id="aggiorna" class="pri" type="button">Aggiorna</button>
+  </div>
+  <div id="stato" class="box sotto" role="status">Carico…</div>
+  <div class="somme" id="somme" hidden></div>
+  <div class="box tab" id="tab" hidden></div>
+  <div class="sotto">Qui ci sono gli scontrini fatti dal gestionale. Quelli fatti da ProMEK si vedono in ProMEK.</div>
+</div>
+<script>
+const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
+</script>
+<script src="scontrino.js?v=20261231c"></script>
+<script>
+const $ = i => document.getElementById(i), S = window.ScontrinoUI, esc = S.esc, eur = n => S.num(n) + ' €';
+const FASE = { acconto:'Acconto', saldo:'Saldo', unico:'' };
+let righe = [];
+const incerto = d => d.stato === 'errore_stampa' || d.stato === 'in_stampa' || (d.stato === 'emesso' && !!d.print_error);
+const numero = d => d.numero_scontrino_fiscale || '—';
+const nScheda = d => (d.rapportini && d.rapportini.numero) || '';
+const modi = d => Object.keys(S.MODI).filter(k => d.contenuto && d.contenuto.pag && d.contenuto.pag[k] > 0);
+function etichetta(d){
+  if (incerto(d)) return '<span class="st" style="background:#B82020;color:#FFF">Da controllare</span>';
+  if (d.stato === 'annullato') return '<span class="st" style="background:#E4E1DB;color:#56524C">' + (d.numero_scontrino_fiscale ? 'Annullato' : 'Non stampato') + '</span>';
+  return '<span class="st" style="background:#CDEFD9;color:#1F7A35">Emesso</span>';
+}
+function stato(t, err){ $('stato').textContent = t || ''; $('stato').hidden = !t; $('stato').className = 'box sotto' + (err ? ' err' : ''); }
+
+async function leggi(id){
+  let q = _sb.from('documenti').select('*, rapportini(numero)').eq('tipo', 'scontrino').like('numero', 'SC-%');
+  if (id) q = q.eq('id', id);
+  else q = q.or('and(data.gte.' + $('dal').value + ',data.lte.' + $('al').value + '),stato.in.(in_stampa,errore_stampa)');
+  const r = await q.order('numero_base', { ascending:false }).limit(2000);
+  if (r.error) throw r.error;
+  return (r.data || []).filter(d => d.contenuto);
+}
+// pagina chiusa a metà stampa: l'estensione ricorda la risposta della cassa, così la riga si sistema da sola
+async function recupera(l){
+  let fatto = false;
+  for (const d of l.filter(incerto)){
+    if (Date.now() - new Date(d.updated_at).getTime() < 100000 && d.stato === 'in_stampa') continue;       // forse sta ancora stampando
+    const ann = d.stato === 'emesso', e = await S.chiedi('SCO_LEGGI', { chiave: ann ? d.annullo && d.annullo.chiave : d.id }, 3000);
+    if (!e || !e.ok) continue;
+    try { if (ann) await S.registraAnnullo(_sb, d, e); else await S.registra(_sb, d, e); fatto = true; } catch(x){}
+  }
+  return fatto;
+}
+async function carica(){
+  if (!$('dal').value || !$('al').value || $('dal').value > $('al').value){ stato('Controlla le due date.', true); return; }
+  stato('Carico…');
+  try { righe = await leggi(); if (S.puo() && await recupera(righe)) righe = await leggi(); disegna(); }
+  catch(e){ $('tab').hidden = $('somme').hidden = true; stato('Lista non letta: ' + (e.message || e) + '. Ricarica la pagina e riprova.', true); }
+}
+function disegna(){
+  const c = $('cerca').value.trim().toUpperCase();
+  const l = righe.filter(d => !c || [numero(d), nScheda(d), d.veicolo_targa, d.cliente_nome].join(' ').toUpperCase().includes(c)).sort((a, b) => incerto(b) - incerto(a) || b.numero_base - a.numero_base);
+  const ok = l.filter(d => d.stato === 'emesso'), tot = f => ok.reduce((t, d) => t + (Number(f(d)) || 0), 0);
+  $('somme').innerHTML = '<div><small>Scontrini validi</small><b>' + ok.length + '</b></div><div><small>Totale (IVA compresa)</small><b>' + eur(tot(d => d.totale)) + '</b></div>' +
+    Object.keys(S.MODI).map(k => [k, tot(d => d.contenuto.pag[k])]).filter(x => x[1]).map(x => '<div><small>' + S.MODI[x[0]] + '</small><b>' + eur(x[1]) + '</b></div>').join('');
+  $('somme').hidden = !l.length; $('tab').hidden = !l.length;
+  stato(l.length ? '' : (righe.length ? 'Nessuno scontrino con questa ricerca.' : 'Nessuno scontrino fatto dal gestionale in questo periodo.'));
+  $('tab').innerHTML = '<table><thead><tr><th>Numero</th><th>Data</th><th>Scheda</th><th>Targa</th><th>Cliente</th><th>Pagamento</th><th class="r">Totale</th><th>Stato</th><th></th></tr></thead><tbody>' +
+    l.map(d => '<tr data-id="' + esc(d.id) + '" class="' + (incerto(d) ? 'dub' : d.stato === 'annullato' ? 'ann' : '') + '"><td class="n">' + esc(numero(d)) + '</td><td>' + S.gg(d.data) + (d.ora ? ' ' + esc(String(d.ora).slice(0, 5)) : '') + '</td><td>' + esc(nScheda(d)) + '</td><td>' + esc(d.veicolo_targa || '') + '</td><td>' + esc(d.cliente_nome || '') + '</td><td>' +
+      modi(d).map(k => S.MODI[k]).join(' + ') + (FASE[d.fase] ? ' · <b>' + FASE[d.fase] + '</b>' : '') + '</td><td class="r"><b>' + eur(d.totale) + '</b></td><td>' + etichetta(d) + '</td><td class="r"><button type="button">Apri</button></td></tr>').join('') + '</tbody></table>';
+}
+
+function apri(d){
+  const o = S.finestra('Scontrino ' + (d.numero_scontrino_fiscale || 'da controllare')), corpo = $('scoCorpo'), dub = incerto(d), ann = d.stato === 'emesso' && dub;
+  let h = '';
+  if (dub) h += S.nota(S.ROSSO, '<b>' + (ann ? 'L’annullo è da controllare.' : 'Da controllare: non so se è uscito dalla cassa.') + '</b><br>' + esc(d.print_error || 'La pagina è stata chiusa durante la stampa.') + '<br>Guarda il foglietto uscito dalla cassa e rispondi qui sotto. Se sulla cassa è rimasto uno scontrino aperto, annullalo prima dalla cassa.');
+  if (d.stato === 'annullato') h += S.nota('background:#F4F2EE;border:1px solid #DDD9D2;', esc(d.annullato_motivo || 'Annullato') + (d.annullo && d.annullo.da ? ' — ' + esc(d.annullo.da) : ''));
+  h += '<div>Scheda <a href="scheda.html?id=' + encodeURIComponent(d.scheda_id || '') + '"><b>' + esc(nScheda(d)) + '</b></a> · ' + esc(d.cliente_nome || '') + (FASE[d.fase] ? ' · <b>' + FASE[d.fase] + '</b>' : '') + '</div>' +
+    '<div style="font-family:monospace;font-size:13px;line-height:1.5;border:1px dashed #9A9690;border-radius:4px;padding:14px;background:#FCFBF9">' + S.carta(d.contenuto, d.numero_scontrino_fiscale, S.gg(d.data) + ' ' + String(d.ora || '').slice(0, 5)) + '</div>' +
+    '<div id="azioni" style="display:flex;flex-direction:column;gap:10px"></div><div id="esito" role="status"></div>';
+  corpo.innerHTML = h;
+  const az = $('azioni'), dice = (stile, t) => { $('esito').innerHTML = S.nota(stile, t); };
+  const lavora = async (b, testo, f) => {
+    const campi = o.querySelectorAll('button,input'); campi.forEach(x => x.disabled = true); o.dataset.occupata = '1'; b.textContent = testo;
+    try { await f(); } catch(e){ dice(S.ROSSO, esc(e.message || e)); }
+    delete o.dataset.occupata; $('scoX').disabled = false; carica();
+  };
+  if (!S.puo()) return;
+  if (dub){
+    az.innerHTML = '<label>Il foglietto ' + (ann ? 'dell’annullo ' : '') + 'è uscito. Numero stampato:<br><input type="text" id="num" placeholder="2268-0003" style="width:150px"></label><button type="button" id="si" class="pri">È uscito, registra</button><button type="button" id="nuscito">Non è uscito niente</button>';
+    $('si').onclick = () => { const n = $('num').value.trim();
+      if (!/^\d{4}-\d{4}$/.test(n)){ dice(S.ROSSO, 'Scrivi il numero come sul foglietto, per esempio 2268-0003.'); return; }
+      const e = { numero:n, data:String(ann ? d.print_error_at : d.print_started_at).slice(0, 10), ora:'' };
+      lavora($('si'), 'Registro…', async () => { if (ann) await S.registraAnnullo(_sb, d, e); else await S.registra(_sb, d, e); dice(S.VERDE, 'Registrato.'); }); };
+    $('nuscito').onclick = () => lavora($('nuscito'), 'Registro…', async () => { if (ann) await S.concludiAnnullo(_sb, d, { inviato:false, errore:'' }); else await S.nonStampato(_sb, d.id, 'controllato a mano'); dice(S.VERDE, ann ? 'Fatto: lo scontrino resta valido.' : 'Fatto: ora si può rifare dalla scheda.'); });
+    return;
+  }
+  if (d.stato !== 'emesso') return;
+  az.innerHTML = '<button type="button" id="ann" class="rosso"' + (S.ACCESO ? '' : ' disabled') + '>Annulla questo scontrino' + (S.ACCESO ? '' : ' (spento)') + '</button>';
+  $('ann').onclick = () => {
+    az.innerHTML = '<b>Perché lo annulli?</b>' +
+      '<label class="scelta"><input type="radio" name="cosa" value="rifare"><span><b>È sbagliato, va rifatto</b><br>Il pagamento resta segnato in scheda, senza scontrino.</span></label>' +
+      '<label class="scelta"><input type="radio" name="cosa" value="restituiti"><span><b>I soldi tornano al cliente</b><br>Il pagamento si toglie dalla scheda. Lo storno sul POS o il bonifico vanno fatti a parte.</span></label>' +
+      '<button type="button" id="conf" class="rosso" disabled>Stampa l’annullo di ' + esc(d.numero_scontrino_fiscale) + ' · ' + eur(d.totale) + '</button>';
+    az.querySelectorAll('input').forEach(x => x.onchange = () => { $('conf').disabled = false; });
+    $('conf').onclick = () => { const cosa = az.querySelector('input:checked').value;
+      lavora($('conf'), 'Annullo…', async () => { const e = await S.annulla(_sb, d, cosa);
+        if (e.fatto) dice(S.VERDE, 'Annullato con il documento <b>' + esc(e.numero) + '</b>.');
+        else if (e.stampato === 'forse') dice(S.ROSSO, '<b>Guarda la cassa: l’annullo potrebbe essere uscito.</b><br>' + esc(e.testo) + '<br>Riapri questo scontrino dalla lista e segna com’è andata.');
+        else dice(S.ROSSO, '<b>Non è stato stampato niente.</b><br>' + esc(e.testo)); }); };
+  };
+}
+
+(async function(){
+  let s = null; try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
+  if (!s){ location.replace('login.html?next=' + encodeURIComponent('scontrini.html' + location.search)); return; }
+  await S.accesso(_sb);
+  if (!S.puo()){ stato('Gli scontrini li aprono solo Luca ed Enrico, con il loro accesso.', true); return; }
+  $('spento').hidden = S.ACCESO;
+  const d = new Date(), iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  $('al').value = iso(d); d.setDate(d.getDate() - 30); $('dal').value = iso(d);
+  $('aggiorna').onclick = carica; $('dal').onchange = $('al').onchange = carica; $('cerca').oninput = disegna;
+  $('tab').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-id]'); if (tr){ const x = righe.find(y => y.id === tr.dataset.id); if (x) apri(x); } });
+  await carica();
+  const id = new URLSearchParams(location.search).get('id');
+  if (id) try { const x = righe.find(y => y.id === id) || (await leggi(id))[0]; if (x) apri(x); } catch(e){}
+})();
+</script>
+</body>
+</html>

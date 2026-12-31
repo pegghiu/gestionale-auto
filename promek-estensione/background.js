@@ -1,3 +1,4 @@
+importScripts('cassa.js');
 // 1) Riceve la scheda dal gestionale, la tiene da parte e apre il modulo giusto di ProMEK.
 var PAGINE = {
   fattura: 'https://app.promekevolution.it/documenti-fiscali/nuovo-fattura',
@@ -119,6 +120,7 @@ async function cliCerca(c){
 
 chrome.runtime.onMessage.addListener(function(msg, sender, rispondi){
   if(!msg) return;
+  if(String(msg.type).indexOf('SCO_') === 0) return;                             // risponde il blocco 5, in fondo
   if(msg.type === 'PMK_DOC_CHIEDI' || msg.type === 'PMK_DOC_FATTO') return;      // risponde il blocco 4, in fondo
   // --- veicolo ---
   if(msg.type === 'VEI_APRI' && msg.job && sender.tab){
@@ -277,4 +279,25 @@ chrome.runtime.onMessage.addListener(function(msg, sender, rispondi){
   if(msg.type === 'PMK_DOC_CHIEDI'){ pmkPronti().then(function(pr){ rispondi({ pronti: pr }); pmkControlla(); }); return true; }
   pmkPronti().then(async function(pr){ pr = pr.filter(function(p){ return p.id !== msg.id; }); await metti('pmk_doc_pronti', pr.length ? pr : null); rispondi({ ok:true }); });
   return true;
+});
+
+// 5) Scontrini sulla cassa dell'officina (vedi cassa.js). sco_esiti = ultimi esiti, così una pagina chiusa a metà li ritrova.
+var SCO_MEMORIA = {
+  leggi: async function(k){ var m = (await prendi('sco_esiti')) || {}; return m[k] || null; },
+  scrivi: async function(k, v){
+    var m = (await prendi('sco_esiti')) || {}, limite = Date.now() - 60 * 86400000;
+    v.ts = v.ts || Date.now(); m[k] = v;
+    Object.keys(m).forEach(function(x){ if((m[x].ts || 0) < limite) delete m[x]; });
+    await metti('sco_esiti', m);
+  }
+};
+chrome.runtime.onMessage.addListener(function(msg, sender, rispondi){
+  if(!msg || String(msg.type).indexOf('SCO_') !== 0) return;
+  if(!sender.tab || String(sender.url || '').indexOf('https://pegghiu.github.io/gestionale-auto/') !== 0){ rispondi(null); return; }
+  var fine = function(p){ p.then(rispondi, function(e){ rispondi({ inviato:true, ok:false, errore:'Errore del collegamento: ' + (e && e.message || e) }); }); return true; };
+  if(msg.type === 'SCO_STATO') return fine(cassaStato());
+  if(msg.type === 'SCO_LEGGI') return fine(SCO_MEMORIA.leggi(msg.job && msg.job.chiave));
+  if(msg.type === 'SCO_EMETTI') return fine(cassaLavora('vendita', msg.job, SCO_MEMORIA));
+  if(msg.type === 'SCO_ANNULLA') return fine(cassaLavora('annullo', msg.job, SCO_MEMORIA));
+  rispondi(null);
 });

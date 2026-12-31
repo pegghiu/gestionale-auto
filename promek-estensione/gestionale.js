@@ -24,6 +24,13 @@
       });
     } catch(e){ if(t === 'STO_APRI') window.postMessage({ source:'pmk-ext', type:'STO_ESITO', ok:false }, location.origin); if(t === 'VEI_APRI') window.postMessage({ source:'pmk-ext', type:'VEI_ESITO', ok:false }, location.origin); }
   });
+  // scontrini sulla cassa dell'officina
+  window.addEventListener('message', function(ev){
+    if(ev.source !== window || !ev.data || ev.data.source !== 'pmk-gestionale' || ['SCO_STATO','SCO_EMETTI','SCO_ANNULLA','SCO_LEGGI'].indexOf(ev.data.type) < 0) return;
+    var id = ev.data.id, fine = function(r, perso){ window.postMessage({ source:'pmk-ext', type:'SCO_ESITO', id:id, r:r || null, perso:!!perso }, location.origin); };
+    try { chrome.runtime.sendMessage({ type:ev.data.type, job:ev.data.job }, function(r){ fine(r, chrome.runtime.lastError); }); }
+    catch(e){ fine({ inviato:false, pronta:false, errore:'Il collegamento è stato aggiornato: ricarica la pagina.' }); }
+  });
   // cliente nuovo: ricerca in ProMEK e apertura dell'inserimento
   window.addEventListener('message', function(ev){
     if(ev.source !== window || !ev.data || ev.data.source !== 'pmk-gestionale' || ['CLI_CERCA','CLI_APRI'].indexOf(ev.data.type) < 0) return;

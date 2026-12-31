@@ -199,6 +199,8 @@
     var corpo;
     if(collegato()){
       corpo =
+        // Scontrino diretto dalla cassa (31/12/2026): c'è solo da «Chiudi & Fattura» e solo se scontrino.js è acceso
+        (typeof scheda.scontrino === 'function' ? '<button type="button" id="pmkScontrino" style="padding:14px 16px;border:2px solid #1F7A35;background:#1F7A35;color:#FFF;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer">🧾 Scontrino<br><span style="font-size:12px;font-weight:600">esce subito dalla cassa, senza ProMEK</span></button>' : '') +
         '<div style="font-size:13px;font-weight:600">Che documento vuoi in ProMEK?</div>' +
         '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
         '<button type="button" data-tipo="dnf" data-sub="-" class="pmkBtn" style="flex:1 1 200px;padding:14px 12px;border:2px solid #1A1A1A;background:#FFF;color:#1A1A1A;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer">Documento non fiscale<br><span style="font-size:12px;font-weight:600;color:#706C65">con scontrino</span></button>' +
@@ -235,6 +237,8 @@
     document.body.appendChild(o);
     o.addEventListener('click', function(ev){ if(ev.target === o) chiudi(); });
     document.getElementById('pmkX').onclick = chiudi;
+    var bSco = document.getElementById('pmkScontrino');
+    if(bSco) bSco.onclick = function(){ chiudi(); scheda.scontrino(); };
 
     var bottoni = o.querySelectorAll('.pmkBtn');
     function blocca(si){ Array.prototype.forEach.call(bottoni, function(x){ x.disabled = si; x.style.opacity = si ? '.55' : '1'; }); }

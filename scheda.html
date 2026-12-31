@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261231b"></script>
+<script src="promek.js?v=20261231c"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -3784,6 +3784,7 @@ function pagAggiungi(){
 function pagTogli(i){
   const rip = SL.riepilogo_override, p = rip && Array.isArray(rip.pagamenti) && rip.pagamenti[i];
   if (!p) return;
+  if (p.sco) { toast('Questo pagamento ha lo scontrino ' + p.sco + ': si toglie annullando lo scontrino dalla lista scontrini', 'err'); return; }
   if (!confirm('Tolgo il pagamento di ' + fmt(p.importo) + ' del ' + _pagData(p.data) + '?')) return;
   rip.pagamenti.splice(i, 1);
   if (!rip.pagamenti.length) delete rip.pagamenti;
@@ -3801,7 +3802,7 @@ function pagMostra(){
   const dt = document.getElementById('pagData'); if (dt && !dt.value) dt.value = _pagOggi();
   document.getElementById('pagLista').innerHTML = p.lista.length ? p.lista.map((x, i) =>
     `<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #CFE8D8">
-       <span style="flex:1;min-width:0;line-height:1.3">${_pagData(x.data)} · ${PAG_METODI[x.metodo] || 'Altro'}${x.nota ? `<br><small style="color:var(--text-m);overflow-wrap:anywhere">${escapeHtml(x.nota)}</small>` : ''}</span>
+       <span style="flex:1;min-width:0;line-height:1.3">${_pagData(x.data)} · ${PAG_METODI[x.metodo] || 'Altro'}${x.sco ? `<br><small style="color:#1F7A35;font-weight:700">scontrino ${escapeHtml(x.sco)}</small>` : ''}${x.nota ? `<br><small style="color:var(--text-m);overflow-wrap:anywhere">${escapeHtml(x.nota)}</small>` : ''}</span>
        <b style="flex:none;white-space:nowrap">${fmt(parseFloat(x.importo) || 0)}</b>
        <button type="button" onclick="pagTogli(${i})" title="Cancella questo pagamento" aria-label="Cancella questo pagamento"
          style="flex:none;width:28px;height:28px;padding:0;border:1px solid #B82020;border-radius:6px;background:#FBE9E9;color:#B82020;font-size:15px;font-weight:800;line-height:1;cursor:pointer">✕</button>
@@ -7278,8 +7279,19 @@ function scriviSuPromek(poiLista){
     return SL.numero;
   };
   const avviso = div.fatturazione !== 'promek'
-    ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : '';
-  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', fatturaA:(SL.fattura_a&&SL.fattura_a.nome)||'', totale:SL._tot||0, cliente_paga:SL._diviso ? SL._diviso.cliente : null, avviso, prima, dopo: poiLista === true ? pmkAttesaAvvia : null });
+    ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : (((SL.riepilogo_override || {}).pagamenti || []).some(p => p.sco) ? 'Attenzione: questa scheda ha già scontrini fatti dalla cassa. Un documento con scontrino o una fattura da ProMEK farebbe risultare l’incasso due volte.' : '');
+  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', fatturaA:(SL.fattura_a&&SL.fattura_a.nome)||'', totale:SL._tot||0, cliente_paga:SL._diviso ? SL._diviso.cliente : null, avviso, prima, dopo: poiLista === true ? pmkAttesaAvvia : null, scontrino: poiLista === true && scontrinoPossibile(div) ? scontrinoDaScheda : null });
+}
+// Scontrino dalla cassa (31/12/2026): solo da «Chiudi & Fattura», solo schede che ammettono il suffisso R (officina).
+function scontrinoPossibile(div){
+  return !!window.ScontrinoUI && ScontrinoUI.visibile() && (div.tipi_ammessi || []).includes('R') && ['', 'R', 'CA', 'CAA', 'CAF', 'CP', 'G'].includes(SL.tipo || '');
+}
+function scontrinoDaScheda(){
+  ScontrinoUI.apri(_sb, SL.id, {
+    prima: async () => { clearTimeout(_salvaTimer); await salvaBozzaSilente(); if (SL._dirty) throw new Error('la scheda non si è salvata'); },
+    // qui la scheda è già a posto nel database (-R, oppure -CAA se era un acconto): la pagina non deve più salvare la sua copia vecchia
+    dopo: tipo => { clearTimeout(_salvaTimer); SL._loading = true; setTipoScheda(tipo); SL._dirty = false; setTimeout(() => { SL._dirty = false; window.location.href = 'schede.html'; }, 2500); }
+  });
 }
 function _dcPretty(x){ return x ? String(x).replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()) : ''; }
 function _dcStato(d){
@@ -7319,7 +7331,7 @@ async function caricaDocumentiCollegati(){
 function _dcRiga(d){
   const st = _dcStato(d);
   const sc = d.numero_scontrino_fiscale;
-  return `<a href="documento.html?id=${d.id}&_v=${Date.now()}" style="display:grid;grid-template-columns:118px 110px 88px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:var(--rs);margin-bottom:8px;text-decoration:none;color:inherit;background:#FFF">`+
+  return `<a href="${d.tipo === 'scontrino' && String(d.numero||'').startsWith('SC-') ? 'scontrini.html' : 'documento.html'}?id=${d.id}&_v=${Date.now()}" style="display:grid;grid-template-columns:118px 110px 88px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:var(--rs);margin-bottom:8px;text-decoration:none;color:inherit;background:#FFF">`+
     `<span style="font-family:monospace;font-weight:800;letter-spacing:.03em">${d.numero||'—'}</span>`+
     `<span style="font-size:12px;color:var(--text-m)">${_dcTipo(d.tipo)}</span>`+
     `<span style="font-size:12px;color:var(--text-m)">${_dcData(d.data)}</span>`+
@@ -7331,6 +7343,13 @@ function _dcRiga(d){
   `</a>`;
 }
 </script>
+
+<!-- Scontrino dalla cassa, da «Chiudi & Fattura». Interruttore: ACCESO in scontrino.js. -->
+<script src="scontrino.js?v=20261231c"></script>
+
+<!-- Fattura dal gestionale (Openapi): SPENTA, si vede solo con &fattura=prova nell'indirizzo. -->
+<script src="fattura-xml.js?v=20261231a"></script>
+<script src="fattura.js?v=20261231a"></script>
 
 <!-- Tasto "Conferma ore" (ore segnate / ore fatturate → rapporto di rendimento). Non togliere questa riga. -->
 <script src="conferma-ore.js?v=20261231"></script>
