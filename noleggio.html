@@ -82,7 +82,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .board{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow-x:auto;overflow-y:hidden;position:relative}
 /* ogni giorno è diviso in due mezze giornate: una riconsegna al mattino e un ritiro al pomeriggio stanno nello stesso giorno */
 .grid{display:grid;grid-template-columns:var(--carcol) repeat(calc(var(--days)*2),calc(var(--day)/2));min-width:max-content}
-.hcell{background:var(--surface);border-bottom:1px solid var(--line);text-align:center;padding:6px 0;font-size:.72rem;color:var(--muted);cursor:default}
+.hcell{background:var(--surface);border-bottom:1px solid var(--line);text-align:center;padding:6px 0;font-size:.72rem;color:var(--muted)}
 .hcell b{display:block;font-family:var(--display);font-size:1.05rem;color:var(--fg);font-variant-numeric:tabular-nums}
 .hcell.we{background:var(--weekend)}
 .hcell.today{background:var(--today-line);color:#fff;font-weight:700;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
@@ -185,6 +185,28 @@ details.box>summary{cursor:pointer;font-size:.9rem}
 .drv-head .btn{padding:3px 10px;font-size:.8rem;font-weight:400}
 .drv-row{display:grid;gap:8px}
 @media (max-width:460px){.drv-row{grid-template-columns:minmax(0,1fr)!important}}
+.pat{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:8px}
+.pat img{height:84px;width:auto;border:1px solid var(--line);border-radius:4px;display:block;background:#fff;cursor:zoom-in}
+.pat .btn{padding:4px 10px;font-size:.8rem}
+.doc-th{position:relative;display:inline-block}
+.doc-x{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;border:2px solid var(--surface);background:var(--danger);color:#fff;font-weight:700;font-size:15px;line-height:20px;padding:0;cursor:pointer}
+#formBook{position:relative}
+.ac{position:absolute;z-index:20;background:var(--surface);border:1px solid var(--accent);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.18);max-height:300px;overflow:auto;display:grid}
+.ac button{all:unset;display:grid;gap:1px;padding:7px 10px;cursor:pointer;border-bottom:1px solid var(--line);font-size:.86rem}
+.ac button:last-child{border-bottom:0}
+.ac button:hover{background:var(--surface-2)}
+.ac small{color:var(--muted);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac .src{font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);font-weight:600}
+.hcell{cursor:pointer}
+.hcell:hover b{text-decoration:underline}
+.day-sec{display:grid;gap:4px}
+.day-sec h3{margin:6px 0 2px;font-size:.95rem}
+.day-r{all:unset;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 6px;border-top:1px solid var(--line);cursor:pointer}
+.day-r:hover{background:var(--surface-2)}
+.day-r b{font-variant-numeric:tabular-nums}
+.fleet-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.fleet-row input[type=text],.fleet-row select{border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--fg);min-width:0}
+@media (max-width:640px){.fleet-row{grid-template-columns:54px minmax(0,1fr)}}
 .sum{display:grid;grid-template-columns:1fr auto;gap:2px 16px;font-variant-numeric:tabular-nums;max-width:320px;margin-left:auto}
 .sum b{font-size:1.1rem}
 .msg{font-size:.88rem;color:var(--st-out);font-weight:600}
@@ -202,6 +224,8 @@ details.box>summary{cursor:pointer;font-size:.9rem}
     <div class="actions">
       <a class="btn" href="index.html">← Gestionale</a>
       <a class="btn" href="noleggio-guida.html?vai=fast">Noleggio Fast</a>
+      <button class="btn" id="btnUndo" type="button" hidden></button>
+      <button class="btn" id="btnFleet" type="button">Flotta</button>
       <button class="btn" id="btnAggiorna" type="button">Aggiorna</button>
       <button class="btn primary" id="btnNew" type="button">+ Nuova prenotazione</button>
     </div>
@@ -253,6 +277,7 @@ details.box>summary{cursor:pointer;font-size:.9rem}
 
 <dialog id="dlgBook">
   <form id="formBook" method="dialog" novalidate>
+    <div class="ac" id="acList" hidden></div>
     <div class="dlg-head"><h2 id="dlgTitle">Prenotazione</h2><button class="btn" type="button" id="btnX" aria-label="Chiudi">✕</button></div>
     <div class="dlg-body">
       <div class="row">
@@ -346,6 +371,24 @@ details.box>summary{cursor:pointer;font-size:.9rem}
     </div>
   </form>
 </dialog>
+<dialog id="dlgDay">
+  <div class="dlg-head"><h2 id="dayTitle" style="text-transform:capitalize"></h2><button class="btn" type="button" id="dayClose" aria-label="Chiudi">✕</button></div>
+  <div class="dlg-body" id="dayBody"></div>
+</dialog>
+
+<dialog id="dlgFleet">
+  <form id="formFleet" method="dialog" novalidate>
+    <div class="dlg-head"><h2>Flotta</h2><button class="btn" type="button" id="fleetClose" aria-label="Chiudi">✕</button></div>
+    <div class="dlg-body">
+      <div class="altri">Una vettura tolta dal planner non si cancella: le sue prenotazioni restano. «Prenotabile online» servirà per il link dei clienti.</div>
+      <div id="fleetList"></div>
+      <div><button class="btn" type="button" id="fleetAdd">+ Aggiungi una vettura</button></div>
+      <div class="err" id="fleetErr" role="alert"></div>
+    </div>
+    <div class="dlg-foot"><span></span><button class="btn primary" type="submit">Salva la flotta</button></div>
+  </form>
+</dialog>
+
 <dialog id="dlgQuote">
   <form id="formQuote" method="dialog" novalidate>
     <div class="dlg-head"><h2>Preventivo</h2><button class="btn" type="button" id="qCancel" aria-label="Chiudi">✕</button></div>
@@ -444,7 +487,7 @@ const _pronto = new Promise(function(ok){
     return c;
   }
   const fromRow = r => ({id:r.id, carId:r.car_id, cliente:r.cliente||"", tipoCliente:r.tipo_cliente||"privato", tel:r.tel||"", tel2:r.tel2||"",
-    dal:r.dal, oraDal:r.ora_dal||"", al:r.al, oraAl:r.ora_al||"", stato:r.stato, origine:r.origine||"ufficio",
+    dal:r.dal, oraDal:r.ora_dal||"", al:r.al, oraAl:r.ora_al||"", stato:r.stato, origine:r.origine||"ufficio", vecchioId:r.vecchio_id||null,
     prezzo:r.prezzo, prezzoPer:r.prezzo_per||"", tariffa:r.tariffa||"", dati:r.dati||{}});
   async function carica(silenzioso){
     try{
@@ -593,7 +636,7 @@ const _pronto = new Promise(function(ok){
       const k=addDays(start,i), d=parse(k), wd=d.getUTCDay();
       const h=el("div","hcell"+(wd===0||wd===6?" we":"")+(k===TODAY?" today":""));
       h.append(d.toLocaleDateString("it-IT",{weekday:"short",timeZone:"UTC"}).replace(".",""), el("b",null,String(d.getUTCDate())));
-      h.style.gridRow="1"; h.style.gridColumn=(2+i*2)+" / span 2"; fr.append(h);
+      h.dataset.day=k; h.title="Apri la giornata"; h.style.gridRow="1"; h.style.gridColumn=(2+i*2)+" / span 2"; fr.append(h);
     }
     rows.forEach((c,ri)=>{
       const r=ri+2, car=el("div","car"); car.style.gridRow=r; car.style.gridColumn="1";
@@ -679,7 +722,7 @@ const _pronto = new Promise(function(ok){
       $("#fFranchigia").value=itNum(PAR.franchigia); applyTariffa();
     }
     $("#fPagamento").value=d.pagamento||"posticipato"; $("#fNote").value=d.note||"";
-    extraFill(b,d);
+    extraFill(b,d); caricaDoc(b);
     $("#dlgTitle").textContent = b ? "Prenotazione · "+(b.cliente||"") : "Nuova prenotazione";
     $("#btnDel").hidden=!b; $("#btnDel").textContent="Elimina"; $("#btnDel").classList.remove("solid");
     $("#btnSave").disabled=false; $("#btnSave").textContent="Salva";
@@ -738,6 +781,7 @@ const _pronto = new Promise(function(ok){
                         : await _sb.from("nol_prenotazioni").insert(row).select().single();
       if(r.error) throw r.error;
       const nb=fromRow(r.data), i=bookings.findIndex(x=>x.id===nb.id);
+      setUndo(editing ? "update" : "insert", editing || nb);
       if(i>=0) bookings[i]=nb; else bookings.push(nb);
       $("#dlgBook").close(); render(); toast("Prenotazione salvata");
     }catch(x){ err.textContent="Salvataggio non riuscito"+(x&&x.message?" ("+x.message+")":"")+". Riprova."; }
@@ -749,6 +793,7 @@ const _pronto = new Promise(function(ok){
     b.disabled=true;
     try{
       const r=await _sb.from("nol_prenotazioni").delete().eq("id",editing.id); if(r.error) throw r.error;
+      setUndo("delete", editing);
       bookings=bookings.filter(x=>x.id!==editing.id); $("#dlgBook").close(); render(); toast("Prenotazione eliminata");
     }catch(x){ err.textContent="Eliminazione non riuscita"+(x&&x.message?" ("+x.message+")":"")+"."; }
     finally{ b.disabled=false; }
@@ -757,7 +802,8 @@ const _pronto = new Promise(function(ok){
   // ---------- comandi ----------
   $("#grid").addEventListener("click",e=>{
     const bar=e.target.closest(".bar"); if(bar){ const b=bookings.find(x=>x.id===bar.dataset.id); if(b) openBook(b); return; }
-    const c=e.target.closest(".cell"); if(c) openBook(null,{carId:c.dataset.car, dal:c.dataset.day});
+    const c=e.target.closest(".cell"); if(c){ openBook(null,{carId:c.dataset.car, dal:c.dataset.day}); return; }
+    const h=e.target.closest(".hcell[data-day]"); if(h) openDay(h.dataset.day);
   });
   [["#agRitiri"],["#agRiconsegne"]].forEach(([s])=>$(s).addEventListener("click",e=>{ const li=e.target.closest("li[data-id]"); if(!li) return; const b=bookings.find(x=>x.id===li.dataset.id); if(b) openBook(b); }));
   $("#btnNew").addEventListener("click",()=>{ if(caricato) openBook(null,{}); });
@@ -833,6 +879,7 @@ const _pronto = new Promise(function(ok){
       const oggi=TODAY; if(d.patenteScad && d.patenteScad<oggi) info.push("ATTENZIONE: patente scaduta il "+itDate(d.patenteScad));
       if(d.docScad && d.docScad<oggi) info.push("ATTENZIONE: documento d'identità scaduto il "+itDate(d.docScad));
       if(info.length) card.append(el("div","altri",info.join(" · ")));
+      const pat=el("div","pat"); pat.id="pat"+i; card.append(pat);
       box.append(card);
     });
     const pieni=w_drv.filter(d=>d.nome||d.cf||d.patente).length;
@@ -1187,6 +1234,9 @@ const _pronto = new Promise(function(ok){
       kmRiconsegna: kmIn==null ? "" : Number(kmIn).toLocaleString("it-IT"), carbRiconsegna:$("#fFuelIn").value,
       oraRiconsegna: reso ? $("#fOraAl").value : "", giornoRiconsegna: reso ? itDate($("#fAl").value) : ""
     };
+    // foto dei documenti: quelle caricate qui e quelle arrivate dal link del cliente
+    if(editing){ if(await docDaLink(editing.id)) await caricaDoc(editing); }
+    drivers.forEach((x,i)=>{ x.docParts=docs.filter(q=>q.conducente===i).map(docUrl); });
     const [logo, modulo] = await Promise.all([imgData("logo-paghera.jpg"), imgData("modulo-punti.jpg")]);
     let blob;
     try{ blob = buildContract(window.jspdf.jsPDF, d, logo, modulo).output("blob"); }
@@ -1404,6 +1454,7 @@ const _pronto = new Promise(function(ok){
       const r=await _sb.rpc("nol_dati_in_prenotazione",{p_id:editing.id}); if(r.error) throw r.error;
       const st=(r.data||{}).stato;
       if(st==="ricevuti"){
+        await docDaLink(editing.id);
         const q=await _sb.from("nol_prenotazioni").select("*").eq("id",editing.id).single(); if(q.error) throw q.error;
         const nb=fromRow(q.data), i=bookings.findIndex(x=>x.id===nb.id); if(i>=0) bookings[i]=nb;
         $("#dlgBook").close(); render(); openBook(nb); toast("Dati del cliente arrivati e copiati nel conducente: controllali");
@@ -1461,6 +1512,210 @@ const _pronto = new Promise(function(ok){
       const nb=fromRow(r.data), i=bookings.findIndex(x=>x.id===nb.id); if(i>=0) bookings[i]=nb;
       render(); toast("Scadenza segnata come fatta");
     }catch(x){ bt.disabled=false; toast("Non riuscito"+(x&&x.message?": "+x.message:"")); }
+  });
+
+  // =====================================================================================
+  // 31/12/2026 (seconda parte): foto dei documenti, ricerca del cliente, finestra del giorno, flotta, annulla
+  // =====================================================================================
+  const toRow = b => ({car_id:b.carId, cliente:b.cliente, tipo_cliente:b.tipoCliente, tel:b.tel||null, tel2:b.tel2||null, dal:b.dal, ora_dal:b.oraDal||null, al:b.al, ora_al:b.oraAl||null,
+    stato:b.stato, prezzo:b.prezzo, prezzo_per:b.prezzoPer||null, tariffa:b.tariffa||null, dati:b.dati||{}});
+
+  // ---------- foto dei documenti (tabella nol_documenti: restano con la prenotazione) ----------
+  let docs=[], docsOk=false;
+  const docUrl = d => /^data:/.test(d.b64) ? d.b64 : "data:image/jpeg;base64,"+d.b64;
+  const TIPO_DOC = {patente_fronte:"Patente fronte", patente_retro:"Patente retro", ci_fronte:"Documento fronte", ci_retro:"Documento retro"};
+  async function caricaDoc(b){
+    docs=[]; docsOk=false; w_drv.forEach((_,i)=>refreshDocs(i));
+    if(!b) return;
+    try{
+      const r=await _sb.from("nol_documenti").select("id,conducente,tipo,b64").eq("prenotazione_id",b.id).order("creato_il"); if(r.error) throw r.error;
+      if(!editing || editing.id!==b.id) return;
+      docs=r.data||[]; docsOk=true;
+    }catch(x){ docsOk=false; }
+    w_drv.forEach((_,i)=>refreshDocs(i));
+  }
+  function refreshDocs(i){
+    const box=$("#pat"+i); if(!box) return; box.replaceChildren();
+    const miei=docs.filter(d=>d.conducente===i);
+    miei.forEach(d=>{
+      const th=el("span","doc-th"), im=document.createElement("img"); im.src=docUrl(d); im.alt=TIPO_DOC[d.tipo]||"Documento"; im.title=im.alt+" · clic per ingrandire"; im.dataset.zoom=d.id;
+      const x=el("button","doc-x","×"); x.type="button"; x.dataset.docrm=d.id; x.title="Togli questa foto";
+      th.append(im,x); box.append(th);
+    });
+    const info=el("span","altri");
+    if(!editing) info.textContent="Per caricare le foto dei documenti salva prima la prenotazione.";
+    else if(!docsOk) info.textContent="";
+    else {
+      const lab=el("label","btn","Carica foto dei documenti"), inp=document.createElement("input"); inp.type="file"; inp.accept="image/*"; inp.multiple=true; inp.hidden=true; inp.dataset.doc=i; lab.append(inp);
+      box.append(lab); info.textContent = miei.length ? miei.length+(miei.length===1?" foto":" foto")+": entrano nel contratto" : "Patente e documento d'identità, fronte e retro";
+    }
+    box.append(info);
+  }
+  async function shrink(file){
+    const url=URL.createObjectURL(file);
+    try{
+      const img=await new Promise((ok,ko)=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=()=>ko(new Error("non è un'immagine leggibile")); im.src=url; });
+      const k=Math.min(1, 1600/Math.max(img.width,img.height));
+      const c=document.createElement("canvas"); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
+      const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
+      return c.toDataURL("image/jpeg",0.85);
+    } finally { URL.revokeObjectURL(url); }
+  }
+  $("#drvList").addEventListener("change", async e=>{
+    const inp=e.target.closest("input[data-doc]"); if(!inp || !inp.files || !inp.files.length || !editing) return;
+    const i=+inp.dataset.doc, files=[...inp.files]; let ok=0, ko="";
+    toast("Carico "+files.length+(files.length===1?" foto…":" foto…"));
+    for(const f of files){
+      try{
+        const b64=await shrink(f);
+        const r=await _sb.from("nol_documenti").insert({prenotazione_id:editing.id, conducente:i, tipo:null, b64, creato_da:_utente||null}).select("id,conducente,tipo,b64").single(); if(r.error) throw r.error;
+        docs.push(r.data); ok++;
+      }catch(x){ ko=f.name+": "+(x&&x.message||"errore"); }
+    }
+    inp.value=""; refreshDocs(i);
+    toast(ko ? (ok?ok+" caricate. ":"")+"Non riuscita: "+ko+". Usa una foto JPG o PNG." : ok+(ok===1?" foto caricata":" foto caricate"));
+  });
+  $("#drvList").addEventListener("click", async e=>{
+    const x=e.target.closest("button[data-docrm]"), z=e.target.closest("img[data-zoom]");
+    if(z){ const w=window.open("about:blank","_blank"); if(w){ const im=w.document.createElement("img"); im.src=z.src; im.style.maxWidth="100%"; w.document.body.append(im); w.document.title=z.alt; } return; }
+    if(!x) return;
+    if(x.dataset.sicuro!=="1"){ x.dataset.sicuro="1"; x.textContent="?"; x.title="Premi ancora per togliere la foto"; setTimeout(()=>{ x.dataset.sicuro=""; x.textContent="×"; },4000); return; }
+    try{
+      const r=await _sb.from("nol_documenti").delete().eq("id",x.dataset.docrm); if(r.error) throw r.error;
+      const d=docs.find(q=>q.id===x.dataset.docrm); docs=docs.filter(q=>q.id!==x.dataset.docrm); if(d) refreshDocs(d.conducente); toast("Foto tolta");
+    }catch(err){ toast("Non riuscito"+(err&&err.message?": "+err.message:"")); }
+  });
+  async function docDaLink(id){ try{ const r=await _sb.rpc("nol_documenti_da_link",{p_id:id}); return r.error ? 0 : (r.data||0); }catch(x){ return 0; } }
+
+  // ---------- ricerca del cliente mentre si scrive (clienti già noleggiati + anagrafica dell'officina) ----------
+  let acT=null, acN=0, acItems=[];
+  const acBox=$("#acList");
+  function acHide(){ acBox.hidden=true; acItems=[]; }
+  function acShow(items){
+    acItems=items; acBox.replaceChildren();
+    if(!items.length){ acHide(); return; }
+    items.forEach((it,i)=>{
+      const b=el("button"); b.type="button"; b.dataset.i=i;
+      b.append(el("span","src",it.src==="nol"?"Già noleggiato":"Anagrafica clienti"), el("span",null,it.nome), el("small",null,it.sotto));
+      acBox.append(b);
+    });
+    const fr=$("#formBook").getBoundingClientRect(), ir=$("#fCliente").getBoundingClientRect();
+    acBox.style.top=(ir.bottom-fr.top+2)+"px"; acBox.style.left=(ir.left-fr.left)+"px"; acBox.style.width=Math.max(ir.width,320)+"px"; acBox.hidden=false;
+  }
+  async function acCerca(q){
+    const n=++acN, toks=norm(q).split(/\s+/).filter(Boolean), out=[], visti=new Set();
+    // già noleggiati: la prenotazione più recente di ogni cliente
+    bookings.slice().sort((a,b)=>b.dal.localeCompare(a.dal)).forEach(b=>{
+      const d=b.dati||{}, c0=(d.conducenti||[])[0]||{}, h=norm([b.cliente,b.tel,b.tel2,c0.nome,c0.cf,d.piva].filter(Boolean).join(" "));
+      const k=norm(b.cliente); if(!k || visti.has(k) || !toks.every(t=>h.includes(t)) || (editing && b.id===editing.id)) return;
+      visti.add(k); out.push({src:"nol", nome:b.cliente, sotto:[c0.cf||d.piva, b.tel, "ultimo noleggio "+fmtShort(b.dal)+"/"+b.dal.slice(0,4)].filter(Boolean).join(" · "), b});
+    });
+    acShow(out.slice(0,5));
+    try{
+      const safe=q.replace(/[%,()*]/g," ").trim(); if(safe.length<3) return;
+      const r=await _sb.from("clienti").select("id,ragione_sociale,tipo,piva,cf,codice_sdi,pec,indirizzo,cap,comune,provincia,telefono,cellulare,email").ilike("ragione_sociale","%"+safe.split(/\s+/).join("%")+"%").limit(6);
+      if(n!==acN || r.error) return;
+      (r.data||[]).forEach(c=>{ const k=norm(c.ragione_sociale); if(visti.has(k)) return; visti.add(k);
+        out.push({src:"cli", nome:c.ragione_sociale, sotto:[c.cf||c.piva, c.cellulare||c.telefono, c.comune].filter(Boolean).join(" · "), c}); });
+      if(document.activeElement===$("#fCliente")) acShow(out.slice(0,8));
+    }catch(x){}
+  }
+  $("#fCliente").addEventListener("input",()=>{ clearTimeout(acT); const q=$("#fCliente").value.trim(); if(q.length<3){ acHide(); return; } acT=setTimeout(()=>acCerca(q),200); });
+  $("#fCliente").addEventListener("blur",()=>setTimeout(acHide,180));
+  $("#fCliente").addEventListener("keydown",e=>{ if(e.key==="Escape" && !acBox.hidden){ e.preventDefault(); e.stopPropagation(); acHide(); } });
+  acBox.addEventListener("mousedown",e=>e.preventDefault());
+  acBox.addEventListener("click",e=>{
+    const bt=e.target.closest("button[data-i]"); if(!bt) return; const it=acItems[+bt.dataset.i]; acHide(); if(!it) return;
+    const set=(q,v)=>{ $(q).value=v||""; };
+    if(it.src==="nol"){
+      const b=it.b, d=b.dati||{}; setTipo(b.tipoCliente); set("#fCliente",b.cliente); set("#fTel",b.tel); set("#fTel2",b.tel2);
+      set("#fPiva",d.piva); set("#fCfAz",d.cfAzienda); set("#fSede",d.sede); set("#fSdi",d.sdi);
+      // i dati di chi guida si copiano, le foto dei documenti no (restano nella prenotazione di prima)
+      renderDrivers((d.conducenti||[]).map(c=>{ const k=Object.assign({},c); delete k.patImg; delete k.altriDoc; delete k._rub; delete k._removed; return k; }));
+    } else {
+      const c=it.c, az=c.tipo==="b2b" || (!!c.piva && !(c.cf && c.cf.length===16)); setTipo(az?"azienda":"privato");
+      set("#fCliente",c.ragione_sociale); set("#fTel",c.cellulare||c.telefono); set("#fTel2",c.cellulare&&c.telefono&&c.telefono!==c.cellulare?c.telefono:"");
+      const sede=[c.indirizzo,[c.cap,c.comune].filter(Boolean).join(" ")+(c.provincia?" ("+c.provincia+")":"")].filter(x=>x&&x.trim()).join(", ");
+      if(az){ set("#fPiva",c.piva); set("#fCfAz",c.cf||c.piva); set("#fSede",sede); set("#fSdi",c.codice_sdi||c.pec); renderDrivers([]); }
+      else renderDrivers([{nome:c.ragione_sociale, tel:c.cellulare||c.telefono||"", cf:(c.cf||"").toUpperCase(), resVia:c.indirizzo||"", resComune:c.comune||"", resProv:(c.provincia||"").toUpperCase(), resCap:c.cap||""}].map(o=>{ Object.keys(o).forEach(k=>{ if(!o[k]) delete o[k]; }); return o; }));
+    }
+    w_drv.forEach((_,i)=>refreshDocs(i)); $("#contrBox").open=true; toast("Dati del cliente compilati: controllali");
+  });
+
+  // ---------- finestra del giorno ----------
+  function openDay(k){
+    const body=$("#dayBody"); body.replaceChildren(); $("#dayTitle").textContent=parse(k).toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+    const att=bookings.filter(b=>b.stato!=="chiusa"), sez=(tit,list,riga)=>{
+      const s=el("div","day-sec"); s.append(el("h3",null,tit+" · "+list.length)); if(!list.length) s.append(el("div","altri","Nessuno")); list.forEach(x=>s.append(riga(x))); body.append(s); };
+    const rigaB=(b,ora)=>{ const v=vehOf(b), r=el("button","day-r"); r.type="button"; r.dataset.id=b.id;
+      r.append(el("b",null,(ora||"")+" "), el("span",null,b.cliente+" · "+[v.modello,v.targa].filter(Boolean).join(" ")), el("span","pill s-"+b.stato,STATI[b.stato])); return r; };
+    sez("Ritiri", bookings.filter(b=>b.dal===k).sort((a,b)=>(a.oraDal||"").localeCompare(b.oraDal||"")), b=>rigaB(b,b.oraDal));
+    sez("Riconsegne", bookings.filter(b=>b.al===k).sort((a,b)=>(a.oraAl||"").localeCompare(b.oraAl||"")), b=>rigaB(b,b.oraAl));
+    const occ=new Set(att.filter(b=>b.dal<=k && b.al>=k).map(b=>b.carId));
+    sez("Vetture libere tutto il giorno", fleet().filter(c=>!occ.has(c.id)), c=>{ const r=el("button","day-r"); r.type="button"; r.dataset.car=c.id; r.dataset.day=k; r.append(el("b",null,"+ "), el("span",null,c.modello+(c.targa?" · "+c.targa:"")), el("span","altri","prenota")); return r; });
+    $("#dlgDay").showModal();
+  }
+  $("#dayBody").addEventListener("click",e=>{
+    const r=e.target.closest(".day-r"); if(!r) return; $("#dlgDay").close();
+    if(r.dataset.id){ const b=bookings.find(x=>x.id===r.dataset.id); if(b) openBook(b); } else openBook(null,{carId:r.dataset.car, dal:r.dataset.day});
+  });
+  $("#dayClose").addEventListener("click",()=>$("#dlgDay").close());
+
+  // ---------- gestione della flotta ----------
+  let flotta=[];
+  async function openFleet(){
+    $("#fleetErr").textContent="";
+    try{ const r=await _sb.from("nol_flotta").select("*").order("ord"); if(r.error) throw r.error; flotta=(r.data||[]).filter(c=>!c.riga_extra); }
+    catch(x){ toast("Non riesco a leggere la flotta"); return; }
+    renderFleet(); $("#dlgFleet").showModal();
+  }
+  function renderFleet(){
+    const box=$("#fleetList"); box.replaceChildren();
+    flotta.forEach((c,i)=>{
+      const r=el("div","fleet-row"); r.dataset.i=i;
+      const inp=(k,ph,st)=>{ const e=document.createElement("input"); e.type="text"; e.value=c[k]==null?"":c[k]; e.placeholder=ph; e.dataset.k=k; e.autocomplete="off"; if(st) e.style.cssText=st; return e; };
+      const sel=document.createElement("select"); sel.dataset.k="categoria"; [["","—"],["base","Base"],["top","Top"],["van","Furgone"],["bus","Pulmino"]].forEach(([v,t])=>{ const o=el("option",null,t); o.value=v; sel.append(o); }); sel.value=c.categoria||"";
+      const chk=(k,t)=>{ const l=el("label","chk"), e=document.createElement("input"); e.type="checkbox"; e.checked=!!c[k]; e.dataset.k=k; l.append(e, el("span",null,t)); return l; };
+      r.append(inp("ord","N.","width:54px"), inp("modello","Modello"), inp("targa","Targa","width:110px;text-transform:uppercase"), sel, chk("attiva","nel planner"), chk("online","prenotabile online"));
+      box.append(r);
+    });
+  }
+  $("#fleetAdd").addEventListener("click",()=>{
+    leggiFleet(); let n=0; flotta.forEach(c=>{ const m=/^car(\d+)$/.exec(c.id); if(m) n=Math.max(n,+m[1]); });
+    flotta.push({id:"car"+pad(n+1), _nuova:true, ord:Math.max(0,...flotta.map(c=>+c.ord||0))+1, modello:"", targa:"", categoria:"base", attiva:true, online:true, riga_extra:false});
+    renderFleet(); const l=$("#fleetList").lastElementChild; if(l) l.querySelector('[data-k="modello"]').focus();
+  });
+  function leggiFleet(){
+    document.querySelectorAll("#fleetList .fleet-row").forEach(r=>{ const c=flotta[+r.dataset.i]; r.querySelectorAll("[data-k]").forEach(e=>{ const k=e.dataset.k;
+      c[k] = e.type==="checkbox" ? e.checked : k==="ord" ? (parseInt(e.value,10)||0) : k==="targa" ? (e.value.replace(/\s/g,"").toUpperCase()||null) : k==="categoria" ? (e.value||null) : e.value.trim(); }); });
+  }
+  $("#formFleet").addEventListener("submit", async e=>{
+    e.preventDefault(); const err=$("#fleetErr"); err.textContent=""; leggiFleet();
+    if(flotta.some(c=>!c.modello)){ err.textContent="Scrivi il modello di ogni vettura."; return; }
+    const tg=flotta.map(c=>c.targa).filter(Boolean); if(new Set(tg).size!==tg.length){ err.textContent="Due vetture hanno la stessa targa."; return; }
+    try{
+      const righe=flotta.map(c=>({id:c.id, ord:c.ord, modello:c.modello, targa:c.targa, categoria:c.categoria, attiva:c.attiva, online:c.online, riga_extra:false}));
+      const r=await _sb.from("nol_flotta").upsert(righe); if(r.error) throw r.error;
+      $("#dlgFleet").close(); await carica(); toast("Flotta aggiornata");
+    }catch(x){ err.textContent="Salvataggio non riuscito"+(x&&x.message?" ("+x.message+")":"")+"."; }
+  });
+  $("#fleetClose").addEventListener("click",()=>$("#dlgFleet").close());
+  $("#btnFleet").addEventListener("click",openFleet);
+
+  // ---------- annulla l'ultima modifica ----------
+  let ultima=null;
+  function setUndo(tipo, b){ ultima={tipo, b:Object.assign({}, b, {dati:JSON.parse(JSON.stringify(b.dati||{}))})}; const bt=$("#btnUndo"); bt.hidden=false; bt.textContent="↶ Annulla: "+(tipo==="insert"?"nuova prenotazione":tipo==="delete"?"eliminazione":"modifica")+" di "+(b.cliente||""); }
+  $("#btnUndo").addEventListener("click", async ()=>{
+    const u=ultima; if(!u) return; const bt=$("#btnUndo"); bt.disabled=true;
+    try{
+      let r;
+      if(u.tipo==="insert") r=await _sb.from("nol_prenotazioni").delete().eq("id",u.b.id);
+      else if(u.tipo==="delete") r=await _sb.from("nol_prenotazioni").insert(Object.assign(toRow(u.b),{id:u.b.id, vecchio_id:u.b.vecchioId||null, origine:u.b.origine||"ufficio"}));
+      else r=await _sb.from("nol_prenotazioni").update(toRow(u.b)).eq("id",u.b.id);
+      if(r.error) throw r.error;
+      ultima=null; bt.hidden=true; await carica(); toast("Ultima modifica annullata");
+    }catch(x){ toast("Annullamento non riuscito"+(x&&x.message?": "+x.message:"")); }
+    finally{ bt.disabled=false; }
   });
 
   _pronto.then(()=>carica());

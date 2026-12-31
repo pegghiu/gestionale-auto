@@ -124,7 +124,10 @@
       $('co-ok').disabled = false;
       if (s.error){ avviso('Conferma non salvata: ' + (s.error.message || 'errore'), 'err'); return; }
       conferma = s.data; etichetta(); chiudi();
-      avviso(d > 0 ? 'Ore confermate: ' + h(d) + ' h in più segnate, nel rapporto di rendimento.' : 'Ore confermate.', 'ok');
+      // Gianluca, 31/12/2026: le ore confermate diventano le ore della riga MANODOPERA del riepilogo (importo = ore × tariffa)
+      let agg = false;
+      try { if (typeof modRiepilogo === 'function' && (rip == null || rip !== f)){ modRiepilogo('md', 'ore', f); agg = true; } } catch(e){ console.warn('conferma ore → riepilogo:', e); }
+      avviso((agg ? 'Manodopera della scheda portata a ' + h(f) + ' h. ' : '') + (d > 0 ? 'Ore confermate: ' + h(d) + ' h in più segnate, nel rapporto di rendimento.' : 'Ore confermate.'), 'ok');
     });
     $('co-fatt').focus(); $('co-fatt').select();
   });
