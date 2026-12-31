@@ -207,6 +207,13 @@ details.box>summary{cursor:pointer;font-size:.9rem}
 .fleet-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
 .fleet-row input[type=text],.fleet-row select{border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--fg);min-width:0}
 @media (max-width:640px){.fleet-row{grid-template-columns:54px minmax(0,1fr)}}
+/* gruppi colorati della prenotazione: cliente, veicolo, tariffa, pagamento, documenti */
+.grp{--gc:var(--accent);border:1px solid color-mix(in srgb,var(--gc) 35%,var(--line));border-left:6px solid var(--gc);border-radius:8px;padding:12px 14px;display:grid;gap:10px;background:color-mix(in srgb,var(--gc) 7%,var(--surface));min-width:0}
+.grp>h3{margin:0;font-family:var(--display);font-size:1.2rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gc)}
+.g-cli{--gc:#1d5e8c}.g-vei{--gc:#2e7d55}.g-tar{--gc:#b07812}.g-pag{--gc:#7a3fa6}.g-doc{--gc:#5b6876}
+@media (prefers-color-scheme: dark){.g-cli{--gc:#5aa3d6}.g-vei{--gc:#3c9a6a}.g-tar{--gc:#c48a20}.g-pag{--gc:#a875d4}.g-doc{--gc:#97a4b2}}
+.grp details.box{background:var(--surface)}
+.g-pag .row:not(.r2){grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .pag-r{display:grid;grid-template-columns:90px 110px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .pag-r .btn{padding:3px 10px;font-size:.8rem}
 .sum{display:grid;grid-template-columns:1fr auto;gap:2px 16px;font-variant-numeric:tabular-nums;max-width:320px;margin-left:auto}
@@ -283,16 +290,8 @@ details.box>summary{cursor:pointer;font-size:.9rem}
     <div class="ac" id="acList" hidden></div>
     <div class="dlg-head"><h2 id="dlgTitle">Prenotazione</h2><button class="btn" type="button" id="btnX" aria-label="Chiudi">✕</button></div>
     <div class="dlg-body">
-      <div class="row">
-        <label class="f">Vettura<select id="fCar"></select></label>
-        <label class="f">Stato<select id="fStato">
-          <option value="opzione">Opzione</option><option value="confermata">Confermata</option>
-          <option value="ritirata">Ritirata</option><option value="chiusa">Chiusa</option></select></label>
-      </div>
-      <div class="row" id="extraBox" hidden>
-        <label class="f">Veicolo della riga extra (modello)<input id="fVModello" type="text" autocomplete="off"></label>
-        <label class="f">Targa<input id="fVTarga" type="text" autocomplete="off" style="text-transform:uppercase"></label>
-      </div>
+      <section class="grp g-cli">
+        <h3>Dati cliente</h3>
       <div class="seg" role="radiogroup" aria-label="Tipo di cliente">
         <label><input type="radio" name="tipo" id="tPriv" value="privato" checked>Privato</label>
         <label><input type="radio" name="tipo" id="tAz" value="azienda">Azienda</label>
@@ -308,13 +307,38 @@ details.box>summary{cursor:pointer;font-size:.9rem}
         <label class="f">Sede<input id="fSede" type="text" autocomplete="off"></label>
         <label class="f">SDI / PEC<input id="fSdi" type="text" autocomplete="off"></label>
       </div>
+      <details class="box" id="contrBox">
+        <summary><b>Conducenti</b> <span class="altri" id="drvCount"></span></summary>
+        <div class="drv-list" id="drvList"></div>
+        <div><button class="btn" type="button" id="btnAddDrv">+ Aggiungi un conducente</button></div>
+      </details>
+      </section>
+      <section class="grp g-vei">
+        <h3>Veicolo: ritiro e riconsegna</h3>
+      <div class="row">
+        <label class="f">Vettura<select id="fCar"></select></label>
+        <label class="f">Stato<select id="fStato">
+          <option value="opzione">Opzione</option><option value="confermata">Confermata</option>
+          <option value="ritirata">Ritirata</option><option value="chiusa">Chiusa</option></select></label>
+      </div>
+      <div class="row" id="extraBox" hidden>
+        <label class="f">Veicolo della riga extra (modello)<input id="fVModello" type="text" autocomplete="off"></label>
+        <label class="f">Targa<input id="fVTarga" type="text" autocomplete="off" style="text-transform:uppercase"></label>
+      </div>
       <div class="row">
         <label class="f">Ritiro<input id="fDal" type="date"></label>
         <label class="f">Ora<input id="fOraDal" type="time"></label>
         <label class="f">Riconsegna<input id="fAl" type="date"></label>
         <label class="f">Ora<input id="fOraAl" type="time"></label>
       </div>
-      <div class="box">
+        <div class="row">
+          <label class="f">Km al ritiro<input id="fKmOut" type="text" inputmode="numeric" autocomplete="off"></label>
+          <label class="f">Carburante al ritiro<select id="fFuelOut"></select></label>
+          <label class="f">Km alla riconsegna<input id="fKmIn" type="text" inputmode="numeric" autocomplete="off"></label>
+          <label class="f">Carburante alla riconsegna<select id="fFuelIn"></select></label>
+        </div>
+      </section>
+      <section class="grp g-tar">
         <h3>Tariffa</h3>
         <label class="f">Listino<select id="fTariffa"></select></label>
         <div class="row" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:start">
@@ -332,11 +356,12 @@ details.box>summary{cursor:pointer;font-size:.9rem}
           <label class="f">Km extra (€/km IVA compresa)<input id="fKmExtra" type="text" inputmode="decimal" autocomplete="off"></label>
           <label class="f">Franchigia (€)<input id="fFranchigia" type="text" inputmode="decimal" autocomplete="off"></label>
           <label class="f">Pagamento<select id="fPagamento"><option value="posticipato">Posticipato</option><option value="anticipato">Anticipato</option></select></label>
+          <label class="f">Giorno del mese per la fattura (noleggi mensili)<input id="fGiornoScad" type="text" inputmode="numeric" autocomplete="off" placeholder="come il ritiro"></label>
         </div>
         <div class="stima" id="stima"></div>
-      </div>
-      <div class="box">
-        <h3>Importo in più e pagamenti</h3>
+      </section>
+      <section class="grp g-pag">
+        <h3>Pagamento</h3>
         <div class="row r2">
           <label class="f">Importo in più: per cosa<input id="fExDesc" type="text" list="exList" autocomplete="off" placeholder="es. Contributo mancato rifornimento"></label>
           <label class="f">Importo (IVA compresa)<input id="fExImp" type="text" inputmode="decimal" autocomplete="off"></label>
@@ -353,24 +378,12 @@ details.box>summary{cursor:pointer;font-size:.9rem}
         </div>
         <div class="stima" id="pagSum"></div>
         <div><button class="btn" type="button" id="pArr" hidden></button></div>
-      </div>
-      <details class="box" id="contrBox">
-        <summary><b>Conducenti</b> <span class="altri" id="drvCount"></span></summary>
-        <div class="drv-list" id="drvList"></div>
-        <div><button class="btn" type="button" id="btnAddDrv">+ Aggiungi un conducente</button></div>
-      </details>
-      <div class="box">
-        <h3>Ritiro, riconsegna e documenti</h3>
-        <div class="row">
-          <label class="f">Km al ritiro<input id="fKmOut" type="text" inputmode="numeric" autocomplete="off"></label>
-          <label class="f">Carburante al ritiro<select id="fFuelOut"></select></label>
-          <label class="f">Km alla riconsegna<input id="fKmIn" type="text" inputmode="numeric" autocomplete="off"></label>
-          <label class="f">Carburante alla riconsegna<select id="fFuelIn"></select></label>
-        </div>
+      </section>
+      <section class="grp g-doc">
+        <h3>Documenti</h3>
         <div class="row">
           <label class="f">Lettera di noleggio N.<input id="fNr" type="text" autocomplete="off" placeholder="si scrive da sola con il contratto"></label>
           <label class="f">Preventivo N.<input id="fNrPrev" type="text" autocomplete="off"></label>
-          <label class="f">Giorno del mese per la fattura (noleggi mensili)<input id="fGiornoScad" type="text" inputmode="numeric" autocomplete="off" placeholder="come il ritiro"></label>
         </div>
         <div class="actions">
           <button class="btn" type="button" id="btnContract">Contratto PDF</button>
@@ -379,7 +392,7 @@ details.box>summary{cursor:pointer;font-size:.9rem}
           <button class="btn" type="button" id="btnCli">Link dati cliente</button>
           <button class="btn" type="button" id="btnCliChk">Sono arrivati i dati?</button>
         </div>
-      </div>
+      </section>
       <label class="f">Note<textarea id="fNote"></textarea></label>
       <div class="altri" id="altri"></div>
       <div class="err" id="bookErr" role="alert"></div>
