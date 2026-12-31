@@ -608,7 +608,7 @@ const _pronto = new Promise(function(ok){
     inp.style.cssText = 'width:120px;min-height:44px;border:1.5px solid var(--border);border-radius:8px;padding:0 10px;font-size:17px;background:#FFF';
     const riga1 = el('div'), si = el('button', 'btn verde', 'Sì, aggiungi al conto'), no = el('button', 'btn sec', 'No, non addebitare'), msg = el('div');
     si.type = no.type = 'button'; riga1.style.cssText = 'display:flex;align-items:center;gap:8px;margin:10px 0;font-weight:700'; riga1.append('Importo ', inp, ' €');
-    box.append(el('b', null, 'Attenzione'), el('div', null, testo), riga1, si, el('div', null, ' '), no, msg);
+    box.append(el('b', null, 'Attenzione'), el('div', null, testo), riga1, si, no, msg); no.style.marginTop = '8px'; msg.style.marginTop = '6px';
     const salva = async (cambia, fatto) => {
       si.disabled = no.disabled = true; msg.textContent = '';
       try { await api.aggiorna(b.id, cur => { const dd = cur.dati; cambia(dd); return { dati:dd }; }); box.className = 'avviso ' + (fatto.ok ? 'ok' : 'nota'); box.replaceChildren(fatto.testo); }
