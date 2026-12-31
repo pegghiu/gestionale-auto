@@ -1938,11 +1938,19 @@ let _rapId = 1;
 // ══════════════════════════════════════════════════════════
 // PANNELLO RAPPORTINO INLINE
 // ══════════════════════════════════════════════════════════
+// Tariffa oraria della manodopera senza IVA: 43 € fino al 31/12/2026, 44 € dal 01/01/2027 (Gianluca, 31/12/2026).
+// Vale il giorno del lavoro (senza giorno: oggi). Stessa regola nel database (tariffa_manodopera) e nella funzione
+// process-ore-commesse: se la tariffa cambia ancora, va cambiata in tutti e tre i punti.
+function tariffaMd(giorno){
+  let g = String(giorno || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(g)) { const d = new Date(); g = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  return g >= '2027-01-01' ? 44 : 43;
+}
 const OPERATORI = [
-  {nome:'Davide', tariffa:43},{nome:'Cristian', tariffa:43},
-  {nome:'Ivan',   tariffa:43},{nome:'Marco',    tariffa:43},
-  {nome:'Luca',   tariffa:43},{nome:'Andrea',   tariffa:43},
-  {nome:'Bepi',   tariffa:43},{nome:'Stagista', tariffa:43}
+  {nome:'Davide', tariffa:tariffaMd()},{nome:'Cristian', tariffa:tariffaMd()},
+  {nome:'Ivan',   tariffa:tariffaMd()},{nome:'Marco',    tariffa:tariffaMd()},
+  {nome:'Luca',   tariffa:tariffaMd()},{nome:'Andrea',   tariffa:tariffaMd()},
+  {nome:'Bepi',   tariffa:tariffaMd()},{nome:'Stagista', tariffa:tariffaMd()}
 ];
 let _rpOre = [], _rpRic = [], _rpOreId = 1, _rpRicId = 1;
 
@@ -1967,7 +1975,7 @@ function chiudiPannelloRapportino(){
 }
 
 function rpAggiungiOra(){
-  _rpOre.push({id:_rpOreId++, operatore:'', ore:0, tariffa:43});
+  _rpOre.push({id:_rpOreId++, operatore:'', ore:0, tariffa:tariffaMd()});
   rpRenderOre();
 }
 
@@ -1986,10 +1994,10 @@ function rpRenderOre(){
       <input type="number" value="${o.ore||''}" min="0" step="0.5" placeholder="Ore"
         oninput="rpUpdOra(${o.id},'ore',this.value)"
         style="padding:7px;border:1px solid var(--border);border-radius:var(--rs);font-size:14px;font-weight:700;text-align:right">
-      <input type="number" value="${o.tariffa||43}" min="0" step="1" placeholder="€/h"
+      <input type="number" value="${o.tariffa||tariffaMd()}" min="0" step="1" placeholder="€/h"
         oninput="rpUpdOra(${o.id},'tariffa',this.value)"
         style="padding:7px;border:1px solid var(--border);border-radius:var(--rs);font-size:13px;text-align:right">
-      <span style="font-size:13px;font-weight:600;text-align:right">${fmt((o.ore||0)*(o.tariffa||43))}</span>
+      <span style="font-size:13px;font-weight:600;text-align:right">${fmt((o.ore||0)*(o.tariffa||tariffaMd()))}</span>
       <button onclick="rpRimuoviOra(${o.id})" style="background:none;border:1px solid var(--border);border-radius:var(--rs);cursor:pointer;color:var(--err)">✕</button>
     </div>
   `).join('');
@@ -2814,7 +2822,7 @@ async function confermaPrezzoOra(rapKey, oIdx){
 
   const nuova = prompt(
     `Inserisci la tariffa oraria (€/h) per:\n${o.operatore}\n\nOre lavorate: ${fmtH(o.ore)}\nTariffa attuale: € ${o.tariffa||0}/h`,
-    String(o.tariffa || 43)
+    String(o.tariffa || tariffaMd())
   );
   if (nuova === null) return;
   const t = parseFloat(String(nuova).replace(',','.'));
@@ -3392,12 +3400,12 @@ function _sommeOre(){
   SL.rapportini.forEach(r => (r.ore||[]).forEach(o => { const x = parseFloat(o.ore)||0; h += x; e += x * (parseFloat(o.tariffa)||0); }));
   return { ore: Math.round(h*100)/100, totale: Math.round(e*100)/100 };
 }
-// Tariffa oraria della manodopera nel riepilogo (Gianluca, 31/12/2026): quella scelta dalla finestra, altrimenti quella dei rapportini, altrimenti 43 €.
+// Tariffa oraria della manodopera nel riepilogo (Gianluca, 31/12/2026): quella scelta dalla finestra, altrimenti quella dei rapportini, altrimenti quella in vigore (tariffaMd: 44 € dal 01/01/2027).
 function _mdTariffa(rip){
   const t = parseFloat(rip && rip.manodopera_tariffa);
   if (t > 0) return Math.round(t * 100) / 100;
   const s = _sommeOre();
-  return s.ore > 0 && s.totale > 0 ? Math.round(s.totale / s.ore * 100) / 100 : 43;
+  return s.ore > 0 && s.totale > 0 ? Math.round(s.totale / s.ore * 100) / 100 : tariffaMd();
 }
 function _mdImporto(rip){ return Math.round(((parseFloat(rip.manodopera_ore)||0) * _mdTariffa(rip) + _manodoperaRevisione(rip)) * 100) / 100; }
 function apriTariffaMd(){
@@ -3413,7 +3421,7 @@ function tarMdAnteprima(){
   if (!(t > 0)) { box.innerHTML = '<span style="color:#B82020">Scrivi la tariffa in euro all’ora.</span>'; return; }
   const rev = _manodoperaRevisione(rip), tot = Math.round((ore * t + rev) * 100) / 100;
   box.innerHTML = `${fmtH(ore)} × ${fmt(t)}${rev ? ' + ' + fmt(rev) + ' revisione' : ''} = <b>${fmt(tot)}</b> senza IVA`
-    + ((t < 25 || t > 80) ? '<br><span style="color:#B82020;font-weight:700">Attenzione: tariffa insolita (di solito 43 €). Controlla prima di confermare.</span>' : '');
+    + ((t < 25 || t > 80) ? '<br><span style="color:#B82020;font-weight:700">Attenzione: tariffa insolita (di solito ' + tariffaMd() + ' €). Controlla prima di confermare.</span>' : '');
 }
 function confermaTariffaMd(){
   const rip = SL.riepilogo_override, t = _tarMdLetta();
@@ -4377,7 +4385,7 @@ function modRiepilogo(idx, campo, valore){
     if (campo === 'ore') {
       const v = parseFloat(String(valore).replace(',','.'));
       SL.riepilogo_override.manodopera_ore = isNaN(v) ? 0 : Math.max(0, v);
-      // Cambiate le ore, l'importo le segue: ore × tariffa (quella dei rapportini, altrimenti 43 €). Gianluca, 31/12/2026:
+      // Cambiate le ore, l'importo le segue: ore × tariffa (quella dei rapportini, altrimenti quella in vigore). Gianluca, 31/12/2026:
       // prima l'importo restava quello vecchio (3 ore a 86 €) e su ProMEK usciva una riga sola a corpo.
       // Il totale non si scrive più a mano: cambia solo con le ore o con la tariffa oraria (finestra «Tariffa oraria»).
       SL.riepilogo_override.manodopera_totale = _mdImporto(SL.riepilogo_override);

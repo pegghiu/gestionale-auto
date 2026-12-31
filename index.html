@@ -283,6 +283,7 @@ body.semplice .voci.grandi .voce{min-height:104px}
   <div class="hdr-right">
     <span class="hdr-pill" id="dataOggi"></span>
     <span class="hdr-pill" id="connStatus">● Connesso</span>
+    <button class="hdr-pill" id="btnEsci" type="button" style="cursor:pointer;font:inherit" title="Esci dal gestionale su questo dispositivo">Esci</button>
   </div>
 </header>
 
@@ -488,6 +489,19 @@ body.semplice .voci.grandi .voce{min-height:104px}
 const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U'; // ← inserisci la tua anon key
 const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+/* === ESCI (31/12/2026, chiesto da Gianluca): esce dall'accesso in uso solo su questo browser e torna alla pagina di accesso === */
+(function(){
+  var b = document.getElementById('btnEsci'); if(!b) return;
+  _sb.auth.getSession().then(function(r){
+    var e = r.data && r.data.session && r.data.session.user && r.data.session.user.email;
+    if(e){ b.title = 'Sei entrato come ' + e + ': esci per entrare con un altro accesso'; b.textContent = 'Esci (' + e.split('@')[0] + ')'; }
+  });
+  b.addEventListener('click', async function(){
+    if(!window.confirm('Esco dal gestionale su questo dispositivo?')) return;
+    try { await _sb.auth.signOut({ scope: 'local' }); } catch(e){}
+    location.replace('login.html?next=' + encodeURIComponent(location.pathname.split('/').pop() || 'index.html'));
+  });
+})();
 /* === AUTH GUARD — login condiviso (sicurezza, NON rimuovere) === */
 (function(){
   _sb.auth.getSession().then(function(r){
