@@ -97,7 +97,10 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .scheda-row.riga-vendita { background:#FFF4BF; border-left:5px solid #D9A800; }
 .scheda-row[class*="riga-"] .sc-cell{ border-right-color:rgba(0,0,0,.07); }
 /* violetto = scheda -CAF da fatturare a fine mese (Gianluca, 31/12/2026): vince sugli altri colori */
-.scheda-row.riga-caf{ background:#E9DBFA; border-left:5px solid #7A3FC6; }
+.scheda-row.riga-caf{ background:#E9DBFA; border-left:5px solid #7A3FC6; animation:cafLampeggia 1.4s step-end infinite; }
+/* lampeggia violetto / rosso (Gianluca, 31/12/2026); fermo sotto il mouse, così i tasti si premono con calma */
+@keyframes cafLampeggia{ 50%,100%{ background:#FBC9C9; border-left-color:#C62020; } }
+.scheda-row.riga-caf:hover{ animation:none; }
 /* scheda con problemi (Gianluca, 31/12/2026): lampeggia tra il suo colore e il rosso; ferma sotto il mouse */
 @keyframes probLampeggia{ 50%,100%{ background:#F29C9C; border-left-color:#B82020; } }
 .scheda-row.riga-problema{ animation:probLampeggia 1.4s step-end infinite; }
@@ -252,7 +255,7 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
     <span><i style="background:#E1F4E5"></i>Suffisso assegnato</span>
     <span><i style="background:#DDEBFB"></i>Noleggio</span>
     <span><i style="background:#FFF4BF"></i>Vendite</span>
-    <span><i style="background:#E9DBFA"></i>-CAF da fatturare a fine mese</span>
+    <span><i style="background:linear-gradient(90deg,#E9DBFA 50%,#FBC9C9 50%)"></i>-CAF da fatturare a fine mese (lampeggia)</span>
     <span><b class="doc-pk doc-pk-manca" style="cursor:default;margin-left:0">⚠</b>documento non salvato in ProMEK</span>
   </div>
 

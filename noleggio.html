@@ -217,11 +217,12 @@ details.box>summary{cursor:pointer;font-size:.9rem}
 .avv.ok{border-color:var(--st-out);background:color-mix(in srgb,var(--st-out) 9%,var(--surface))}
 .avv.no{border-color:var(--line);background:var(--surface);color:var(--muted)}
 .avv .az{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.avv .con-iva{min-height:32px}
 .avv input{width:110px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--fg)}
 #avvisiAdd{display:grid;gap:8px}
 .con-iva{display:flex;gap:4px;align-items:stretch}
 .con-iva input{flex:1 1 auto;min-width:0}
-.btn-iva{flex:none;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:6px;padding:0 8px;font-size:.74rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn-iva{flex:none;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:6px;padding:0 5px;font-size:.68rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .btn-iva:hover{border-color:var(--accent)}
 .g-pag .row:not(.r2){grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .pag-r{display:grid;grid-template-columns:90px 110px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
@@ -357,13 +358,13 @@ details.box>summary{cursor:pointer;font-size:.9rem}
           <label class="chk"><input type="checkbox" id="fC40"><span>Gestione Cesare, fattura a Car SRL (−<span id="pC40">40</span>%)</span></label>
         </div>
         <div class="row">
-          <label class="f">Prezzo (imponibile, + IVA)<span class="con-iva"><input id="fPrezzo" type="text" inputmode="decimal" autocomplete="off"><button type="button" class="btn-iva" data-iva="#fPrezzo" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button></span></label>
+          <label class="f">Prezzo (imponibile, + IVA)<span class="con-iva"><input id="fPrezzo" type="text" inputmode="decimal" autocomplete="off"><button type="button" class="btn-iva" data-iva="#fPrezzo" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#fPrezzo" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label>
           <label class="f">per<select id="fPrezzoPer"><option value="giorno">giorno</option><option value="settimana">settimana</option><option value="mese">mese</option><option value="totale">totale</option></select></label>
           <label class="f">Km compresi<input id="fKm" type="text" inputmode="numeric" autocomplete="off"></label>
           <label class="f">km<select id="fKmPer"><option value="giorno">al giorno</option><option value="settimana">a settimana</option><option value="mese">al mese</option><option value="noleggio">totali</option></select></label>
         </div>
         <div class="row">
-          <label class="f">Km extra (€/km IVA compresa)<input id="fKmExtra" type="text" inputmode="decimal" autocomplete="off"></label>
+          <label class="f">Km extra (€/km IVA compresa)<span class="con-iva"><input id="fKmExtra" type="text" inputmode="decimal" autocomplete="off"><button type="button" class="btn-iva" data-iva="#fKmExtra" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#fKmExtra" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label>
           <label class="f">Franchigia (€)<input id="fFranchigia" type="text" inputmode="decimal" autocomplete="off"></label>
           <label class="f">Pagamento<select id="fPagamento"><option value="posticipato">Posticipato</option><option value="anticipato">Anticipato</option></select></label>
           <label class="f">Giorno del mese per la fattura (noleggi mensili)<input id="fGiornoScad" type="text" inputmode="numeric" autocomplete="off" placeholder="come il ritiro"></label>
@@ -376,17 +377,17 @@ details.box>summary{cursor:pointer;font-size:.9rem}
         <div id="exRows"></div>
         <div class="row r2">
           <label class="f">Importo in più: per cosa<input id="fExDesc" type="text" list="exList" autocomplete="off" placeholder="es. Contributo mancato rifornimento"></label>
-          <label class="f">Importo (IVA compresa)<input id="fExImp" type="text" inputmode="decimal" autocomplete="off"></label>
+          <label class="f">Importo (IVA compresa)<span class="con-iva"><input id="fExImp" type="text" inputmode="decimal" autocomplete="off"><button type="button" class="btn-iva" data-iva="#fExImp" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#fExImp" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label>
           <button class="btn" type="button" id="exAdd">+ Aggiungi l'importo</button>
         </div>
         <div class="row">
-          <label class="f">Totale da incassare (IVA compresa)<input id="fTotale" type="text" inputmode="decimal" autocomplete="off"></label>
+          <label class="f">Totale da incassare (IVA compresa)<span class="con-iva"><input id="fTotale" type="text" inputmode="decimal" autocomplete="off"><button type="button" class="btn-iva" data-iva="#fTotale" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#fTotale" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label>
         </div>
         <datalist id="exList"><option value="Contributo mancato rifornimento"><option value="Km extra"><option value="Pulizia straordinaria"><option value="Franchigia danni"><option value="Consegna o ritiro a domicilio"></datalist>
         <div id="pagList"></div>
         <div class="row">
           <label class="f">Pagamento del<input id="pData" type="date"></label>
-          <label class="f">Importo ricevuto<input id="pImp" type="text" inputmode="decimal" autocomplete="off"></label>
+          <label class="f">Importo ricevuto<span class="con-iva"><input id="pImp" type="text" inputmode="decimal" autocomplete="off"><button type="button" class="btn-iva" data-iva="#pImp" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#pImp" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label>
           <label class="f">Come<select id="pMet"><option value="contanti">Contanti</option><option value="pos">POS / carta</option><option value="bonifico">Bonifico</option><option value="assegno">Assegno</option><option value="altro">Altro</option></select></label>
           <label class="f">Nota<input id="pNota" type="text" autocomplete="off"></label>
           <button class="btn" type="button" id="pAdd">+ Segna il pagamento</button>
@@ -445,8 +446,8 @@ details.box>summary{cursor:pointer;font-size:.9rem}
     <div class="dlg-body">
       <div class="row"><label class="f">Preventivo N.<input id="qNr" type="text" autocomplete="off"></label><label class="f">Data<input id="qData" type="date"></label><label class="f">Offerta valida (giorni)<input id="qValid" type="text" inputmode="numeric"></label></div>
       <label class="f">Descrizione<textarea id="qDesc"></textarea></label>
-      <div class="row"><label class="f">Quantità<input id="qQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="qUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<span class="con-iva"><input id="qPrezzo" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#qPrezzo" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button></span></label><label class="f">IVA %<input id="qIva" type="text" inputmode="decimal"></label></div>
-      <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="qExDesc" type="text"></label><label class="f">Importo (+ IVA)<span class="con-iva"><input id="qExImp" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#qExImp" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button></span></label></div>
+      <div class="row"><label class="f">Quantità<input id="qQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="qUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<span class="con-iva"><input id="qPrezzo" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#qPrezzo" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#qPrezzo" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label><label class="f">IVA %<input id="qIva" type="text" inputmode="decimal"></label></div>
+      <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="qExDesc" type="text"></label><label class="f">Importo (+ IVA)<span class="con-iva"><input id="qExImp" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#qExImp" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#qExImp" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label></div>
       <label class="f">Note sul preventivo<textarea id="qNote" style="min-height:44px"></textarea></label>
       <div class="sum" id="qSum"></div>
       <div class="err" id="quoteErr" role="alert"></div>
@@ -462,8 +463,8 @@ details.box>summary{cursor:pointer;font-size:.9rem}
       <div class="altri" id="iGia"></div>
       <div class="row"><label class="f">Periodo fatturato dal<input id="iDal" type="date"></label><label class="f">al<input id="iAl" type="date"></label></div>
       <label class="f">Descrizione<textarea id="iDesc" style="min-height:54px"></textarea></label>
-      <div class="row"><label class="f">Quantità<input id="iQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="iUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<span class="con-iva"><input id="iPrezzo" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#iPrezzo" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button></span></label><label class="f">IVA %<input id="iIva" type="text" inputmode="decimal"></label></div>
-      <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="iExDesc" type="text"></label><label class="f">Importo (+ IVA)<span class="con-iva"><input id="iExImp" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#iExImp" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button></span></label></div>
+      <div class="row"><label class="f">Quantità<input id="iQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="iUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<span class="con-iva"><input id="iPrezzo" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#iPrezzo" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#iPrezzo" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label><label class="f">IVA %<input id="iIva" type="text" inputmode="decimal"></label></div>
+      <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="iExDesc" type="text"></label><label class="f">Importo (+ IVA)<span class="con-iva"><input id="iExImp" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#iExImp" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#iExImp" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label></div>
       <div class="sum" id="iSum"></div>
       <div><a class="btn primary" id="iPromek" target="_blank" rel="noopener">Apri fattura in PROMEK ↗</a></div>
       <div class="row"><label class="f">Numero della fattura fatta (es. 140-N)<input id="iNr" type="text" autocomplete="off"></label><label class="f">Data fattura<input id="iData" type="date"></label><button class="btn" type="button" id="iSegna">Scrivi il numero nelle note</button></div>
@@ -1877,7 +1878,9 @@ const _pronto = new Promise(function(ok){
       if(gia){ az.append(el("b",null,"✓ Addebitato: "+eur(gia.importo)+" €")); if(imp!=null && Math.abs(imp-gia.importo)>0.005){ const b=bt("Aggiorna a "+eur(imp)+" €","aggiorna"); b.dataset.imp=imp; az.append(b); } }
       else if(w_no[tipo]){ az.append(el("span",null,"Non addebitato."), bt("Ripensaci","ripensa")); }
       else { const inp=document.createElement("input"); inp.type="text"; inp.inputMode="decimal"; inp.value=imp!=null?itNum(imp):""; inp.placeholder="importo"; inp.setAttribute("aria-label","Importo da addebitare, IVA compresa");
-        az.append(inp, el("span",null,"€ IVA compresa"), bt("Conferma e aggiungi","si","primary"), bt("Non addebitare","no")); }
+        const ci=el("span","con-iva"); ci.append(inp);
+        [["−IVA",""],["+IVA","piu"]].forEach(([t,op])=>{ const b=el("button","btn-iva",t); b.type="button"; if(op) b.dataset.op=op; b.title = op ? "Aggiunge l'IVA alla cifra scritta" : "Scorpora l'IVA dalla cifra scritta"; ci.append(b); });
+        az.append(ci, el("span",null,"€ IVA compresa"), bt("Conferma e aggiungi","si","primary"), bt("Non addebitare","no")); }
       d.append(az); box.append(d);
     };
     const ko=numF("#fKmOut"), ki=numF("#fKmIn"), lim=numF("#fKm"), ex=numF("#fKmExtra");
@@ -1901,7 +1904,7 @@ const _pronto = new Promise(function(ok){
     if(act==="no"){ w_no[tipo]=true; }
     else if(act==="ripensa"){ w_no[tipo]=false; }
     else if(act==="aggiorna"){ const x=w_ex.find(q=>q.tipo===tipo); if(x){ x.importo=r2(b.dataset.imp); x.desc=b.dataset.desc; } }
-    else { const v=parseIt(b.parentElement.querySelector("input").value);
+    else { const v=parseIt(b.closest(".az").querySelector("input").value);
       if(v==null || isNaN(v) || !(v>0)){ err.textContent="Scrivi l'importo da addebitare, ad esempio 30 oppure 45,50."; return; }
       w_ex.push({tipo, desc:b.dataset.desc, importo:r2(v)}); toast("Importo aggiunto: premi Salva per conservarlo"); }
     stima();
@@ -1978,11 +1981,11 @@ const _pronto = new Promise(function(ok){
   // pulsantino −IVA accanto ai prezzi senza IVA: si scrive la cifra IVA compresa e lui la scorpora (come nella scheda di lavoro)
   document.addEventListener("click",e=>{
     const b=e.target.closest("button.btn-iva"); if(!b) return; e.preventDefault();
-    const inp=$(b.dataset.iva), v=parseIt(inp.value);
-    if(v==null || isNaN(v) || !(v>0)){ toast("Scrivi prima la cifra IVA compresa"); inp.focus(); return; }
-    const dopo=Math.round(v/(1+PAR.iva/100)*100)/100;
-    inp.value=itNum(dopo); inp.dispatchEvent(new Event("input",{bubbles:true})); inp.dispatchEvent(new Event("change",{bubbles:true}));
-    toast("IVA scorporata: "+eur(v)+" € → "+eur(dopo)+" €");
+    const inp=b.dataset.iva ? $(b.dataset.iva) : b.parentElement.querySelector("input"), v=parseIt(inp.value), piu=b.dataset.op==="piu";
+    if(v==null || isNaN(v) || !(v>0)){ toast("Scrivi prima la cifra"); inp.focus(); return; }
+    const k=1+PAR.iva/100, dec=inp.id==="fKmExtra" ? 1000 : 100, dopo=Math.round((piu ? v*k : v/k)*dec)/dec;
+    inp.value=itNum(dopo, dec===1000 ? 3 : 2); inp.dispatchEvent(new Event("input",{bubbles:true})); inp.dispatchEvent(new Event("change",{bubbles:true}));
+    toast((piu ? "IVA aggiunta: " : "IVA scorporata: ")+itNum(v,3)+" € → "+itNum(dopo,3)+" €");
   });
   _pronto.then(()=>carica()).then(()=>{ const pid=new URLSearchParams(location.search).get("p"), b=pid && bookings.find(x=>x.id===pid); if(b) openBook(b); });
 })();
