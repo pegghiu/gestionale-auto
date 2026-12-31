@@ -598,6 +598,32 @@ const _pronto = new Promise(function(ok){
     });
     return box;
   }
+  // Km in più e carburante mancante alla riconsegna (31/12/2026): il conto è già fatto, chi riprende l'auto dice solo sì o no.
+  // Il sì aggiunge la riga agli importi in più della prenotazione (dati.extra, come nel planning completo); il no lo segna (noKm / noCarb).
+  const soldi = (v, dec) => Number(v || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:dec || 2 });
+  function addebito(b, tipo, chiaveNo, testo, imp, desc){
+    const d = b.dati || {}, box = el('div', 'avviso prova'), gia = (Array.isArray(d.extra) ? d.extra : []).find(x => x.tipo === tipo);
+    if (gia){ box.className = 'avviso ok'; box.textContent = '✓ Già aggiunto al conto: ' + desc + ', ' + soldi(gia.importo) + ' €.'; return box; }
+    const inp = document.createElement('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.placeholder = 'euro'; inp.value = imp != null ? soldi(imp) : '';
+    inp.style.cssText = 'width:120px;min-height:44px;border:1.5px solid var(--border);border-radius:8px;padding:0 10px;font-size:17px;background:#FFF';
+    const riga1 = el('div'), si = el('button', 'btn verde', 'Sì, aggiungi al conto'), no = el('button', 'btn sec', 'No, non addebitare'), msg = el('div');
+    si.type = no.type = 'button'; riga1.style.cssText = 'display:flex;align-items:center;gap:8px;margin:10px 0;font-weight:700'; riga1.append('Importo ', inp, ' €');
+    box.append(el('b', null, 'Attenzione'), el('div', null, testo), riga1, si, el('div', null, ' '), no, msg);
+    const salva = async (cambia, fatto) => {
+      si.disabled = no.disabled = true; msg.textContent = '';
+      try { await api.aggiorna(b.id, cur => { const dd = cur.dati; cambia(dd); return { dati:dd }; }); box.className = 'avviso ' + (fatto.ok ? 'ok' : 'nota'); box.replaceChildren(fatto.testo); }
+      catch(x){ si.disabled = no.disabled = false; msg.textContent = 'Non sono riuscito a salvare. Controlla la connessione e riprova.'; }
+    };
+    si.addEventListener('click', () => {
+      let t = String(inp.value).trim().replace(/[€\s]/g, ''); if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+      const v = Math.round(parseFloat(t) * 100) / 100;
+      if (!/^\d+(\.\d+)?$/.test(t) || !(v > 0)){ msg.textContent = 'Scrivi l\'importo in euro, ad esempio 30 oppure 45,50.'; inp.focus(); return; }
+      salva(dd => { const ex = (Array.isArray(dd.extra) ? dd.extra : []).filter(x => x.tipo !== tipo); ex.push({ tipo:tipo, desc:desc, importo:v }); dd.extra = ex; delete dd[chiaveNo]; },
+        { ok:true, testo:'✓ Aggiunto al conto: ' + desc + ', ' + soldi(v) + ' €. Dillo al cliente.' });
+    });
+    no.addEventListener('click', () => salva(dd => { dd[chiaveNo] = true; }, { ok:false, testo:'Non addebitato: ' + desc + '. In ufficio si può ancora aggiungere dal planning.' }));
+    return box;
+  }
   function vFatto(b, uscita){
     const v = vehOf(b), d = b.dati || {}, pezzi = [el('div', 'avviso ok', uscita ? '✓ Auto consegnata. Il noleggio è aperto.' : '✓ Auto ripresa. Il noleggio è chiuso.')];
     const riep = el('div', 'blocco');
@@ -611,10 +637,18 @@ const _pronto = new Promise(function(ok){
           const g = Math.max(1, diff(b.dal, b.al) + ((b.oraAl || '') > (b.oraDal || '') ? 1 : 0));
           const q = d.kmPer === 'giorno' ? g : d.kmPer === 'settimana' ? Math.ceil(g / 7) : d.kmPer === 'mese' ? Math.max(1, Math.round(g / 30)) : 1;
           const comp = q * Number(d.kmLimite); riep.append(riga('Km compresi', num(comp)));
-          if (fatti > comp) pezzi.push(el('div', 'avviso prova', 'Attenzione: ha fatto ' + num(fatti - comp) + ' km in più di quelli compresi. Avvisa l\'ufficio: vanno aggiunti al conto.'));
+          if (fatti > comp){
+            const piu = fatti - comp, ex = Number(d.kmExtra) > 0 ? Number(d.kmExtra) : 0, imp = ex ? Math.round(piu * ex * 100) / 100 : null;
+            pezzi.push(addebito(b, 'km', 'noKm', 'Ha fatto ' + num(piu) + ' km in più di quelli compresi' + (imp != null ? ': ' + num(piu) + ' km × ' + soldi(ex, 3) + ' € = ' + soldi(imp) + ' € (IVA compresa).' : '. Manca la tariffa dei km in più: scrivi tu l\'importo.'),
+              imp, 'Km extra (' + num(piu) + ' km' + (ex ? ' × ' + soldi(ex, 3) + ' €' : '') + ')'));
+          }
         }
       }
-      if (d.fuelOut && CARB.indexOf(d.fuelIn) > CARB.indexOf(d.fuelOut)) pezzi.push(el('div', 'avviso prova', 'Attenzione: è uscita con ' + d.fuelOut + ' ed è tornata con ' + d.fuelIn + '. Avvisa l\'ufficio: il carburante mancante va aggiunto al conto.'));
+      if (d.fuelOut && CARB.indexOf(d.fuelIn) > CARB.indexOf(d.fuelOut)){
+        const m = CARB.indexOf(d.fuelIn) - CARB.indexOf(d.fuelOut), pr = PAR.carburante_ottavo > 0 ? PAR.carburante_ottavo : 0, imp = pr ? Math.round(m * pr * 100) / 100 : null;
+        pezzi.push(addebito(b, 'carb', 'noCarb', 'È uscita con ' + d.fuelOut + ' ed è tornata con ' + d.fuelIn + ': mancano ' + m + '/8 di serbatoio' + (imp != null ? ' × ' + soldi(pr) + ' € = ' + soldi(imp) + ' € (IVA compresa).' : '. Scrivi quanto aggiungere al conto per il carburante.'),
+          imp, 'Contributo mancato rifornimento (' + m + '/8 di serbatoio)'));
+      }
     }
     pezzi.push(riep);
     const a = el('a', 'btn', 'Ho finito'); a.href = 'avvio.html'; const a2 = el('a', 'btn sec', 'Un\'altra consegna o ritiro'); a2.href = '#fast';

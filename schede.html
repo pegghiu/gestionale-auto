@@ -98,6 +98,10 @@ body{font-family:'Helvetica Neue',Arial,-apple-system,sans-serif;background:var(
 .scheda-row[class*="riga-"] .sc-cell{ border-right-color:rgba(0,0,0,.07); }
 /* violetto = scheda -CAF da fatturare a fine mese (Gianluca, 31/12/2026): vince sugli altri colori */
 .scheda-row.riga-caf{ background:#E9DBFA; border-left:5px solid #7A3FC6; }
+/* scheda con problemi (Gianluca, 31/12/2026): lampeggia tra il suo colore e il rosso; ferma sotto il mouse */
+@keyframes probLampeggia{ 50%,100%{ background:#F29C9C; border-left-color:#B82020; } }
+.scheda-row.riga-problema{ animation:probLampeggia 1.4s step-end infinite; }
+.scheda-row.riga-problema:hover{ animation:none; }
 .sc-caf{flex:none;border:1.5px solid #5B2A9E;background:#FFF;color:#5B2A9E;border-radius:999px;padding:2px 9px;font:600 12px inherit;font-family:inherit;white-space:nowrap;cursor:pointer}
 .sc-caf:hover{background:#5B2A9E;color:#FFF}
 .sc-caf:disabled{opacity:.5;cursor:wait}
@@ -863,6 +867,11 @@ function renderLista(){
     const totFatt = daFatt.reduce((t,s) => t + (s.totCli != null && s.quotaV > 0 ? s.totCli : Number(s.tot) || 0), 0);
     const rigaCaf = s => rigaScheda(s, { data: String(s.data||'').slice(0,10), tit: 'data della scheda', caf: true });
     schede = schede.filter(s => !cafDaFatturare(s));
+    // Schede con problemi (Gianluca, 31/12/2026): in cima a tutto, lampeggianti tra il loro colore e il rosso, tolte dalle liste sotto.
+    // Per ora il problema è uno: suffisso da documento ProMEK ma documento non salvato (docPkManca).
+    const conProblemi = schede.filter(docPkManca).sort(perData(dChiusura));
+    const rigaProb = s => rigaScheda(s, { data: dChiusura(s), tit: s.chiusaAt ? 'data di chiusura della scheda' : 'data della scheda', prob: true });
+    schede = schede.filter(s => !docPkManca(s));
     const inOff   = schede.filter(dentro);
     // noleggio = le righe blu (noleggiatori: Arval, Ayvens, Alphabet…): in fondo a «In officina» (Gianluca, 30/12/2026)
     const noleggio = s => classeRiga(s) === 'riga-noleggio';
@@ -870,7 +879,8 @@ function renderLista(){
     const ordIn   = (a,b) => gruppo(a) - gruppo(b) || (a.tipo ? 1 : 0) - (b.tipo ? 1 : 0) || perData(dIngresso)(a,b);   // dentro ogni gruppo prima le aperte (le -Y sono chiuse)
     const rigaIn  = s => rigaScheda(s, { data: dIngresso(s), tit: IN_OFFICINA[s.id] ? 'data di ingresso del veicolo' : 'veicolo non passato dal registro ingressi: data di inserimento della scheda' });
     const rigaOut = s => rigaScheda(s, { data: dChiusura(s), tit: s.chiusaAt ? 'data di chiusura della scheda' : 'scheda senza data di chiusura: data della scheda' });
-    lista.innerHTML = blocco('Da fatturare a fine mese — schede -CAF', 'totale ' + fmt(totFatt) + ' · «Domani» e «Mese dopo» rimandano l’avviso', daFatt, 'Data', rigaCaf)
+    lista.innerHTML = blocco('Schede con problemi', 'documento non salvato in ProMEK: apri la scheda e rifai «Scrivi su ProMEK»', conProblemi, 'Chiusura', rigaProb)
+                    + blocco('Da fatturare a fine mese — schede -CAF', 'totale ' + fmt(totFatt) + ' · «Domani» e «Mese dopo» rimandano l’avviso', daFatt, 'Data', rigaCaf)
                     + blocco('In officina', 'doppio clic su «Uscito» quando il veicolo va via (solo a scheda chiusa)', inOff.slice().sort(ordIn), 'Ingresso', rigaIn)
                     + blocco('Consegnate', '', schede.filter(s => !dentro(s)).sort(perData(dChiusura)), 'Chiusura', rigaOut);
   }
@@ -999,7 +1009,7 @@ function rigaScheda(s, dl){     // dl = { data, tit }: data da mostrare in quest
     return String(d);
   };
 
-  return `<a href="${urlScheda(`id=${s.id}`)}" class="scheda-row ${dl && dl.caf ? 'riga-caf' : classeRiga(s)}">
+  return `<a href="${urlScheda(`id=${s.id}`)}" class="scheda-row ${dl && dl.caf ? 'riga-caf' : classeRiga(s)}${dl && dl.prob ? ' riga-problema' : ''}">
     <div class="sc-cell">
       <div class="sc-riga" title="${dl ? dl.tit : s.dataFonte === 'ddt' ? 'data presa dal DDT' : !s.dataFonte ? 'data inserita a mano' : ''}"><span class="sc-data-short">${fmtDataShort(dl ? dl.data : (s.dataAttivita || s.data))}</span>
       ${ora && !dl ? `<span style="font-size:12px;color:var(--text-m);font-family:monospace">${ora}</span>` : ''}</div>

@@ -213,6 +213,16 @@ details.box>summary{cursor:pointer;font-size:.9rem}
 .g-cli{--gc:#1d5e8c}.g-vei{--gc:#2e7d55}.g-tar{--gc:#b07812}.g-pag{--gc:#7a3fa6}.g-doc{--gc:#5b6876}
 @media (prefers-color-scheme: dark){.g-cli{--gc:#5aa3d6}.g-vei{--gc:#3c9a6a}.g-tar{--gc:#c48a20}.g-pag{--gc:#a875d4}.g-doc{--gc:#97a4b2}}
 .grp details.box{background:var(--surface)}
+.avv{border:1px solid var(--st-wait);border-left:5px solid var(--st-wait);border-radius:6px;background:color-mix(in srgb,var(--st-wait) 10%,var(--surface));padding:9px 12px;display:grid;gap:8px;font-size:.9rem}
+.avv.ok{border-color:var(--st-out);background:color-mix(in srgb,var(--st-out) 9%,var(--surface))}
+.avv.no{border-color:var(--line);background:var(--surface);color:var(--muted)}
+.avv .az{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.avv input{width:110px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--fg)}
+#avvisiAdd{display:grid;gap:8px}
+.con-iva{display:flex;gap:4px;align-items:stretch}
+.con-iva input{flex:1 1 auto;min-width:0}
+.btn-iva{flex:none;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:6px;padding:0 8px;font-size:.74rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn-iva:hover{border-color:var(--accent)}
 .g-pag .row:not(.r2){grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .pag-r{display:grid;grid-template-columns:90px 110px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .pag-r .btn{padding:3px 10px;font-size:.8rem}
@@ -347,7 +357,7 @@ details.box>summary{cursor:pointer;font-size:.9rem}
           <label class="chk"><input type="checkbox" id="fC40"><span>Gestione Cesare, fattura a Car SRL (−<span id="pC40">40</span>%)</span></label>
         </div>
         <div class="row">
-          <label class="f">Prezzo (imponibile, + IVA)<input id="fPrezzo" type="text" inputmode="decimal" autocomplete="off"></label>
+          <label class="f">Prezzo (imponibile, + IVA)<span class="con-iva"><input id="fPrezzo" type="text" inputmode="decimal" autocomplete="off"><button type="button" class="btn-iva" data-iva="#fPrezzo" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button></span></label>
           <label class="f">per<select id="fPrezzoPer"><option value="giorno">giorno</option><option value="settimana">settimana</option><option value="mese">mese</option><option value="totale">totale</option></select></label>
           <label class="f">Km compresi<input id="fKm" type="text" inputmode="numeric" autocomplete="off"></label>
           <label class="f">km<select id="fKmPer"><option value="giorno">al giorno</option><option value="settimana">a settimana</option><option value="mese">al mese</option><option value="noleggio">totali</option></select></label>
@@ -362,9 +372,14 @@ details.box>summary{cursor:pointer;font-size:.9rem}
       </section>
       <section class="grp g-pag">
         <h3>Pagamento</h3>
+        <div id="avvisiAdd"></div>
+        <div id="exRows"></div>
         <div class="row r2">
           <label class="f">Importo in più: per cosa<input id="fExDesc" type="text" list="exList" autocomplete="off" placeholder="es. Contributo mancato rifornimento"></label>
           <label class="f">Importo (IVA compresa)<input id="fExImp" type="text" inputmode="decimal" autocomplete="off"></label>
+          <button class="btn" type="button" id="exAdd">+ Aggiungi l'importo</button>
+        </div>
+        <div class="row">
           <label class="f">Totale da incassare (IVA compresa)<input id="fTotale" type="text" inputmode="decimal" autocomplete="off"></label>
         </div>
         <datalist id="exList"><option value="Contributo mancato rifornimento"><option value="Km extra"><option value="Pulizia straordinaria"><option value="Franchigia danni"><option value="Consegna o ritiro a domicilio"></datalist>
@@ -430,8 +445,8 @@ details.box>summary{cursor:pointer;font-size:.9rem}
     <div class="dlg-body">
       <div class="row"><label class="f">Preventivo N.<input id="qNr" type="text" autocomplete="off"></label><label class="f">Data<input id="qData" type="date"></label><label class="f">Offerta valida (giorni)<input id="qValid" type="text" inputmode="numeric"></label></div>
       <label class="f">Descrizione<textarea id="qDesc"></textarea></label>
-      <div class="row"><label class="f">Quantità<input id="qQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="qUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<input id="qPrezzo" type="text" inputmode="decimal"></label><label class="f">IVA %<input id="qIva" type="text" inputmode="decimal"></label></div>
-      <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="qExDesc" type="text"></label><label class="f">Importo (+ IVA)<input id="qExImp" type="text" inputmode="decimal"></label></div>
+      <div class="row"><label class="f">Quantità<input id="qQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="qUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<span class="con-iva"><input id="qPrezzo" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#qPrezzo" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button></span></label><label class="f">IVA %<input id="qIva" type="text" inputmode="decimal"></label></div>
+      <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="qExDesc" type="text"></label><label class="f">Importo (+ IVA)<span class="con-iva"><input id="qExImp" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#qExImp" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button></span></label></div>
       <label class="f">Note sul preventivo<textarea id="qNote" style="min-height:44px"></textarea></label>
       <div class="sum" id="qSum"></div>
       <div class="err" id="quoteErr" role="alert"></div>
@@ -447,8 +462,8 @@ details.box>summary{cursor:pointer;font-size:.9rem}
       <div class="altri" id="iGia"></div>
       <div class="row"><label class="f">Periodo fatturato dal<input id="iDal" type="date"></label><label class="f">al<input id="iAl" type="date"></label></div>
       <label class="f">Descrizione<textarea id="iDesc" style="min-height:54px"></textarea></label>
-      <div class="row"><label class="f">Quantità<input id="iQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="iUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<input id="iPrezzo" type="text" inputmode="decimal"></label><label class="f">IVA %<input id="iIva" type="text" inputmode="decimal"></label></div>
-      <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="iExDesc" type="text"></label><label class="f">Importo (+ IVA)<input id="iExImp" type="text" inputmode="decimal"></label></div>
+      <div class="row"><label class="f">Quantità<input id="iQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="iUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<span class="con-iva"><input id="iPrezzo" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#iPrezzo" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button></span></label><label class="f">IVA %<input id="iIva" type="text" inputmode="decimal"></label></div>
+      <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="iExDesc" type="text"></label><label class="f">Importo (+ IVA)<span class="con-iva"><input id="iExImp" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#iExImp" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button></span></label></div>
       <div class="sum" id="iSum"></div>
       <div><a class="btn primary" id="iPromek" target="_blank" rel="noopener">Apri fattura in PROMEK ↗</a></div>
       <div class="row"><label class="f">Numero della fattura fatta (es. 140-N)<input id="iNr" type="text" autocomplete="off"></label><label class="f">Data fattura<input id="iData" type="date"></label><button class="btn" type="button" id="iSegna">Scrivi il numero nelle note</button></div>
@@ -611,7 +626,7 @@ const _pronto = new Promise(function(ok){
     box.append("Stima: "+(per==="totale" ? "prezzo totale" : q+" "+um+" × "+eur(pz)+" €")+" = "+eur(imp)+" € + IVA → ");
     box.append(el("b",null,eur(tot)+" € IVA compresa"));
     box.append(" ("+g+(g===1?" giorno":" giorni")+" di noleggio)");
-    if(extra){ box.append(el("div",null,"+ "+($("#fExDesc").value.trim()||"importo in più")+" "+eur(extra)+" € → totale "+eur(tot+extra)+" € IVA compresa")); }
+    if(extra){ box.append(el("div",null,"+ "+(exDescAll()||"importo in più")+" "+eur(extra)+" € → totale "+eur(tot+extra)+" € IVA compresa")); }
     stimaTot=r2(tot+extra); pagAggiorna();
   }
 
@@ -1379,7 +1394,7 @@ const _pronto = new Promise(function(ok){
     const c=quoteVeh();
     $("#qDesc").value=("NOLEGGIO "+(c.modello||"VEICOLO")+(c.targa?" TARGA "+c.targa:"")).toUpperCase()+"\n"+promekText();
     $("#qQta").value=itNum(um==="gg"?days : um==="sett"?Math.max(1,Math.ceil(days/7)) : um==="mesi"?Math.max(1,Math.round(days/30)) : 1); $("#qUm").value=um;
-    $("#qPrezzo").value=$("#fPrezzo").value; $("#qIva").value=itNum(PAR.iva); $("#qExDesc").value=exImp()?$("#fExDesc").value.trim():""; $("#qExImp").value=exImp()?itNum(net(exImp())):""; $("#qValid").value="15"; $("#qNote").value="";
+    $("#qPrezzo").value=$("#fPrezzo").value; $("#qIva").value=itNum(PAR.iva); $("#qExDesc").value=exImp()?exDescAll():""; $("#qExImp").value=exImp()?itNum(net(exImp())):""; $("#qValid").value="15"; $("#qNote").value="";
     sum("q"); $("#dlgQuote").showModal(); $("#qPrezzo").focus();
   });
   ["#qCancel","#qCancel2"].forEach(q=>$(q).addEventListener("click",()=>$("#dlgQuote").close()));
@@ -1499,7 +1514,7 @@ const _pronto = new Promise(function(ok){
       if(da<=a){ $("#iDal").value=da; $("#iAl").value=a; }
     }
     $("#iQta").value=itNum(invQta()); $("#iPrezzo").value=$("#fPrezzo").value;
-    $("#iIva").value=itNum(PAR.iva); $("#iExDesc").value=exImp()?$("#fExDesc").value.trim():""; $("#iExImp").value=exImp()?itNum(net(exImp())):""; $("#iNr").value=""; $("#iData").value=TODAY;
+    $("#iIva").value=itNum(PAR.iva); $("#iExDesc").value=exImp()?exDescAll():""; $("#iExImp").value=exImp()?itNum(net(exImp())):""; $("#iNr").value=""; $("#iData").value=TODAY;
     $("#iDesc").value=invDesc();
     const gia=($("#fNote").value.match(/^Fattura .*$/gim)||[]);
     $("#iGia").textContent = gia.length ? "Già fatturato: "+gia.join(" · ") : "";
@@ -1840,25 +1855,91 @@ const _pronto = new Promise(function(ok){
   let stimaTot=0, w_pag=[], w_arr=0;
   const PAG_METODI = {contanti:"Contanti", pos:"POS / carta", bonifico:"Bonifico", assegno:"Assegno", altro:"Altro"};
   const r2 = n => Math.round((Number(n)||0)*100)/100;
-  const exImp = () => { const v=parseIt($("#fExImp").value); return v==null||isNaN(v) ? 0 : v; };
+  let w_ex=[], w_no={km:false, carb:false};   // importi in più (anche km extra e carburante confermati) e avvisi scartati
+  const exImp = () => r2(w_ex.reduce((a,x)=>a+Number(x.importo||0),0));
+  const exDescAll = () => w_ex.map(x=>x.desc).filter(Boolean).join(" + ");
+  const giorniNol = () => { const dal=$("#fDal").value, al=$("#fAl").value; return dal && al && al>=dal ? Math.max(1, diff(dal,al)+((($("#fOraAl").value||"")>($("#fOraDal").value||"")) ? 1 : 0)) : 1; };
+  const ottavi = v => { const i=FUEL.indexOf(v); return i<1 ? null : 9-i; };   // Pieno = 8 … Riserva = 0
+  function exRender(){
+    // si ridisegna solo se è cambiato qualcosa: altrimenti un clic fatto subito dopo aver scritto in un campo andrebbe perso
+    const box=$("#exRows"), sig=JSON.stringify(w_ex); if(box.dataset.sig===sig) return; box.dataset.sig=sig; box.replaceChildren();
+    w_ex.forEach((x,i)=>{ const r=el("div","pag-r"); r.append(el("span",null,"in più"), el("b",null,eur(x.importo)+" €"), el("span",null,x.desc||""));
+      const b=el("button","btn danger","Togli"); b.type="button"; b.dataset.exrm=i; r.append(b); box.append(r); });
+  }
+  // avvisi: km oltre quelli compresi nella tariffa e carburante mancante alla riconsegna, con il conto da confermare oppure no
+  const kmE = v => Number(v).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:3});
+  function avvisi(){
+    const box=$("#avvisiAdd"), righe=[];
+    const riga=(tipo, testo, imp, desc)=>righe.push([tipo, testo, imp, desc]);
+    const disegna=(tipo, testo, imp, desc)=>{
+      const gia=w_ex.find(x=>x.tipo===tipo), d=el("div","avv"+(gia?" ok":w_no[tipo]?" no":"")), az=el("div","az"); d.append(el("div",null,(gia||w_no[tipo]) ? testo.replace(/: scrivi l'importo del contributo$/,"") : testo));
+      const bt=(t,act,cls)=>{ const b=el("button","btn"+(cls?" "+cls:""),t); b.type="button"; b.dataset.av=tipo; b.dataset.act=act; b.dataset.desc=desc; return b; };
+      if(gia){ az.append(el("b",null,"✓ Addebitato: "+eur(gia.importo)+" €")); if(imp!=null && Math.abs(imp-gia.importo)>0.005){ const b=bt("Aggiorna a "+eur(imp)+" €","aggiorna"); b.dataset.imp=imp; az.append(b); } }
+      else if(w_no[tipo]){ az.append(el("span",null,"Non addebitato."), bt("Ripensaci","ripensa")); }
+      else { const inp=document.createElement("input"); inp.type="text"; inp.inputMode="decimal"; inp.value=imp!=null?itNum(imp):""; inp.placeholder="importo"; inp.setAttribute("aria-label","Importo da addebitare, IVA compresa");
+        az.append(inp, el("span",null,"€ IVA compresa"), bt("Conferma e aggiungi","si","primary"), bt("Non addebitare","no")); }
+      d.append(az); box.append(d);
+    };
+    const ko=numF("#fKmOut"), ki=numF("#fKmIn"), lim=numF("#fKm"), ex=numF("#fKmExtra");
+    if(ko!=null && ki!=null && ki>ko && lim!=null && lim>0){
+      const g=giorniNol(), per=$("#fKmPer").value, n = per==="giorno" ? g : per==="settimana" ? Math.ceil(g/7) : per==="mese" ? Math.max(1,Math.round(g/30)) : 1;
+      const comp=lim*n, fatti=ki-ko, piu=fatti-comp;
+      const come = per==="noleggio" ? "in tutto" : itNum(lim,0)+" "+({giorno:"al giorno",settimana:"a settimana",mese:"al mese"}[per])+" × "+n;
+      if(piu>0){ const imp = ex!=null && ex>0 ? r2(piu*ex) : null;
+        riga("km","Km in più: percorsi "+itNum(fatti,0)+", compresi nella tariffa "+itNum(comp,0)+" ("+come+") → "+itNum(piu,0)+" km in più"+(imp!=null?" × "+kmE(ex)+" € = "+eur(imp)+" € IVA compresa":" (manca la tariffa dei km extra)"), imp,
+          "Km extra ("+itNum(piu,0)+" km"+(ex?" × "+kmE(ex)+" €":"")+")"); }
+    }
+    const fo=ottavi($("#fFuelOut").value), fi=ottavi($("#fFuelIn").value);
+    if(fo!=null && fi!=null && fi<fo){ const m=fo-fi, pr=PAR.carburante_ottavo>0 ? PAR.carburante_ottavo : null, imp = pr ? r2(m*pr) : null;
+      riga("carb","Carburante: uscita con "+$("#fFuelOut").value+", rientro con "+$("#fFuelIn").value+" → mancano "+m+"/8 di serbatoio"+(imp!=null?" × "+eur(pr)+" € = "+eur(imp)+" € IVA compresa":": scrivi l'importo del contributo"), imp,
+        "Contributo mancato rifornimento ("+m+"/8 di serbatoio)"); }
+    const sig=JSON.stringify([righe, w_ex.filter(x=>x.tipo), w_no]); if(box.dataset.sig===sig) return; box.dataset.sig=sig;
+    box.replaceChildren(); righe.forEach(r=>disegna(...r));
+  }
+  $("#avvisiAdd").addEventListener("click",e=>{
+    const b=e.target.closest("button[data-av]"); if(!b) return; const tipo=b.dataset.av, act=b.dataset.act, err=$("#bookErr"); err.textContent="";
+    if(act==="no"){ w_no[tipo]=true; }
+    else if(act==="ripensa"){ w_no[tipo]=false; }
+    else if(act==="aggiorna"){ const x=w_ex.find(q=>q.tipo===tipo); if(x){ x.importo=r2(b.dataset.imp); x.desc=b.dataset.desc; } }
+    else { const v=parseIt(b.parentElement.querySelector("input").value);
+      if(v==null || isNaN(v) || !(v>0)){ err.textContent="Scrivi l'importo da addebitare, ad esempio 30 oppure 45,50."; return; }
+      w_ex.push({tipo, desc:b.dataset.desc, importo:r2(v)}); toast("Importo aggiunto: premi Salva per conservarlo"); }
+    stima();
+  });
+  $("#exAdd").addEventListener("click",()=>{ const e=exPrendi(); if(e){ $("#bookErr").textContent=e; return; } stima(); });
+  $("#exRows").addEventListener("click",e=>{ const b=e.target.closest("button[data-exrm]"); if(!b) return; w_ex.splice(+b.dataset.exrm,1); stima(); });
+  ["#fKmOut","#fKmIn","#fFuelOut","#fFuelIn","#fKm","#fKmPer","#fKmExtra"].forEach(q=>{ $(q).addEventListener("input",()=>avvisi()); $(q).addEventListener("change",()=>avvisi()); });
+  // quello che è scritto nei due campi «importo in più» entra nell'elenco (anche da solo, al salvataggio)
+  function exPrendi(){
+    const v=parseIt($("#fExImp").value), d=$("#fExDesc").value.trim();
+    if(v===null && !d) return "";
+    if(v===null || isNaN(v) || !(v>0)) return "Importo in più: scrivi la cifra, ad esempio 30 oppure 45,50.";
+    if(!d) return "Scrivi a cosa si riferisce l'importo in più (ad esempio «Contributo mancato rifornimento»).";
+    w_ex.push({desc:d, importo:r2(v)}); $("#fExImp").value=""; $("#fExDesc").value=""; return "";
+  }
   function dovuto(){ const t=parseIt($("#fTotale").value); return t!=null && !isNaN(t) ? r2(t) : r2(stimaTot); }
   function pagFill(d){
-    $("#fExDesc").value=d.extraDesc||""; $("#fExImp").value=itNum(d.extraImporto); $("#fTotale").value="";
+    $("#fExDesc").value=""; $("#fExImp").value=""; $("#fTotale").value="";
+    ["#exRows","#avvisiAdd","#pagList"].forEach(q=>{ delete $(q).dataset.sig; });
+    w_ex = Array.isArray(d.extra) ? d.extra.map(x=>Object.assign({},x)) : (Number(d.extraImporto)>0 ? [{desc:d.extraDesc||"Importo in più", importo:r2(d.extraImporto)}] : []);
+    w_no = {km:!!d.noKm, carb:!!d.noCarb};
     w_pag=(Array.isArray(d.pagamenti)?d.pagamenti:[]).map(p=>Object.assign({},p)); w_arr=r2(d.arrotondamento||0);
     $("#pData").value=TODAY; $("#pImp").value=""; $("#pNota").value=""; $("#pMet").value="contanti";
     $("#fTotale").dataset.salvato = d.totaleIvato!=null ? String(d.totaleIvato) : "";
   }
   function pagAggiorna(){
     const tot=$("#fTotale"), box=$("#pagList"), sum=$("#pagSum"); if(!box) return;
+    exRender(); avvisi();
     // il totale scritto a mano resta; altrimenti vale la stima (prezzo + importo in più)
     if(tot.dataset.salvato && Math.abs(Number(tot.dataset.salvato)-r2(stimaTot))>0.005 && !tot.value){ tot.value=itNum(Number(tot.dataset.salvato)); }
     tot.dataset.salvato="";
     tot.placeholder = stimaTot ? eur(stimaTot)+" (dal conto)" : "";
-    box.replaceChildren();
+    const sigP=JSON.stringify(w_pag);
+    if(box.dataset.sig!==sigP){ box.dataset.sig=sigP; box.replaceChildren();
     w_pag.forEach((p,i)=>{
       const r=el("div","pag-r"); r.append(el("span",null,itDate(p.data)), el("b",null,eur(p.importo)+" €"), el("span",null,(PAG_METODI[p.metodo]||"Altro")+(p.nota?" · "+p.nota:"")));
       const x=el("button","btn danger","Togli"); x.type="button"; x.dataset.prm=i; r.append(x); box.append(r);
-    });
+    }); }
     const dov=dovuto(), pagato=r2(w_pag.reduce((a,p)=>a+Number(p.importo||0),0)), resta=r2(dov-pagato-w_arr);
     sum.replaceChildren();
     if(!dov && !pagato){ sum.textContent=""; $("#pArr").hidden=true; return; }
@@ -1882,17 +1963,27 @@ const _pronto = new Promise(function(ok){
     if(w_arr){ w_arr=0; } else { const pagato=r2(w_pag.reduce((a,p)=>a+Number(p.importo||0),0)); w_arr=r2(dovuto()-pagato); }
     pagAggiorna();
   });
-  ["#fExImp","#fTotale"].forEach(q=>$(q).addEventListener("input",()=>{ stima(); }));
+  $("#fTotale").addEventListener("input",()=>{ stima(); });
   function pagSave(dati, put){
-    const ex=parseIt($("#fExImp").value), tt=parseIt($("#fTotale").value);
-    if((ex!==null && isNaN(ex)) || (tt!==null && isNaN(tt))) return "Importo in più e totale: scrivi solo numeri, ad esempio 30 oppure 1.200,50.";
-    if(ex && !$("#fExDesc").value.trim()) return "Scrivi a cosa si riferisce l'importo in più (ad esempio «Contributo mancato rifornimento»).";
-    put("extraDesc", ex ? $("#fExDesc").value.trim() : ""); put("extraImporto", ex||"");
+    const pe=exPrendi(); if(pe) return pe;
+    const tt=parseIt($("#fTotale").value);
+    if(tt!==null && isNaN(tt)) return "Totale da incassare: scrivi solo numeri, ad esempio 150 oppure 1.200,50.";
+    put("extra", w_ex.length ? w_ex : ""); put("extraDesc",""); put("extraImporto","");
+    put("noKm", w_no.km ? true : ""); put("noCarb", w_no.carb ? true : "");
     put("pagamenti", w_pag.length ? w_pag : ""); put("arrotondamento", w_pag.length && w_arr ? w_arr : "");
     put("totaleIvato", tt!=null ? r2(tt) : (w_pag.length ? dovuto() : ""));
     return "";
   }
 
+  // pulsantino −IVA accanto ai prezzi senza IVA: si scrive la cifra IVA compresa e lui la scorpora (come nella scheda di lavoro)
+  document.addEventListener("click",e=>{
+    const b=e.target.closest("button.btn-iva"); if(!b) return; e.preventDefault();
+    const inp=$(b.dataset.iva), v=parseIt(inp.value);
+    if(v==null || isNaN(v) || !(v>0)){ toast("Scrivi prima la cifra IVA compresa"); inp.focus(); return; }
+    const dopo=Math.round(v/(1+PAR.iva/100)*100)/100;
+    inp.value=itNum(dopo); inp.dispatchEvent(new Event("input",{bubbles:true})); inp.dispatchEvent(new Event("change",{bubbles:true}));
+    toast("IVA scorporata: "+eur(v)+" € → "+eur(dopo)+" €");
+  });
   _pronto.then(()=>carica()).then(()=>{ const pid=new URLSearchParams(location.search).get("p"), b=pid && bookings.find(x=>x.id===pid); if(b) openBook(b); });
 })();
 </script>
