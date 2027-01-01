@@ -61,10 +61,10 @@ tr.ann .r,tr.ann .n{text-decoration:line-through}
 const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
 </script>
 <script src="fattura-xml.js?v=20261231c"></script>
-<script src="fattura-nuova.js?v=20261231e"></script>
+<script src="fattura-nuova.js?v=20270101a"></script>
 <script>
 // Elenco unico delle fatture del gestionale (Gianluca, 31/12/2026): prima per data (la più recente in alto), poi per suffisso
-// nell'ordine F, N, V, C, L, NC (fatture_serie.ordine), poi per numero. I bottoni mostrano una serie sola.
+// nell'ordine officina, N, V, C, L, NC (fatture_serie.ordine; F è la sigla interna dell'officina, senza suffisso nel numero), poi per numero. I bottoni mostrano una serie sola.
 const $ = i => document.getElementById(i);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const eur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
@@ -77,7 +77,7 @@ const bozza = d => d.numero_base === 0;                 // scritta a mano, ancor
 const nc = d => d.tipo_doc === 'TD04';                  // nota di credito: importi positivi nel database, in meno nell'elenco e nelle somme
 const segno = d => nc(d) ? -1 : 1;
 const stornabile = d => !nc(d) && !bozza(d) && valida(d);
-const numero = d => (bozza(d) ? 'Bozza ' : d.numero_base) + '-' + d.serie;
+const numero = d => bozza(d) ? 'Bozza ' + (d.serie === 'F' ? 'officina' : '-' + d.serie) : FatturaNuova.numero(d.numero_base, d.serie);
 const nScheda = d => (d.rapportini && d.rapportini.numero) || '';
 const valida = d => d.stato !== 'annullato' && d.sdi_stato !== 'scartata' && d.sdi_stato !== 'non_inviata' && !!d.sdi_stato;
 function stato(t, err){ $('stato').textContent = t || ''; $('stato').hidden = !t; $('stato').className = 'box sotto' + (err ? ' err' : ''); }
@@ -107,7 +107,7 @@ function disegna(){
   const c = $('cerca').value.trim().toUpperCase();
   const trovate = righe.filter(d => !c || [numero(d), d.rif_numero, nScheda(d), d.veicolo_targa, d.cliente_nome].join(' ').toUpperCase().includes(c));
   $('serie').innerHTML = [{ serie:'', nome:'Tutte' }].concat(SERIE).map(s => '<button type="button" data-s="' + esc(s.serie) + '" aria-pressed="' + (s.serie === scelta) + '">' +
-    (s.serie ? '-' + esc(s.serie) + ' <span>' + esc(s.nome) + ' · ' : 'Tutte <span>· ') + trovate.filter(d => !s.serie || d.serie === s.serie).length + '</span></button>').join('');
+    (s.serie === 'F' ? 'Officina <span>· ' : s.serie ? '-' + esc(s.serie) + ' <span>' + esc(s.nome) + ' · ' : 'Tutte <span>· ') + trovate.filter(d => !s.serie || d.serie === s.serie).length + '</span></button>').join('');
   const l = trovate.filter(d => !scelta || d.serie === scelta), ok = l.filter(valida), tot = k => ok.reduce((t, d) => t + segno(d) * (Number(d[k]) || 0), 0);
   $('somme').innerHTML = [['Fatture inviate', ok.filter(d => !nc(d)).length], ...(ok.some(nc) ? [['Note di credito', ok.filter(nc).length]] : []), ['Imponibile', eur(tot('imponibile'))], ['IVA', eur(tot('iva'))], ['Totale', eur(tot('totale'))]].map(x => '<div><small>' + x[0] + '</small><b>' + x[1] + '</b></div>').join('');
   $('somme').hidden = $('tab').hidden = !l.length;

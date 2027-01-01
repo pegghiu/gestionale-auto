@@ -6,7 +6,7 @@
    all'ambiente di prova di Openapi, con la funzione «fattura-prova».
    Qui non c'è nessun codice che manda una fattura vera, assegna un
    numero o cambia la scheda: si aggiunge quando la prova è riuscita.
-   Serie (Gianluca): -F officina e -L Ayvens nascono dalla scheda; -N noleggio,
+   Serie (Gianluca): officina SENZA suffisso (F è solo la sigla interna, 01/01/2027) e -L Ayvens nascono dalla scheda; -N noleggio,
    -V vendite con IVA esposta e -C vendite a margine avranno la loro strada.
    ============================================================ */
 (function(){
@@ -36,9 +36,9 @@
   }
 
   function disegna(d, pagamento){
-    var serie = SERIE[d.scheda.divisione], e = calcola(d, d.cliente, pagamento, '1-' + (serie || 'F'), '00001'), c = d.cliente || {}, h = '';
+    var serie = SERIE[d.scheda.divisione], e = calcola(d, d.cliente, pagamento, serie === 'L' ? '1-L' : '1', '00001'), c = d.cliente || {}, h = '';
     if(!serie) e.errori.push('Le schede ' + (d.scheda.divisione || 'senza divisione') + ' non si fatturano da qui');
-    else h += '<div style="font-size:13px;color:#706C65">Serie <b style="color:#1A1A1A">-' + serie + '</b></div>';
+    else h += '<div style="font-size:13px;color:#706C65">Serie <b style="color:#1A1A1A">' + (serie === 'F' ? 'Officina (numero senza suffisso)' : '-' + serie) + '</b></div>';
     var riga = function(a, b, st){ return '<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 0;' + (st || '') + '"><span>' + a + '</span><span style="white-space:nowrap">' + b + '</span></div>'; };
     h += '<div style="font-size:14px"><b>' + esc(c.ragione_sociale || [c.cognome, c.nome].filter(Boolean).join(' ') || d.job.cliente || 'Cliente non collegato') + '</b><br><span style="color:#706C65">' +
       esc([c.indirizzo, [window.FatturaXml.cap(c.cap), c.comune].filter(Boolean).join(' '), c.provincia].filter(Boolean).join(', ')) + '<br>' + esc([c.piva && 'P.IVA ' + c.piva, c.cf && 'C.F. ' + c.cf].filter(Boolean).join(' · ')) + '</span></div>';
@@ -93,7 +93,7 @@
         if(!uuid){
           // anche veicolo e numero di scheda sono inventati: fuori non esce nessuna targa vera
           var df = { scheda:{ modello:'VEICOLO DI PROVA', targa:'AA000AA', km:1000 }, job:Object.assign({}, d.job, { numero:'PROVA' }) };
-          var e = calcola(df, FINTO, $('fatPag').value, 'P' + String(Date.now()).slice(-8) + '-F', caso(5));
+          var e = calcola(df, FINTO, $('fatPag').value, 'P' + String(Date.now()).slice(-8), caso(5));
           if(e.errori.length) throw new Error(e.errori.join('; '));
           scrivi('Mando la fattura finta…');
           var r = await funzione(sb, { azione:'invia', xml:e.xml });

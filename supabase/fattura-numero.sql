@@ -4,3 +4,4 @@
 --   update public.fatture_serie set attiva = true where serie = 'N';
 -- Se nel 2027 ProMEK ha già fatto fatture in quella serie, prima il numero da cui ripartire:
 --   update public.fatture_serie set primo_numero = 12, primo_anno = 2027 where serie = 'N';
+-- 01/01/2027, migrazione "fatture_officina_senza_suffisso" (applicata): la serie interna F stampa il numero senza suffisso (364).

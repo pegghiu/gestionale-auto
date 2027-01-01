@@ -1,13 +1,15 @@
 /* ============================================================
    NUOVA FATTURA dalla lista fatture (Gianluca, 31/12/2026)
    Noleggio (-N), vendite con IVA esposta (-V), vendite a margine (-C)
-   e officina senza scheda (-F) si scrivono a mano da fatture.html.
-   Le -F di una scheda e le Ayvens (-L) nascono dalla scheda. Qui si salvano solo BOZZE: nessun numero
+   e officina senza scheda si scrivono a mano da fatture.html.
+   Le fatture officina non hanno suffisso (Gianluca, 01/01/2027): 364, non 364-F. «F» è solo la sigla interna.
+   Quelle di una scheda e le Ayvens (-L) nascono dalla scheda. Qui si salvano solo BOZZE: nessun numero
    (numero_base 0) e nessun invio. Il numero lo darà fattura_numera.
    Note di credito (TD04): serie unica -NC, per fatture di tutte le serie, da una fattura della lista
    (opz.storna) oppure a mano con numero e data della fattura di ProMEK.
    ============================================================ */
 (function(){
+  function numeroDi(n, serie){ return serie === 'F' ? String(n) : n + '-' + serie; }
   var MANO = ['F', 'N', 'V', 'C'];
   var PAG = { bonifico:'Bonifico', bancomat:'Carta', contanti:'Contanti', assegno:'Assegno' };
   var DESCR = { N:'NOLEGGIO ', V:'AUTOVETTURA ', C:'AUTOVETTURA USATA ' };
@@ -65,7 +67,7 @@
       '<div class="gr"><label class="c4">Documento<select id="fnTipo"><option value="TD01">Fattura</option><option value="TD04">Nota di credito</option></select></label><label class="c8"><span id="fnSerieT">Serie</span><select id="fnSerie"></select></label>' +
         campo('fnData', 'Data', 'c4', d ? d.data : oggi(), 'type="date"') +
         '<label class="c4">Pagamento<select id="fnPag"><option value="">Non indicato</option>' + Object.keys(PAG).map(function(x){ return '<option value="' + x + '">' + PAG[x] + '</option>'; }).join('') + '</select></label></div>' +
-      '<div id="fnRif" hidden><h3>Fattura da stornare</h3><div class="gr">' + campo('fnRifN', 'Numero', 'c4', d ? d.rif_numero : o1 ? o1.numero_base + '-' + o1.serie : '', 'placeholder="Es. 140-N"' + (o1 ? ' readonly' : '')) + campo('fnRifD', 'Data', 'c4', d ? d.rif_data : o1 ? o1.data : '', 'type="date"' + (o1 ? ' readonly' : '')) + '</div><div class="sotto" style="margin-top:6px">Scrivi gli importi positivi: è la nota di credito a stornarli. Per uno storno parziale togli o riduci le righe.</div></div>' +
+      '<div id="fnRif" hidden><h3>Fattura da stornare</h3><div class="gr">' + campo('fnRifN', 'Numero', 'c4', d ? d.rif_numero : o1 ? numeroDi(o1.numero_base, o1.serie) : '', 'placeholder="Es. 362 oppure 140-N"' + (o1 ? ' readonly' : '')) + campo('fnRifD', 'Data', 'c4', d ? d.rif_data : o1 ? o1.data : '', 'type="date"' + (o1 ? ' readonly' : '')) + '</div><div class="sotto" style="margin-top:6px">Scrivi gli importi positivi: è la nota di credito a stornarli. Per uno storno parziale togli o riduci le righe.</div></div>' +
       '<div><h3>Cliente</h3><label>Cerca in anagrafica<input id="fnCerca" type="search" placeholder="Nome, partita IVA o codice fiscale" autocomplete="off"></label><div id="fnTrova" hidden></div>' +
         '<div class="gr" style="margin-top:10px">' + campo('fnNome', 'Nome o ragione sociale', 'c6', base && base.cliente_nome) + campo('fnPiva', 'Partita IVA', 'c3', base && base.cliente_piva) + campo('fnCf', 'Codice fiscale', 'c3', base && base.cliente_cf) +
         campo('fnVia', 'Indirizzo', 'c5', base && base.cliente_indirizzo) + campo('fnCap', 'CAP', 'c2', base && base.cliente_cap, 'inputmode="numeric"') + campo('fnCom', 'Comune', 'c3', base && base.cliente_citta) + campo('fnProv', 'Prov.', 'c2', base && base.cliente_provincia, 'maxlength="2"') +
@@ -79,10 +81,10 @@
     var $ = function(i){ return o.querySelector('#' + i); };
     cliente = k.cliente_id ? { id:k.cliente_id, tipo:k.cliente_tipo, nome:k.cliente_nome1, cognome:k.cliente_cognome } : null;
     var nota = function(){ return $('fnTipo').value === 'TD04'; };
-    // fatture a mano -F, -N, -V, -C (la -L solo dalla scheda); nella nota di credito qui si sceglie la serie della fattura da stornare, il documento è -NC
+    // fatture a mano officina, -N, -V, -C (la -L solo dalla scheda); nella nota di credito qui si sceglie la serie della fattura da stornare, il documento è -NC
     function serieAmmesse(voluta){
       var am = opz.serie.filter(function(s){ return nota() ? s.serie !== 'NC' && (!o1 || s.serie === o1.serie) : MANO.indexOf(s.serie) >= 0; });
-      $('fnSerie').innerHTML = am.map(function(s){ return '<option value="' + s.serie + '">-' + s.serie + ' · ' + esc(s.nome) + '</option>'; }).join('');
+      $('fnSerie').innerHTML = am.map(function(s){ return '<option value="' + s.serie + '">' + (s.serie === 'F' ? 'Officina (senza suffisso)' : '-' + s.serie + ' · ' + esc(s.nome)) + '</option>'; }).join('');
       $('fnSerie').value = am.some(function(s){ return s.serie === voluta; }) ? voluta : am[0].serie;
       $('fnRif').hidden = !nota(); $('fnSerieT').textContent = nota() ? 'Serie della fattura da stornare' : 'Serie'; o.querySelector('.tes b').textContent = (d ? 'Bozza di ' : 'Nuova ') + (nota() ? 'nota di credito -NC' : 'fattura');
     }
@@ -120,7 +122,7 @@
       o.querySelectorAll('.rg').forEach(function(el, i){ var x = righe[i]; if(x.testo) return; var t = num(x.qty) * num(x.prezzo) * (1 - (num(x.sconto) || 0) / 100); el.querySelector('output').textContent = isFinite(t) ? eur(r2(t)) : ''; });
       $('fnTot').innerHTML = s === 'C' ? 'Totale <b>' + eur(c.totale) + '</b>' : 'Imponibile <b>' + eur(c.imponibile) + '</b> · IVA 22% <b>' + eur(c.iva) + '</b> · Totale <b style="font-size:18px">' + eur(c.totale) + '</b>';
       // stessi controlli del file per lo SdI: qui avvisano soltanto, la bozza si salva comunque
-      var e = window.FatturaXml.genera({ ricambi:l.righe.map(function(x){ return { testo:x.testo, codice:'', descrizione:x.descrizione, qty:x.qty, prezzo:x.prezzo, sconto:x.sconto }; }), margine:s === 'C', totale:c.totale }, comeCliente(), { numero:'1-' + (nota() ? 'NC' : s), data:$('fnData').value, progressivo:'00001', veicolo:{}, nota:nota() ? { numero:$('fnRifN').value.trim(), data:$('fnRifD').value } : null });
+      var e = window.FatturaXml.genera({ ricambi:l.righe.map(function(x){ return { testo:x.testo, codice:'', descrizione:x.descrizione, qty:x.qty, prezzo:x.prezzo, sconto:x.sconto }; }), margine:s === 'C', totale:c.totale }, comeCliente(), { numero:numeroDi(1, nota() ? 'NC' : s), data:$('fnData').value, progressivo:'00001', veicolo:{}, nota:nota() ? { numero:$('fnRifN').value.trim(), data:$('fnRifD').value } : null });
       var manca = l.errori.concat(e.errori).filter(function(x, i, a){ return a.indexOf(x) === i; });
       if(nota() && o1 && c.totale > Number(o1.totale) + 0.01) manca.push('La nota di credito supera il totale della fattura (' + eur(o1.totale) + ')');
       var priv = !nota() && !$('fnPiva').value.trim() && l.righe.some(function(x){ return x.testo && /garanzia/i.test(x.descrizione) && /senza|esclu/i.test(x.descrizione); });
@@ -195,5 +197,5 @@
     };
     $('fnCerca').focus();
   }
-  window.FatturaNuova = { apri:apri, conti:conti };
+  window.FatturaNuova = { apri:apri, conti:conti, numero:numeroDi };
 })();
