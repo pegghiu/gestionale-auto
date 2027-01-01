@@ -4,7 +4,8 @@
    e officina senza scheda si scrivono a mano da fatture.html.
    Le fatture officina non hanno suffisso (Gianluca, 01/01/2027): 364, non 364-F. «F» è solo la sigla interna.
    Quelle di una scheda e le Ayvens (-L) nascono dalla scheda. Qui si salvano solo BOZZE: nessun numero
-   (numero_base 0) e nessun invio. Il numero lo darà fattura_numera.
+   (numero_base 0) e nessun invio: numero e invio li fa fattura-invio.js dalla lista. Una fattura scartata, o con il numero ma
+   non partita, si riapre per correggerla: numero, serie e data restano i suoi.
    Note di credito (TD04): serie unica -NC, per fatture di tutte le serie, da una fattura della lista
    (opz.storna) oppure a mano con numero e data della fattura di ProMEK.
    ============================================================ */
@@ -47,10 +48,11 @@
   async function apri(opz){
     var sb = opz.sb, d = null, righe = [], cliente = null, sporco = false, giro = 0, timer = null, toccata = false;
     if(opz.id){
-      var q = await sb.from('documenti').select('*').eq('id', opz.id).eq('numero_base', 0).single();
+      var q = await sb.from('documenti').select('*').eq('id', opz.id).in('sdi_stato', ['non_inviata', 'scartata']).single();
       if(q.error) throw new Error('Bozza non letta: ' + q.error.message);
       d = q.data;
     }
+    var numerata = !!(d && d.numero_base > 0);           // ha già il numero: si correggono solo cliente, veicolo, righe e pagamento
     var o1 = null;                                       // fattura della lista da stornare
     if(opz.storna || d && d.rif_id){
       var q1 = await sb.from('documenti').select('*').eq('id', opz.storna || d.rif_id).single();
@@ -75,8 +77,8 @@
       '<div><h3>Veicolo</h3><div class="gr">' + campo('fnTarga', 'Targa', 'c3', base && base.veicolo_targa) + campo('fnMod', 'Marca e modello', 'c6', base && base.veicolo_modello) + campo('fnKm', 'Km', 'c3', base && base.veicolo_km, 'inputmode="numeric"') + '</div></div>' +
       '<div><h3 id="fnRigheT"></h3><div id="fnRighe"></div><button type="button" id="fnPiu">+ Aggiungi riga</button> <button type="button" id="fnPiuT">+ Riga descrittiva</button><datalist id="fnFrasi">' + FRASI.map(function(x){ return '<option value="' + esc(x) + '"></option>'; }).join('') + '</datalist></div>' +
       '<div id="fnTot" style="font-size:15px"></div><div id="fnNote"></div>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="pri" id="fnSalva">Salva bozza</button>' + (d ? '<button type="button" id="fnVia2">Elimina bozza</button>' : '') + '</div>' +
-      '<div class="sotto">La bozza non ha numero e non parte. L’invio allo SdI non è ancora acceso.</div><div id="fnMsg" role="status"></div></div></div>';
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="pri" id="fnSalva">' + (numerata ? 'Salva le correzioni' : 'Salva bozza') + '</button>' + (d && !numerata ? '<button type="button" id="fnVia2">Elimina bozza</button>' : '') + '</div>' +
+      '<div class="sotto">' + (numerata ? 'Il numero e la data restano questi. Dopo aver salvato, rimandala dalla lista.' : 'La bozza non ha numero e non parte: si invia dalla lista, quando la serie è accesa.') + '</div><div id="fnMsg" role="status"></div></div></div>';
     document.body.appendChild(o);
     var $ = function(i){ return o.querySelector('#' + i); };
     cliente = k.cliente_id ? { id:k.cliente_id, tipo:k.cliente_tipo, nome:k.cliente_nome1, cognome:k.cliente_cognome } : null;
@@ -86,11 +88,11 @@
       var am = opz.serie.filter(function(s){ return nota() ? s.serie !== 'NC' && (!o1 || s.serie === o1.serie) : MANO.indexOf(s.serie) >= 0; });
       $('fnSerie').innerHTML = am.map(function(s){ return '<option value="' + s.serie + '">' + (s.serie === 'F' ? 'Officina (senza suffisso)' : '-' + s.serie + ' · ' + esc(s.nome)) + '</option>'; }).join('');
       $('fnSerie').value = am.some(function(s){ return s.serie === voluta; }) ? voluta : am[0].serie;
-      $('fnRif').hidden = !nota(); $('fnSerieT').textContent = nota() ? 'Serie della fattura da stornare' : 'Serie'; o.querySelector('.tes b').textContent = (d ? 'Bozza di ' : 'Nuova ') + (nota() ? 'nota di credito -NC' : 'fattura');
+      $('fnRif').hidden = !nota(); $('fnSerieT').textContent = nota() ? 'Serie della fattura da stornare' : 'Serie'; o.querySelector('.tes b').textContent = numerata ? 'Correggi ' + numeroDi(d.numero_base, d.serie) : (d ? 'Bozza di ' : 'Nuova ') + (nota() ? 'nota di credito -NC' : 'fattura');
     }
-    $('fnTipo').value = d ? d.tipo_doc : o1 || opz.scelta === 'NC' ? 'TD04' : 'TD01'; $('fnTipo').disabled = !!o1;
-    serieAmmesse(d && d.rif_serie || (base ? base.serie : opz.scelta || 'N')); $('fnPag').value = base && base.metodo_pagamento || '';
-    righe = (k.righe || []).map(function(x){ return { testo:!!x.testo, descrizione:x.descrizione, qty:scritto(x.qty), prezzo:scritto(x.prezzo), sconto:scritto(x.sconto || '') }; });
+    $('fnTipo').value = d ? d.tipo_doc : o1 || opz.scelta === 'NC' ? 'TD04' : 'TD01'; $('fnTipo').disabled = !!o1 || numerata;
+    serieAmmesse(d && d.rif_serie || (base ? base.serie : opz.scelta || 'N')); $('fnPag').value = base && base.metodo_pagamento || ''; if(numerata) ['fnSerie', 'fnData', 'fnRifN', 'fnRifD'].forEach(function(i){ $(i).disabled = true; });
+    righe = (k.righe || []).map(function(x){ return { testo:!!x.testo, descrizione:x.descrizione, qty:scritto(x.qty), prezzo:scritto(x.prezzo), sconto:scritto(x.sconto || ''), codice:x.codice || '' }; });
     if(!righe.length) righe = [{ descrizione:DESCR[$('fnSerie').value] || '', qty:'1', prezzo:'', sconto:'' }]; else toccata = true;
     function msg(t, stile){ $('fnMsg').innerHTML = t ? '<div class="no" style="' + (stile || ROSSO) + '">' + esc(t) + '</div>' : ''; }
 
@@ -108,7 +110,7 @@
         if(x.testo){ if(t) l.push({ descrizione:t, testo:true }); return; }
         if(!t && !String(x.prezzo).trim()) return;
         if(!t || !(q > 0) || !(p >= 0) || !(s >= 0 && s <= 100)){ err.push('Riga ' + (i + 1) + ': controlla descrizione, quantità, prezzo e sconto'); return; }
-        l.push({ descrizione:t, qty:q, prezzo:p, sconto:s });
+        l.push(Object.assign({ descrizione:t, qty:q, prezzo:p, sconto:s }, x.codice ? { codice:x.codice } : {}));
       });
       return { righe:l, errori:err };
     }
@@ -181,14 +183,16 @@
       this.disabled = true; msg('');
       var r;
       try {
-        if(d) r = await sb.from('documenti').update(riga).eq('id', d.id).eq('numero_base', 0).select('id');
+        if(numerata) ['tipo_doc', 'rif_id', 'rif_numero', 'rif_data', 'rif_serie', 'serie', 'data'].forEach(function(c){ delete riga[c]; });
+        if(d) riga.contenuto = Object.assign({}, k, riga.contenuto);
+        if(d) r = await sb.from('documenti').update(riga).eq('id', d.id).eq('numero_base', d.numero_base).in('sdi_stato', ['non_inviata', 'scartata']).select('id');
         else r = await sb.from('documenti').insert(Object.assign({ numero:'BOZZA-' + crypto.randomUUID(), numero_base:0, tipo:'fattura', stato:'bozza', sdi_stato:'non_inviata' }, riga)).select('id');
       } catch(e){ r = { error:e }; }
       this.disabled = false;
       if(r.error || !r.data || !r.data.length){ msg('Bozza non salvata: ' + (r.error && r.error.message || 'non è più una bozza, aggiorna la pagina')); return; }
       o.remove(); opz.dopo();
     };
-    if(d) $('fnVia2').onclick = async function(){
+    if(d && !numerata) $('fnVia2').onclick = async function(){
       if(this.textContent === 'Elimina bozza'){ this.textContent = 'Confermi? Si elimina la bozza'; return; }
       this.disabled = true;
       var r = await sb.from('documenti').delete().eq('id', d.id).eq('numero_base', 0).select('id');
