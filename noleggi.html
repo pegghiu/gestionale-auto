@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lista noleggi — Paghera Auto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="noleggio-km.js?v=20270101b"></script>
+<script src="noleggio-stato.js?v=20270102a"></script>
+<!-- LISTA NOLEGGI (Gianluca, 02/01/2027): come la lista delle schede di lavoro. Le sigle -N, -NA, -NF le calcola noleggio-stato.js.
+     «Fattura» apre la finestra della fattura nel Planning già sul periodo giusto; «Segna fattura» scrive nelle note il numero di una
+     fattura fatta in ProMEK (stessa riga del Planning) e, nei mensili, segna il mese come fatto. -->
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Helvetica Neue',Arial,sans-serif;background:#EDEBE6;color:#1A1A1A;font-size:14px;line-height:1.45}
+[hidden]{display:none!important}
+.hdr{background:#1A1A1A;color:#FFF;padding:12px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.hdr b{font-size:16px;margin-right:auto}.hdr a{color:#FFF;font-size:13px;text-decoration:none;opacity:.85}
+.wrap{max-width:1280px;margin:0 auto;padding:20px 16px 60px}
+.box{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:14px 18px;margin-bottom:14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5E5A53;font-weight:600}
+input,select{font:15px 'Helvetica Neue',Arial,sans-serif;padding:8px 10px;border:1px solid #C4C0B8;border-radius:6px;background:#FFF;min-height:40px;width:100%}
+.filtri{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+button,.bt{font:600 14px 'Helvetica Neue',Arial,sans-serif;padding:8px 14px;border-radius:6px;border:1px solid #C4C0B8;background:#FFF;color:#1A1A1A;cursor:pointer;min-height:40px;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+.pri{background:#C04800;border-color:#C04800;color:#FFF}
+button:disabled{opacity:.5;cursor:default}
+.filtri button{border-radius:20px;gap:6px}.filtri button span{color:#5E5A53;font-weight:400}
+.filtri button[aria-pressed=true]{background:#1A1A1A;border-color:#1A1A1A;color:#FFF}.filtri button[aria-pressed=true] span{color:#DDD}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #E85A00;outline-offset:2px}
+.sotto{color:#5E5A53;font-size:13px}.err{background:#FBE9E9;border-color:#E3B4B4;color:#8C1D1D}
+.tab{overflow:auto;padding:6px 10px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;color:#5E5A53;border-bottom:2px solid #BBB;padding:8px;white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid #EEE;vertical-align:middle}
+.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sg{display:inline-block;min-width:44px;text-align:center;padding:3px 9px;border-radius:12px;font-weight:700;font-size:13px}
+.N{background:#FFF3C4;color:#6B5200}.NA{background:#FBE0E0;color:#8C1D1D}.NF{background:#CDEFD9;color:#1B6B2E}.X{background:#E4E1DB;color:#4A4640}
+.az{display:flex;gap:6px;justify-content:flex-end}
+td a.cli{color:#1A4FAA;font-weight:700}
+dialog{border:0;border-radius:12px;padding:20px;width:min(460px,94vw);margin:auto}dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{font-size:18px;margin-bottom:4px}dialog label{margin-top:12px}.due{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pie{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+#dErr{color:#8C1D1D;margin-top:10px}
+@media(max-width:760px){
+  .tab{padding:0;background:none;border:0}table,tbody,tr,td{display:block}thead{display:none}
+  tr{background:#FFF;border:1px solid #DEDAD4;border-radius:10px;padding:10px 14px;margin-bottom:10px}td{border:0;padding:3px 0}.r{text-align:left}td[data-l]::before{content:attr(data-l) ': ';color:#5E5A53;font-size:13px}.az{justify-content:flex-start;flex-wrap:wrap;margin-top:6px}
+}
+</style>
+</head>
+<body>
+<div class="hdr"><a href="index.html">‹ Menu</a><b>Lista noleggi</b><a href="noleggio.html">Planning ›</a><a href="fatture.html">Fatture ›</a></div>
+<div class="wrap">
+  <div class="box"><label>Cerca<input type="search" id="cerca" placeholder="Cliente, targa, modello, lettera o numero di fattura"></label></div>
+  <div class="filtri" id="filtri" role="group" aria-label="Filtra per stato"></div>
+  <div id="stato" class="box sotto" role="status">Carico…</div>
+  <div class="box tab" id="tab" hidden></div>
+  <p class="sotto"><b>-N</b> pagato, fattura da fare · <b>-NA</b> non ancora pagato · <b>-NF</b> fatturato. La sigla cambia da sola quando segni il pagamento nella prenotazione o quando c'è la fattura. Importi IVA compresa.</p>
+</div>
+<dialog id="dlg" aria-labelledby="dTit"><form id="form">
+  <h2 id="dTit">Segna fattura già fatta</h2><div class="sotto" id="dChi"></div>
+  <div class="due"><label>Numero<input id="dNum" placeholder="140-N" autocomplete="off" required></label><label>Data fattura<input id="dData" type="date" required></label></div>
+  <label id="dPerBox">Periodo fatturato<select id="dPer"></select></label>
+  <div id="dErr" role="alert"></div>
+  <div class="pie"><button type="button" id="dNo">Annulla</button><button class="pri" id="dOk">Segna come fatturato</button></div>
+</form></dialog>
+<script>
+const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
+const $ = i => document.getElementById(i), gg = NolStato.gg;
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const eur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2, useGrouping:'always' }) + ' €';
+const OGGI = new Date().toLocaleDateString('sv-SE', { timeZone:'Europe/Rome' });
+const FILTRI = [['da','Da fare', b => b.st.sigla === 'N' || b.st.sigla === 'NA'], ['N','-N', b => b.st.sigla === 'N'], ['NA','-NA', b => b.st.sigla === 'NA'], ['NF','-NF', b => b.st.sigla === 'NF'],
+  ['corso','In corso e prenotati', b => !b.st.sigla && !b.st.controlla && b.st.nota !== 'Omaggio'], ['ctrl','Da controllare', b => b.st.controlla], ['','Tutti', () => true]];
+let righe = [], scelta = 'da', scelto = null;
+function avviso(t, err){ $('stato').textContent = t || ''; $('stato').hidden = !t; $('stato').className = 'box sotto' + (err ? ' err' : ''); }
+async function carica(){
+  avviso('Carico…');
+  try { righe = (await NolStato.leggi(_sb, OGGI)).sort((a, b) => b.al.localeCompare(a.al) || b.dal.localeCompare(a.dal)); avviso(''); disegna(); return true; }
+  catch(e){ avviso('Lista non letta: ' + (e.message || e) + '. Ricarica la pagina e riprova.', true); return false; }
+}
+function importo(b){
+  const s = b.st;
+  if (s.sigla === 'NA') return (s.daPagare == null ? '—' : '<b>' + eur(s.daPagare) + '</b>') + '<br><span class="sotto">' + (s.acconto ? 'già avuti ' + eur(s.acconto) : 'da incassare') + '</span>';
+  return (s.tot == null ? '—' : eur(s.tot)) + (s.pagato ? '<br><span class="sotto">pagati ' + eur(s.pagato) + (s.contanti ? s.contanti === s.pagato ? ' in contanti' : ', di cui contanti ' + eur(s.contanti) : '') + '</span>' : '');
+}
+function azioni(b){
+  const s = b.st, p = s.prossimo; if (!p || s.sigla === 'NF') return '';
+  if (!s.sigla && !s.controlla && !(s.pagato > 0)) return '';
+  const u = 'noleggio.html?p=' + encodeURIComponent(b.id) + '&fattura=1&dal=' + p.dal + '&al=' + p.al;
+  const segna = '<button type="button" data-segna="' + esc(b.id) + '">Segna fattura</button>';
+  if (p.sospeso) return '<a class="bt pri" href="fatture.html">Apri bozza</a>' + segna;
+  return (s.controlla ? '' : '<a class="bt pri" href="' + u + '">Fattura</a>') + segna;
+}
+function disegna(){
+  const c = $('cerca').value.trim().toUpperCase(), trovate = righe.filter(b => !c || [b.cliente, b.targa, b.targa.replace(/\s/g, ''), b.modello, (b.dati || {}).nrLettera, b.st.fatture.join(' ')].join(' ').toUpperCase().includes(c));
+  $('filtri').innerHTML = FILTRI.map(f => '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (f[0] === scelta) + '">' + f[1] + ' <span>' + trovate.filter(f[2]).length + '</span></button>').join('');
+  const l = trovate.filter(FILTRI.find(f => f[0] === scelta)[2]);
+  $('tab').hidden = !l.length;
+  if (!l.length) avviso(c ? 'Nessun noleggio trovato con questa ricerca.' : 'Nessun noleggio in questo gruppo.'); else avviso('');
+  $('tab').innerHTML = '<table><thead><tr><th>Stato</th><th>Periodo</th><th>Cliente</th><th>Vettura</th><th class="r">Importo</th><th>Fattura</th><th></th></tr></thead><tbody>' + l.map(b => {
+    const s = b.st;
+    return '<tr><td><span class="sg ' + (s.sigla || 'X') + '">' + (s.sigla ? '-' + s.sigla : s.controlla ? '?' : '·') + '</span><br><span class="sotto">' + esc(s.nota) + '</span></td><td>' + gg(b.dal) + ' – ' + gg(b.al) + ((b.dati || {}).nrLettera ? '<br><span class="sotto">lettera ' + esc(b.dati.nrLettera) + '</span>' : '') +
+      '</td><td><a class="cli" href="noleggio.html?p=' + encodeURIComponent(b.id) + '">' + esc(b.cliente || 'Senza nome') + '</a></td><td>' + esc(b.modello) + '<br><b>' + esc(b.targa) + '</b></td><td class="r" data-l="Importo">' + importo(b) + '</td><td data-l="Fattura">' + (s.fatture.length ? esc(s.fatture.join(', ')) : s.sospeso ? (s.sospeso.bozza ? 'bozza pronta' : 'invio da completare') : s.mesiFatti ? s.mesiFatti + ' di ' + s.mesi + ' mesi' : '—') + '</td><td><div class="az">' + azioni(b) + '</div></td></tr>'; }).join('') + '</tbody></table>';
+}
+function apriSegna(id){
+  const b = scelto = righe.find(x => x.id === id); if (!b) return;
+  const ap = NolStato.periodi(b), lista = b.st.mensile ? ap.filter(p => !((b.dati || {}).mesiGestiti || []).map(Number).includes(p.k)) : ap;
+  $('dChi').textContent = b.cliente + ' · ' + [b.modello, b.targa].filter(Boolean).join(' ');
+  $('dPer').innerHTML = lista.map(p => '<option value="' + p.k + '"' + (b.st.prossimo && p.k === b.st.prossimo.k ? ' selected' : '') + '>' + gg(p.dal) + ' – ' + gg(p.al) + (p.tot == null ? '' : ' · ' + eur(p.tot)) + '</option>').join('');
+  $('dPerBox').hidden = lista.length < 2; $('dNum').value = ''; $('dData').value = OGGI; $('dErr').textContent = ''; $('dlg').showModal(); $('dNum').focus();
+}
+async function segna(){
+  const b = scelto, num = $('dNum').value.trim().toUpperCase().replace(/\s+/g, ''), data = $('dData').value, k = +$('dPer').value, p = NolStato.periodi(b).find(x => x.k === k);
+  if (!/^\d+(-[A-Z]{1,3})?$/.test(num)){ $('dErr').textContent = 'Scrivi il numero come sulla fattura, ad esempio 140-N.'; return; }
+  const re = new RegExp('Fattura\\s+' + num.replace('-', '\\s*-') + '\\s+del\\s+\\d\\d/\\d\\d/' + data.slice(0, 4), 'i'), doppia = righe.find(x => x.id !== b.id && re.test((x.dati || {}).note || ''));
+  if (doppia){ $('dErr').textContent = 'La fattura ' + num + ' è già segnata sul noleggio di ' + doppia.cliente + '.'; return; }
+  $('dOk').disabled = true; $('dErr').textContent = '';
+  try {
+    // si parte dai dati di adesso e si salva solo se nel frattempo nessuno ha cambiato la prenotazione
+    const q = await _sb.from('nol_prenotazioni').select('dati,aggiornato_il').eq('id', b.id).single(); if (q.error) throw q.error;
+    const dati = { ...(q.data.dati || {}) }, nota = 'Fattura ' + num + ' del ' + gg(data) + ' (noleggio dal ' + gg(p.dal) + ' al ' + gg(p.al) + (p.tot == null ? '' : ', € ' + eur(p.tot).replace(' €', '')) + ')';
+    dati.note = [String(dati.note || '').trim(), nota].filter(Boolean).join('\n');
+    if (k) dati.mesiGestiti = [...new Set([...(Array.isArray(dati.mesiGestiti) ? dati.mesiGestiti.map(Number) : []), k])];
+    const r = await _sb.from('nol_prenotazioni').update({ dati }).eq('id', b.id).eq('aggiornato_il', q.data.aggiornato_il).select('id'); if (r.error) throw r.error;
+    if (!r.data.length) throw new Error('la prenotazione è appena stata cambiata da un altro PC, riprova');
+    $('dlg').close(); if (await carica() && !$('stato').textContent) { avviso('Segnata la fattura ' + num + ' per ' + b.cliente + '.'); }
+  } catch(e){ $('dErr').textContent = 'Non salvato: ' + (e.message || e) + '.'; }
+  finally { $('dOk').disabled = false; }
+}
+(async function(){
+  let s = null; try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
+  if (!s){ location.replace('login.html?next=' + encodeURIComponent('noleggi.html')); return; }
+  $('cerca').oninput = disegna;
+  $('filtri').onclick = e => { const b = e.target.closest('button'); if (!b) return; scelta = b.dataset.f; disegna(); const n = $('filtri').querySelector('[data-f="' + scelta + '"]'); if (n) n.focus(); };
+  $('tab').onclick = e => { const b = e.target.closest('[data-segna]'); if (b) apriSegna(b.dataset.segna); };
+  $('dNo').onclick = () => $('dlg').close(); $('form').onsubmit = e => { e.preventDefault(); segna(); };
+  carica();
+})();
+</script>
+</body>
+</html>

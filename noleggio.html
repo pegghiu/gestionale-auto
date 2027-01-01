@@ -13,6 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="noleggio-km.js?v=20270101b"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 /* Planner noleggio nel gestionale (30/12/2026): stessa grafica del planner su Claude, dati su Supabase
@@ -243,6 +244,7 @@ details.box>summary{cursor:pointer;font-size:.9rem}
     </div>
     <div class="actions">
       <a class="btn" href="index.html">← Gestionale</a>
+      <a class="btn" href="noleggi.html">Lista noleggi</a>
       <a class="btn" href="noleggio-guida.html?vai=fast">Noleggio Fast</a>
       <button class="btn" id="btnUndo" type="button" hidden></button>
       <button class="btn" id="btnFleet" type="button">Flotta</button>
@@ -466,7 +468,8 @@ details.box>summary{cursor:pointer;font-size:.9rem}
       <div class="row"><label class="f">Quantità<input id="iQta" type="text" inputmode="decimal"></label><label class="f">Unità<select id="iUm"><option value="gg">giorni</option><option value="sett">settimane</option><option value="mesi">mesi</option><option value="nr">a corpo</option></select></label><label class="f">Prezzo unitario (+ IVA)<span class="con-iva"><input id="iPrezzo" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#iPrezzo" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#iPrezzo" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label><label class="f">IVA %<input id="iIva" type="text" inputmode="decimal"></label></div>
       <div class="row"><label class="f">Voce aggiuntiva (descrizione)<input id="iExDesc" type="text"></label><label class="f">Importo (+ IVA)<span class="con-iva"><input id="iExImp" type="text" inputmode="decimal"><button type="button" class="btn-iva" data-iva="#iExImp" title="Scorpora l'IVA: toglie l'IVA dalla cifra scritta (cifra ÷ 1,22)">−IVA</button><button type="button" class="btn-iva" data-op="piu" data-iva="#iExImp" title="Aggiunge l'IVA alla cifra scritta (cifra × 1,22)">+IVA</button></span></label></div>
       <div class="sum" id="iSum"></div>
-      <div><a class="btn primary" id="iPromek" target="_blank" rel="noopener">Apri fattura in PROMEK ↗</a></div>
+      <div><a class="btn primary" id="iPromek" target="_blank" rel="noopener">Apri fattura in PROMEK ↗</a> <button class="btn" type="button" id="iBozza">Crea bozza -N nel gestionale</button> <a class="btn" id="iLista" href="fatture.html" target="_blank" rel="noopener" hidden>Apri la lista fatture ↗</a></div>
+      <div class="altri">La bozza non ha numero e non parte: finché la serie -N è su ProMEK, la fattura vera si fa lì.</div>
       <div class="row"><label class="f">Numero della fattura fatta (es. 140-N)<input id="iNr" type="text" autocomplete="off"></label><label class="f">Data fattura<input id="iData" type="date"></label><button class="btn" type="button" id="iSegna">Scrivi il numero nelle note</button></div>
       <div class="msg" id="iMsg" hidden></div>
       <div class="err" id="invErr" role="alert"></div>
@@ -611,20 +614,21 @@ const _pronto = new Promise(function(ok){
       toast("Mese: riconsegna "+fmtShort($("#fAl").value));
     }
   }
+  // prezzo secondo la durata (noleggio-km.js): settimane o mesi interi più i giorni in più, in proporzione al prezzo concordato
+  function listinoNetto(){ const l=listinoFor($("#fCar").value); if(!l) return null; const p=id=>l.t.find(x=>x.id===id).prezzo; return {giorno:p("g"), settimana:p("s"), mese:p("m")}; }
+  function contoDurata(dal, al, oraAl){
+    return NolKm.prezzo({per:$("#fPrezzoPer").value, prezzo:parseIt($("#fPrezzo").value)||0, dal:dal||$("#fDal").value, oraDal:$("#fOraDal").value, al:al||$("#fAl").value, oraAl:oraAl==null?$("#fOraAl").value:oraAl, listino:listinoNetto()});
+  }
+  const inPiu = c => c.parti.slice(1).map(x=>({desc:NolKm.nome(x.um,x.q)+" in più", um:x.um, q:x.q, pz:x.pz, imp:r2(x.q*x.pz)}));
+  const inPiuDesc = l => l.map(x=>x.desc+" × "+eur(x.pz)+" €");
   // quantità e importo stimati (giorni di 24 ore dal ritiro)
   function stima(){
     const dal=$("#fDal").value, al=$("#fAl").value, pz=parseIt($("#fPrezzo").value), per=$("#fPrezzoPer").value, box=$("#stima");
     box.replaceChildren();
     const extra=exImp();
     if(!dal || !al || al<dal || pz==null || isNaN(pz) || !(pz>0)){ stimaTot=r2(extra); pagAggiorna(); return; }
-    const g=Math.max(1, diff(dal,al)+((($("#fOraAl").value||"")>($("#fOraDal").value||"")) ? 1 : 0));
-    let q=1, um="";
-    if(per==="giorno"){ q=g; um=g===1?"giorno":"giorni"; }
-    else if(per==="settimana"){ q=Math.ceil(g/7); um=q===1?"settimana":"settimane"; }
-    else if(per==="mese"){ q=Math.max(1,Math.round(g/30)); um=q===1?"mese":"mesi"; }
-    const imp=Math.round(q*pz*100)/100; let tot=Math.round(imp*(1+PAR.iva/100)*100)/100;
-    if(Math.abs(tot-Math.round(tot))<=0.011*q) tot=Math.round(tot); // il listino è in euro interi IVA compresa: tolgo il centesimo di arrotondamento
-    box.append("Stima: "+(per==="totale" ? "prezzo totale" : q+" "+um+" × "+eur(pz)+" €")+" = "+eur(imp)+" € + IVA → ");
+    const c=contoDurata(), imp=c.totale, tot=NolKm.ivato(c,PAR.iva), g=c.giorni;
+    box.append("Stima: "+(per==="totale" ? "prezzo totale" : c.parti.map(x=>NolKm.nome(x.um,x.q)+" × "+eur(x.pz)+" €").join(" + "))+" = "+eur(imp)+" € + IVA → ");
     box.append(el("b",null,eur(tot)+" € IVA compresa"));
     box.append(" ("+g+(g===1?" giorno":" giorni")+" di noleggio)");
     if(extra){ box.append(el("div",null,"+ "+(exDescAll()||"importo in più")+" "+eur(extra)+" € → totale "+eur(tot+extra)+" € IVA compresa")); }
@@ -1390,12 +1394,13 @@ const _pronto = new Promise(function(ok){
   ["#qQta","#qPrezzo","#qIva","#qExImp"].forEach(q=>$(q).addEventListener("input",()=>sum("q")));
   $("#btnQuote").addEventListener("click",()=>{
     $("#bookErr").textContent=""; $("#quoteErr").textContent="";
-    const days=Math.max(1, diff($("#fDal").value,$("#fAl").value)||1), um=PER_UM[$("#fPrezzoPer").value||"giorno"]||"gg";
+    const um=PER_UM[$("#fPrezzoPer").value||"giorno"]||"gg";
     $("#qNr").value=$("#fNrPrev").value || nextPrevNr(); $("#qData").value=TODAY;
     const c=quoteVeh();
     $("#qDesc").value=("NOLEGGIO "+(c.modello||"VEICOLO")+(c.targa?" TARGA "+c.targa:"")).toUpperCase()+"\n"+promekText();
-    $("#qQta").value=itNum(um==="gg"?days : um==="sett"?Math.max(1,Math.ceil(days/7)) : um==="mesi"?Math.max(1,Math.round(days/30)) : 1); $("#qUm").value=um;
-    $("#qPrezzo").value=$("#fPrezzo").value; $("#qIva").value=itNum(PAR.iva); $("#qExDesc").value=exImp()?exDescAll():""; $("#qExImp").value=exImp()?itNum(net(exImp())):""; $("#qValid").value="15"; $("#qNote").value="";
+    const cd=contoDurata(), piu=inPiu(cd);
+    $("#qQta").value=itNum(cd.parti[0].q);   // giorni di 24 ore dal ritiro, come la stima $("#qUm").value=um;
+    $("#qPrezzo").value=$("#fPrezzo").value; $("#qIva").value=itNum(PAR.iva); const qEx=r2(piu.reduce((a,x)=>a+x.imp,0)+(exImp()?net(exImp()):0)); $("#qExDesc").value=inPiuDesc(piu).concat(exImp()?[exDescAll()]:[]).join(" + "); $("#qExImp").value=qEx?itNum(qEx):""; $("#qValid").value="15"; $("#qNote").value="";
     sum("q"); $("#dlgQuote").showModal(); $("#qPrezzo").focus();
   });
   ["#qCancel","#qCancel2"].forEach(q=>$(q).addEventListener("click",()=>$("#dlgQuote").close()));
@@ -1483,9 +1488,28 @@ const _pronto = new Promise(function(ok){
   const PROMEK_ART = {GM604MK:"NOL_C3_GM604MK", GS230XH:"NOL_MASTER_GS230XH", GE273FM:"NOL_CUSTOM_GE273FM", GV781RV:"NOL_YPSILON_GV781RV", GV808RV:"NOL_YPSILON_GV808RV_MAN",
     GF909CK:"NOL_GOLF_GF909CK", HA702AE:"NOL_CUSTOM 9 POSTI_HA702AE", GZ325EN:"NOL_FIAT PANDINA GZ325EN", GZ336EN:"NOL_FIAT PANDINA GZ336EN", GZ643EP:"NOL_FIAT PANDINA GZ643EP",
     GZ878EP:"NOL_FIAT PANDINA GZ878EP", HD117EY:"NOL_FIAT PANDINA HD117EY", GS265ED:"NOL_MB A250 e Plug-in GS265ED", GT630DP:"NOL_NISSAN QQ GT630DP", GT862DP:"NOL_NISSAN QQ GT862DP"};
+  // durata del periodo fatturato, solo se l'unità è quella della prenotazione
+  function invConto(){
+    const dal=$("#iDal").value, al=$("#iAl").value; if(!dal || !al || al<dal || $("#iUm").value!==PER_UM[$("#fPrezzoPer").value||"giorno"]) return null;
+    return contoDurata(dal, al, al===$("#fAl").value ? $("#fOraAl").value : $("#fOraDal").value);
+  }
+  // voce aggiuntiva proposta: giorni o settimane in più del periodo; gli importi in più solo nella fattura dell'ultimo periodo, non in ogni mese
+  function invVoci(){
+    const c=invConto(), piu=c?inPiu(c):[], ex=exImp() && $("#iAl").value===$("#fAl").value ? w_ex : [];
+    const imp=r2(piu.reduce((a,x)=>a+x.imp,0)+(ex.length?net(exImp()):0));
+    return {piu, ex, desc:inPiuDesc(piu).concat(ex.length?[exDescAll()]:[]).join(" + "), imp:imp?itNum(imp):""};
+  }
+  let invAuto={desc:"", imp:""};
+  function invExtra(forza){   // si riscrive finché non la si corregge a mano
+    if(!forza && ($("#iExDesc").value!==invAuto.desc || $("#iExImp").value!==invAuto.imp)) return;
+    invAuto=invVoci(); $("#iExDesc").value=invAuto.desc; $("#iExImp").value=invAuto.imp;
+  }
   function invQta(){
-    const d=Math.max(1, diff($("#iDal").value,$("#iAl").value)||1), um=$("#iUm").value;
-    return um==="gg"?d : um==="sett"?Math.max(1,Math.ceil(d/7)) : um==="mesi"?Math.max(1,Math.round(d/30)) : 1;
+    // giorni di 24 ore dal ritiro, come la stima (Gianluca, 01/01/2027): 9:00 → 18:00 del giorno dopo = 2 giorni
+    const um=$("#iUm").value, dal=$("#iDal").value, al=$("#iAl").value; if(um==="nr" || !dal || !al || al<dal) return 1;
+    const c=invConto(); if(c) return c.parti[0].q;
+    const g=NolKm.giorni(dal, $("#fOraDal").value, al, al===$("#fAl").value ? $("#fOraAl").value : $("#fOraDal").value);
+    return um==="gg" ? g : um==="sett" ? Math.max(1,Math.ceil(g/7)) : Math.max(1,Math.round(g/30));
   }
   function invDesc(){
     const c=quoteVeh(), dal=$("#iDal").value, al=$("#iAl").value;
@@ -1502,7 +1526,7 @@ const _pronto = new Promise(function(ok){
     return "https://app.promekevolution.it/documenti-fiscali/nuovo-fattura#pmk-nol="+b;
   }
   ["#iQta","#iPrezzo","#iIva","#iExImp"].forEach(q=>$(q).addEventListener("input",()=>sum("i")));
-  ["#iDal","#iAl","#iUm"].forEach(q=>$(q).addEventListener("change",()=>{ $("#iQta").value=itNum(invQta()); if(q!=="#iUm") $("#iDesc").value=invDesc(); sum("i"); }));
+  ["#iDal","#iAl","#iUm"].forEach(q=>$(q).addEventListener("change",()=>{ $("#iQta").value=itNum(invQta()); if(q!=="#iUm") $("#iDesc").value=invDesc(); invExtra(); sum("i"); }));
   $("#btnInv").addEventListener("click",()=>{
     $("#bookErr").textContent=""; $("#invErr").textContent=""; $("#iMsg").hidden=true;
     $("#iDal").value=$("#fDal").value; $("#iAl").value=$("#fAl").value;
@@ -1515,11 +1539,11 @@ const _pronto = new Promise(function(ok){
       if(da<=a){ $("#iDal").value=da; $("#iAl").value=a; }
     }
     $("#iQta").value=itNum(invQta()); $("#iPrezzo").value=$("#fPrezzo").value;
-    $("#iIva").value=itNum(PAR.iva); $("#iExDesc").value=exImp()?exDescAll():""; $("#iExImp").value=exImp()?itNum(net(exImp())):""; $("#iNr").value=""; $("#iData").value=TODAY;
+    $("#iIva").value=itNum(PAR.iva); invExtra(true); $("#iNr").value=""; $("#iData").value=TODAY;
     $("#iDesc").value=invDesc();
     const gia=($("#fNote").value.match(/^Fattura .*$/gim)||[]);
     $("#iGia").textContent = gia.length ? "Già fatturato: "+gia.join(" · ") : "";
-    sum("i"); $("#dlgInv").showModal();
+    sum("i"); $("#iLista").hidden=true; $("#dlgInv").showModal(); bozzeGia();
   });
   ["#iClose","#iClose2"].forEach(q=>$(q).addEventListener("click",()=>$("#dlgInv").close()));
   $("#formInv").addEventListener("submit",e=>e.preventDefault());
@@ -1538,6 +1562,85 @@ const _pronto = new Promise(function(ok){
     const n=$("#fNote"), riga="Fattura "+nr+" del "+pmDate($("#iData").value||TODAY)+" (noleggio dal "+pmDate($("#iDal").value)+" al "+pmDate($("#iAl").value)+", € "+eur(calc("i").tot)+")";
     if(n.value.indexOf("Fattura "+nr+" ")<0) n.value=(n.value.trim() ? n.value.trim()+"\n" : "")+riga;
     msg.hidden=false; msg.classList.remove("warn"); msg.textContent="✓ Scritto nelle note della prenotazione: chiudi questa finestra e premi Salva per conservarlo.";
+  });
+
+  // ---------- bozza -N nella lista fatture del gestionale (Gianluca, 01/01/2027) ----------
+  // Righe come nelle fatture di noleggio di ProMEK: sconto in colonna, km eccedenti e altri addebiti ognuno sulla sua riga.
+  // Nessun numero (numero_base 0) e nessun invio. origine = nol:<prenotazione>:<dal>:<al>, così lo stesso periodo non si fa due volte.
+  const MESI_IT=["GENNAIO","FEBBRAIO","MARZO","APRILE","MAGGIO","GIUGNO","LUGLIO","AGOSTO","SETTEMBRE","OTTOBRE","NOVEMBRE","DICEMBRE"];
+  const senzaIva = v => Math.round(v/(1+PAR.iva/100)*1e6)/1e6;
+  function bozzaRighe(){
+    const c=calc("i"), v=quoteVeh(), dal=$("#iDal").value, al=$("#iAl").value, um=$("#iUm").value, sc=discOf(), tid=$("#fTariffa").value;
+    const veic=((v.modello||"VEICOLO")+(v.targa?" "+v.targa.replace(/\s/g,""):"")).toUpperCase(), lim=numF("#fKm"), righe=[], testo=t=>righe.push({testo:true, descrizione:t});
+    if(um==="mesi"){ const d=parse(dal); testo("NOLEGGIO ATTIVO - RIFERITO A "+MESI_IT[d.getUTCMonth()]+" "+d.getUTCFullYear()); }
+    // prezzo di listino con lo sconto in colonna solo se il prezzo è davvero quello scontato dal listino; altrimenti prezzo concordato
+    const t=((listinoFor($("#fCar").value)||{}).t||[]).find(x=>x.id===tid) || null, daListino = sc>0 && t && Math.abs(r2(t.prezzo*(1-sc))-c.pz)<0.011;
+    const tar = um==="mesi" ? "tariffa concordata"+(lim>0 && $("#fKmPer").value==="mese" ? " con "+itNum(lim,0).replace(/\./g,"")+" km al mese" : "") : um==="sett" ? "tariffa settimanale concordata" : um==="gg" ? "tariffa giornaliera concordata" : tid==="w" ? "tariffa weekend concordata" : "tariffa concordata";
+    righe.push({descrizione:(um==="mesi" ? "" : "NOLEGGIO VETTURA ")+veic+" ("+tar+")", qty:c.q, prezzo:daListino ? t.prezzo : r2(c.pz), sconto:daListino ? r2(sc*100) : 0});
+    const capo=(nome,g,ora,km,fu)=>testo(nome+": "+pmDate(g)+" ore: "+(ora||"__:__")+" - Km: "+(km ? km.replace(/\./g,"")+(fu ? " - Carburante: "+pmFuel(fu) : "") : "da verificare al rientro del veicolo"));
+    const inizio=dal===$("#fDal").value, fine=al===$("#fAl").value, x=q=>$(q).value.trim();
+    capo("INIZIO NOLEGGIO",dal,x("#fOraDal"),inizio?x("#fKmOut"):"",x("#fFuelOut"));
+    capo("FINE NOLEGGIO",al,fine?x("#fOraAl"):x("#fOraDal"),fine?x("#fKmIn"):"",x("#fFuelIn"));
+    const vo=invVoci();
+    if(c.ex && $("#iExDesc").value===vo.desc && $("#iExImp").value===vo.imp){
+      const k=kmConto(), L=Object.fromEntries((daListino?listinoFor($("#fCar").value).t:[]).map(x=>[x.per,senzaIva(x.ivato)]));   // prezzo non arrotondato: con 3 × 32,79 ballerebbe un centesimo
+      vo.piu.forEach(x=>righe.push({descrizione:x.desc.toUpperCase(), qty:x.q, prezzo:daListino?L[x.um]:x.pz, sconto:daListino?r2(sc*100):0}));
+      vo.ex.forEach(e=>{
+        if(e.tipo==="km" && k && k.imp!=null && Math.abs(k.imp-e.importo)<0.005){
+          const pieno = sc>0 && Math.abs(Math.round(PAR.km_extra*(1-sc)*1000)/1000-k.ex)<0.0005;
+          righe.push({descrizione:"Km eccedenti (oltre "+itNum(k.comp,0)+" km compresi)", qty:k.piu, prezzo:senzaIva(pieno?PAR.km_extra:k.ex), sconto:pieno?r2(sc*100):0});
+        } else righe.push({descrizione:e.desc||"Importo in più", qty:1, prezzo:net(Number(e.importo)), sconto:0});
+      });
+    } else if(c.ex) righe.push({descrizione:$("#iExDesc").value.trim()||"Voce aggiuntiva", qty:1, prezzo:r2(c.ex), sconto:0});
+    return righe;
+  }
+  // cliente dall'anagrafica solo se partita IVA o codice fiscale coincidono; altrimenti i dati scritti nella prenotazione
+  async function bozzaCliente(){
+    const az=tipoCliente()==="azienda", d=readDrivers()[0]||{}, x=q=>$(q).value.trim(), piva=az?x("#fPiva").replace(/\s/g,""):"", cf=(az?x("#fCfAz"):(d.cf||"")).replace(/\s/g,"").toUpperCase(), sdi=az?x("#fSdi"):"";
+    const mio={cliente_nome:invCliente(), cliente_piva:piva||null, cliente_cf:cf||null, cliente_indirizzo:(az?x("#fSede"):[d.resVia,d.resCivico].filter(Boolean).join(" "))||null, cliente_cap:(az?"":d.resCap)||null, cliente_citta:(az?"":d.resComune)||null, cliente_provincia:(az?"":d.resProv)||null,
+      cliente_sdi:/^[A-Z0-9]{7}$/i.test(sdi)?sdi.toUpperCase():null, cliente_pec:sdi.includes("@")?sdi:null};
+    const campi="id,tipo,ragione_sociale,nome,cognome,piva,cf,indirizzo,cap,comune,provincia,codice_sdi,pec";
+    let a=null;
+    for(const [col,val] of [["piva",piva],["cf",cf]]){ if(!val || a) continue; const r=await _sb.from("clienti").select(campi).eq(col,val).limit(2); if(r.error) throw r.error; if(r.data.length===1) a=r.data[0]; }
+    if(a){ const cap=String(a.cap||"").replace(/\.0$/,""), metti=(k,val)=>{ if(val) mio[k]=val; };
+      metti("cliente_nome",a.ragione_sociale||[a.cognome,a.nome].filter(Boolean).join(" ")); metti("cliente_piva",a.piva); metti("cliente_cf",a.cf); metti("cliente_indirizzo",a.indirizzo); metti("cliente_cap",cap); metti("cliente_citta",a.comune); metti("cliente_provincia",a.provincia); metti("cliente_pec",a.pec);
+      if(a.codice_sdi && a.codice_sdi!=="0000000") mio.cliente_sdi=a.codice_sdi; }
+    return {campi:mio, cont:{cliente_id:a?a.id:null, cliente_tipo:a?a.tipo:null, cliente_nome1:a?a.nome:null, cliente_cognome:a?a.cognome:null}};
+  }
+  // periodi già fatti: bozze e fatture del gestionale, più le righe «Fattura … (noleggio dal … al …)» delle note
+  async function periodiFatti(){
+    const out=[], re=/^Fattura\s+(.+?)\s+del\s.*?noleggio dal (\d\d)\/(\d\d)\/(\d{4}) al (\d\d)\/(\d\d)\/(\d{4})/gim; let m;
+    while((m=re.exec($("#fNote").value))) out.push({nome:"fattura "+m[1], dal:m[4]+"-"+m[3]+"-"+m[2], al:m[7]+"-"+m[6]+"-"+m[5]});
+    if(editing){ const r=await _sb.from("documenti").select("numero,numero_base,serie,origine").like("origine","nol:"+editing.id+":%").neq("stato","annullato"); if(r.error) throw r.error;
+      r.data.forEach(d=>{ const p=d.origine.split(":"); out.push({nome:d.numero_base?"fattura "+d.numero:"bozza -N", dal:p[2], al:p[3]}); }); }
+    return out;
+  }
+  async function bozzeGia(){
+    try{ const l=(await periodiFatti()).filter(p=>p.nome==="bozza -N"); if(l.length) $("#iGia").textContent=[$("#iGia").textContent, "Bozza -N già pronta: "+l.map(p=>pmDate(p.dal)+" - "+pmDate(p.al)).join(" · ")].filter(Boolean).join(" · "); }catch(x){}
+  }
+  $("#iBozza").addEventListener("click", async e=>{
+    const bt=e.currentTarget, err=$("#invErr"), msg=$("#iMsg"), c=calc("i"), dal=$("#iDal").value, al=$("#iAl").value; err.textContent=""; msg.hidden=true;
+    if(!editing){ err.textContent="Salva prima la prenotazione: la bozza resta collegata a quella salvata."; return; }
+    if(["#iQta","#iPrezzo","#iIva","#iExImp"].some(q=>{ const v=parseIt($(q).value); return v!==null && isNaN(v); })){ err.textContent="Scrivi solo numeri, ad esempio 75 oppure 1.200,50."; return; }
+    if(!dal || !al || al<dal){ err.textContent="Controlla il periodo fatturato."; return; }
+    if(!invCliente()){ err.textContent="Manca il cliente nella prenotazione."; return; }
+    if(!(c.q>0) || !(c.pz>0) || c.ex<0){ err.textContent="Scrivi quantità e prezzo unitario."; return; }
+    if(c.ivaP!==22){ err.textContent="La bozza si può fare solo con IVA 22%."; return; }
+    bt.disabled=true;
+    try{
+      const gia=(await periodiFatti()).find(p=>p.dal===dal && p.al===al || p.dal<al && dal<p.al);
+      if(gia){ err.textContent="Periodo già fatturato: "+gia.nome+" dal "+pmDate(gia.dal)+" al "+pmDate(gia.al)+"."; return; }
+      const righe=bozzaRighe(), cl=await bozzaCliente(), v=quoteVeh(), met=[...new Set(w_pag.map(p=>p.metodo))], km=al===$("#fAl").value?numF("#fKmIn"):null;
+      const imp=r2(righe.filter(x=>!x.testo).reduce((a,x)=>a+r2(x.qty*x.prezzo*(1-x.sconto/100)),0)), iva=r2(imp*0.22);
+      const r=await _sb.from("documenti").insert(Object.assign({numero:"BOZZA-"+crypto.randomUUID(), numero_base:0, tipo:"fattura", tipo_doc:"TD01", stato:"bozza", sdi_stato:"non_inviata", serie:"N", origine:"nol:"+editing.id+":"+dal+":"+al, data:TODAY,
+        metodo_pagamento: met.length===1 ? ({contanti:"contanti",pos:"bancomat",bonifico:"bonifico",assegno:"assegno"}[met[0]]||null) : null,
+        veicolo_targa:(v.targa||"").replace(/\s/g,"").toUpperCase()||null, veicolo_modello:v.modello||null, veicolo_km:km!=null?Math.round(km):null,
+        imponibile:imp, iva, totale:r2(imp+iva), contenuto:Object.assign({righe}, cl.cont)}, cl.campi)).select("id");
+      if(r.error) throw r.error;
+      msg.hidden=false; msg.classList.remove("warn"); $("#iLista").hidden=false;
+      msg.textContent="✓ Bozza -N creata: imponibile "+eur(imp)+" €, totale "+eur(imp+iva)+" €. Aprila dalla lista fatture per controllarla."+(cl.cont.cliente_id?"":" Cliente non trovato in anagrafica: completa i suoi dati nella bozza.")+($("#fC40").checked?" Gestione Cesare: controlla che sia intestata a Car SRL.":"");
+    }catch(x){ err.textContent = x && x.code==="23505" ? "Per questo periodo c'è già una bozza o una fattura." : "Bozza non creata"+(x&&x.message?": "+x.message:"")+"."; }
+    finally{ bt.disabled=false; }
   });
 
   // ---------- link dati cliente (pagina noleggio-dati.html) ----------
@@ -1869,6 +1972,12 @@ const _pronto = new Promise(function(ok){
   }
   // avvisi: km oltre quelli compresi nella tariffa e carburante mancante alla riconsegna, con il conto da confermare oppure no
   const kmE = v => Number(v).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:3});
+  function kmConto(){
+    const ko=numF("#fKmOut"), ki=numF("#fKmIn"), lim=numF("#fKm"), ex0=numF("#fKmExtra"), ex = ex0!=null && ex0>0 ? ex0 : PAR.km_extra, dal=$("#fDal").value, al=$("#fAl").value;
+    if(ko==null || ki==null || !(ki>ko) || !(lim>0) || !dal || !al || al<dal) return null;
+    const c=NolKm.compresi({listino:listinoNetto(), per:$("#fKmPer").value, limite:lim, dal, oraDal:$("#fOraDal").value, al, oraAl:$("#fOraAl").value}), piu=ki-ko-c.km;
+    return {fatti:ki-ko, comp:c.km, come:c.come, piu, ex, imp: piu>0 && ex>0 ? r2(piu*ex) : null};
+  }
   function avvisi(){
     const box=$("#avvisiAdd"), righe=[];
     const riga=(tipo, testo, imp, desc)=>righe.push([tipo, testo, imp, desc]);
@@ -1883,15 +1992,10 @@ const _pronto = new Promise(function(ok){
         az.append(ci, el("span",null,"€ IVA compresa"), bt("Conferma e aggiungi","si","primary"), bt("Non addebitare","no")); }
       d.append(az); box.append(d);
     };
-    const ko=numF("#fKmOut"), ki=numF("#fKmIn"), lim=numF("#fKm"), ex0=numF("#fKmExtra"), ex = ex0!=null && ex0>0 ? ex0 : PAR.km_extra;
-    if(ko!=null && ki!=null && ki>ko && lim!=null && lim>0){
-      const g=giorniNol(), per=$("#fKmPer").value, n = per==="giorno" ? g : per==="settimana" ? Math.ceil(g/7) : per==="mese" ? Math.max(1,Math.round(g/30)) : 1;
-      const comp=lim*n, fatti=ki-ko, piu=fatti-comp;
-      const come = per==="noleggio" ? "in tutto" : itNum(lim,0)+" "+({giorno:"al giorno",settimana:"a settimana",mese:"al mese"}[per])+" × "+n;
-      if(piu>0){ const imp = ex!=null && ex>0 ? r2(piu*ex) : null;
-        riga("km","Km in più: percorsi "+itNum(fatti,0)+", compresi nella tariffa "+itNum(comp,0)+" ("+come+") → "+itNum(piu,0)+" km in più"+(imp!=null?" × "+kmE(ex)+" € = "+eur(imp)+" € IVA compresa":" (manca la tariffa dei km extra)"), imp,
-          "Km extra ("+itNum(piu,0)+" km"+(ex?" × "+kmE(ex)+" €":"")+")"); }
-    }
+    const k=kmConto();
+    if(k && k.piu>0){
+      riga("km","Km in più: percorsi "+itNum(k.fatti,0)+", compresi nella tariffa "+itNum(k.comp,0)+" ("+k.come+") → "+itNum(k.piu,0)+" km in più"+(k.imp!=null?" × "+kmE(k.ex)+" € = "+eur(k.imp)+" € IVA compresa":" (manca la tariffa dei km extra)"), k.imp,
+        "Km extra ("+itNum(k.piu,0)+" km"+(k.ex?" × "+kmE(k.ex)+" €":"")+")"); }
     const fo=ottavi($("#fFuelOut").value), fi=ottavi($("#fFuelIn").value);
     if(fo!=null && fi!=null && fi<fo){ const m=fo-fi, cc=cars.find(x=>x.id===$("#fCar").value)||{}, panda=/panda|pandina/i.test(cc.riga_extra ? $("#fVModello").value : cc.modello||""),
         pr=PAR.carburante_ottavo>0 ? PAR.carburante_ottavo : (panda && PAR.carburante_ottavo_panda>0 ? PAR.carburante_ottavo_panda : null), imp = pr ? r2(m*pr) : null;
@@ -1988,7 +2092,13 @@ const _pronto = new Promise(function(ok){
     inp.value=itNum(dopo, dec===1000 ? 3 : 2); inp.dispatchEvent(new Event("input",{bubbles:true})); inp.dispatchEvent(new Event("change",{bubbles:true}));
     toast((piu ? "IVA aggiunta: " : "IVA scorporata: ")+itNum(v,3)+" € → "+itNum(dopo,3)+" €");
   });
-  _pronto.then(()=>carica()).then(()=>{ const pid=new URLSearchParams(location.search).get("p"), b=pid && bookings.find(x=>x.id===pid); if(b) openBook(b); });
+  _pronto.then(()=>carica()).then(()=>{ const pid=new URLSearchParams(location.search).get("p"), b=pid && bookings.find(x=>x.id===pid); if(b){ openBook(b); apriFattura(); } });
+  // dalla lista noleggi (noleggi.html): ?p=…&fattura=1&dal=…&al=… apre subito la fattura sul periodo giusto (02/01/2027)
+  function apriFattura(){
+    const q=new URLSearchParams(location.search), dal=q.get("dal"), al=q.get("al"), ok=x=>/^\d{4}-\d\d-\d\d$/.test(x||""); if(q.get("fattura")!=="1") return;
+    $("#btnInv").click();
+    if(ok(dal) && ok(al) && $("#dlgInv").open && ($("#iDal").value!==dal || $("#iAl").value!==al)){ $("#iDal").value=dal; $("#iAl").value=al; $("#iAl").dispatchEvent(new Event("change",{bubbles:true})); }
+  }
 })();
 </script>
 </body>

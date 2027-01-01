@@ -1,0 +1,4 @@
+-- Intervalli di servizio per targa (01/01/2027).
+-- Applicato su Supabase come migrazione "veicoli_intervalli_servizio": il testo completo sta nelle migrazioni del progetto.
+-- Tabella veicoli_intervalli; trigger su ingressi e veicoli_anagrafica;
+-- ints_prendi / ints_esito (estensione, con chiave), ints_scegli / ints_richiedi (scheda, accesso ufficio).

@@ -10,7 +10,7 @@ var PAGINE = {
 var SB = 'https://iztrrgqkzsovorcmixum.supabase.co/rest/v1/rpc/';
 var ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
 var PREVENTIVO = 'https://app.promekevolution.it/documenti-lavoro/nuovo-preventivo';
-var TEMPO_MASSIMO = 75000;   // oltre questo tempo la ricerca si considera fallita
+var TEMPO_MASSIMO = 110000;   // oltre questo tempo la ricerca si considera fallita
 
 function avviaSveglia(){ chrome.alarms.create('gcat', { periodInMinutes: 0.5 }); }
 chrome.runtime.onInstalled.addListener(avviaSveglia);
@@ -36,8 +36,12 @@ async function controlla(){
   }
   var k = await chiave(); if(!k) return;                                   // su questo PC la chiave non c'è: non fa nulla
   var r = await rpc('ric_prendi', { p_chiave: k });
-  if(!r || !r.id) return;
-  job = { id: r.id, targa: r.targa, posizioni: r.posizioni || [], ts: Date.now(), tabId: null };
+  if(r && r.id) job = { id: r.id, targa: r.targa, posizioni: r.posizioni || [], ts: Date.now(), tabId: null };
+  else {                                                                   // nessuna richiesta ricambi: intervalli di servizio dei veicoli entrati
+    r = await rpc('ints_prendi', { p_chiave: k });
+    if(!r || !r.targa) return;
+    job = { tipo: 'intervalli', targa: r.targa, ts: Date.now(), tabId: null };
+  }
   await scriviJob(job);
   chrome.tabs.create({ url: PREVENTIVO, active: false }, async function(tab){
     if(chrome.runtime.lastError || !tab){ await chiudi(job, { ok:false, errore:'Chrome non ha aperto ProMEK' }); return; }
@@ -48,7 +52,8 @@ async function chiudi(job, esito){
   await scriviJob(null);
   if(job.tabId != null){ try { chrome.tabs.remove(job.tabId, function(){ void chrome.runtime.lastError; }); } catch(e){} }
   var k = await chiave(); if(!k) return;
-  await rpc('ric_esito', { p_chiave: k, p_id: job.id, p_esito: esito });
+  if(job.tipo === 'intervalli') await rpc('ints_esito', { p_chiave: k, p_targa: job.targa, p_esito: esito });
+  else await rpc('ric_esito', { p_chiave: k, p_id: job.id, p_esito: esito });
 }
 chrome.alarms.onAlarm.addListener(function(a){ if(a.name === 'gcat'){ controlla(); pmkControlla(); } });
 
@@ -181,7 +186,7 @@ chrome.runtime.onMessage.addListener(function(msg, sender, rispondi){
   if(msg.type === 'VEI_PRESO'){ prendi('vei_pronti').then(async function(p){ if(p && p.targa === msg.targa) await metti('vei_pronti', null); rispondi({ ok:true }); }); return true; }
   // --- GCAT ---
   if(msg.type === 'GCAT_JOB'){
-    leggiJob().then(function(job){ rispondi(job && sender.tab && job.tabId === sender.tab.id ? { targa: job.targa, posizioni: job.posizioni } : null); });
+    leggiJob().then(function(job){ rispondi(job && sender.tab && job.tabId === sender.tab.id ? { targa: job.targa, posizioni: job.posizioni, tipo: job.tipo || '' } : null); });
     return true;
   }
   if(msg.type === 'GCAT_FINE'){

@@ -222,6 +222,8 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     <div id="esito" class="esito" hidden></div>
     <div id="manda" hidden style="display:flex;flex-direction:column;gap:10px">
       <div><label for="ricambi">Devi ordinare ricambi? Scrivi cosa serve</label><textarea id="ricambi" maxlength="500" placeholder="Es. pastiglie anteriori, filtro olio"></textarea></div>
+      <button id="casa-btn" class="link" type="button">Guarda cosa c'è già in casa</button>
+      <div id="casa-esito" class="esito" hidden style="white-space:pre-wrap"></div>
       <div id="gia-ordinato" class="esito new" hidden></div>
       <pre id="manda-testo" class="anteprima-msg"></pre>
       <div id="dest-riga" hidden><label for="dest">A chi lo mando</label><select id="dest"></select></div>
@@ -546,7 +548,36 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (mostra !== undefined) b.hidden = !(mostra && t);
     if (t) b.textContent = 'Prendi i ricambi dal magazzino per ' + t;
   }
-  function apriManda(){ collegaMag(false); $('ricambi').value = ''; $('gia-ordinato').hidden = true; $('manda-testo').textContent = testoMsg(); $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; aggiornaAuto(); caricaDest(); }
+  function apriManda(){ collegaMag(false); $('ricambi').value = ''; clearInterval(casaTimer); $('casa-esito').hidden = true; $('casa-btn').disabled = false; $('gia-ordinato').hidden = true; $('manda-testo').textContent = testoMsg(); $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; aggiornaAuto(); caricaDest(); }
+
+  // ---------- cosa c'è già in casa (Gianluca, 1/1/2027): filtri e pastiglie, prima di ordinare; non manda niente a nessuno ----------
+  let casaTimer = null;
+  $('casa-btn').addEventListener('click', async () => {
+    const ric = $('ricambi').value.trim(), targa = ultimo && ultimo.targa;
+    if (!ric){ toast('Scrivi quali ricambi servono.'); $('ricambi').focus(); return; }
+    const box = $('casa-esito'), scrivi = (t, tipo) => { box.textContent = t; box.className = 'esito ' + tipo; box.hidden = false; };
+    clearInterval(casaTimer); $('casa-btn').disabled = true;
+    scrivi('Guardo cosa c\'è in casa: ci vuole circa mezzo minuto.', 'ok');
+    const r = await chiama('ing_controlla_casa', { p_targa: targa, p_ricambi: ric });
+    if (!r || !r.ok){ $('casa-btn').disabled = false; if (r && r.errore) scrivi(r.errore, 'new'); else box.hidden = true; return; }
+    const inizio = Date.now();
+    const passo = async () => {
+      if (!ultimo || ultimo.targa !== targa){ clearInterval(casaTimer); return; }
+      const s = await chiama('ing_ordine_stato', { p_id: r.id }, true);
+      const scaduto = Date.now() - inizio > 240000;
+      if (!s || !s.ok || s.fase === 'controllo'){ if (scaduto){ clearInterval(casaTimer); $('casa-btn').disabled = false; scrivi('Il controllo non è riuscito. Guarda tu in magazzino.', 'bad'); } return; }
+      if ($('casa-btn').disabled === false) return;      // già mostrato
+      clearInterval(casaTimer); $('casa-btn').disabled = false;
+      const mag = /IN MAGAZZINO/.test(s.esito || ''); let coda = '';
+      if (mag) collegaMag(true);
+      if (s.resto !== ric && $('ricambi').value.trim() === ric){      // tolti dal testo quelli che ci sono
+        $('ricambi').value = s.resto || ''; $('manda-testo').textContent = testoMsg();
+        coda = s.resto ? '\nHo lasciato scritto solo quello da ordinare.' : '\nNon c\'è altro da ordinare.';
+      }
+      scrivi((s.esito || 'Nessun filtro o pastiglia trovato per questo veicolo.') + coda, mag ? 'new' : 'ok');
+    };
+    passo(); casaTimer = setInterval(passo, 4000);
+  });
 
   // ---------- invio automatico dal PC dell'ufficio (WhatsApp dell'officina) ----------
   let destinatari = [], pcOk = true, autoTimer = null;
@@ -564,7 +595,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (c){
       $('manda-auto').textContent = 'Manda a ' + d.nome + ' dal PC dell\'ufficio';
       $('auto-nota').textContent = pcOk
-        ? 'Parte da solo dal WhatsApp dell\'officina, senza foto: puoi tornare subito al lavoro. Se chiedi pastiglie, prima controllo il magazzino e quelle che ci sono non vengono ordinate.'
+        ? 'Parte da solo dal WhatsApp dell\'officina, senza foto: puoi tornare subito al lavoro. Se chiedi filtri o pastiglie, prima controllo il magazzino: quelli che ci sono non vengono ordinati.'
         : 'Il PC dell\'ufficio adesso non risponde: la richiesta parte appena torna acceso. Se è urgente mandala tu con i tasti qui sotto.';
     }
     $('manda-btn').className = c ? 'link' : 'pieno scuro';
@@ -594,7 +625,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       const e = s.esito ? s.esito + '\n' : '', mag = /IN MAGAZZINO/.test(s.esito || '');
       if (mag) collegaMag(true);
       let fine = true;
-      if (s.fase === 'controllo'){ fine = false; scrivi('Richiesta registrata. Sto controllando le pastiglie in magazzino dal PC dell\'ufficio: il messaggio a ' + nome + ' parte da solo, puoi tornare al lavoro.', 'ok'); }
+      if (s.fase === 'controllo'){ fine = false; scrivi('Richiesta registrata. Sto controllando cosa c\'è già in magazzino dal PC dell\'ufficio: il messaggio a ' + nome + ' parte da solo, puoi tornare al lavoro.', 'ok'); }
       else if (s.fase === 'in_partenza'){ fine = false; scrivi(e + 'Messaggio a ' + nome + ' in partenza dal PC dell\'ufficio.' + (s.pc_ok ? '' : ' Il PC adesso non risponde: parte appena torna acceso.'), mag ? 'new' : 'ok'); }
       else if (s.fase === 'inviato') scrivi(e + 'Messaggio inviato a ' + nome + '.', mag ? 'new' : 'ok');
       else if (s.fase === 'non_serve') scrivi(e + 'Non c\'era altro da ordinare: a ' + nome + ' non è partito nessun messaggio.', 'new');
@@ -941,6 +972,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       gia_ordinato: finto.ordini.filter(o => o.targa === a.p_targa).map(o => ({ quando:'04/01', chi:o.chi, ricambi:o.ricambi })) };
     if (fn === 'ing_ordine'){ finto.ordini.unshift({ quando:'04/01/27 11:20', chi:'Marco', targa:a.p_targa, modello:a.p_modello, ricambi:a.p_ricambi, in_officina: FINTI.some(v => v.targa === a.p_targa && !v._via) }); return { ok:true }; }
     if (fn === 'ing_destinatari') return { ok:true, pc_ok:true, destinatari:[{ id:'d1', nome:'BLM', predefinito:true }, { id:'d2', nome:'Altro ricambista', predefinito:false }] };
+    if (fn === 'ing_controlla_casa'){ finto.casa = Date.now(); return { ok:true, id:'casa' }; }
+    if (fn === 'ing_ordine_stato' && a.p_id === 'casa') return { ok:true, fase: Date.now() - finto.casa < 3000 ? 'controllo' : 'controllato', resto:'filtro olio', esito:'Antipolline: IN MAGAZZINO — OPI CAF2276.01 (1 pz, piano superiore).\nFiltro olio: non in magazzino. Da ordinare.\nI filtri in casa prendili dal magazzino.' };
     if (fn === 'ing_ordine_auto'){ const past = /pastigl/i.test(a.p_ricambi);
       finto.auto = { t: Date.now(), past, esito: past ? 'Pastiglie posteriori: IN MAGAZZINO — P 85 125 (7 pz) per disco 272X10mm.\nLe pastiglie NON sono state ordinate: prendile dal magazzino.' : '' };
       finto.ordini.unshift({ quando:'04/01/27 11:20', chi:'Marco', targa:a.p_targa, modello:a.p_modello, ricambi:a.p_ricambi, in_officina:true, auto:true, fase:'inviato', destinatario:'BLM', esito: finto.auto.esito });

@@ -6,6 +6,8 @@
 <title>Paghera Auto</title>
 <meta name="robots" content="noindex">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="noleggio-km.js?v=20270101b"></script>
+<script src="noleggio-stato.js?v=20270102a"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Helvetica Neue',Arial,sans-serif;background:#EDEBE6;color:#1A1A1A;font-size:14px;line-height:1.45}
@@ -28,6 +30,9 @@ input[type=checkbox]{width:18px;height:18px;accent-color:#E85A00}
 .somme small{display:block;font-size:12px;color:#706C65;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .somme b{font-size:22px;font-variant-numeric:tabular-nums}
 .somme .v b{color:#1F7A35}
+h2{font-size:16px;margin:4px 0 6px}
+.sg{display:inline-block;padding:1px 8px;border-radius:10px;font-weight:700;font-size:12px;background:#E4E1DB;color:#4A4640}.sg.N{background:#FFF3C4;color:#6B5200}.sg.NA{background:#FBE0E0;color:#8C1D1D}.sg.NF{background:#CDEFD9;color:#1B6B2E}
+.manca{color:#B82020;font-weight:700}
 .auto{font-size:11px;color:#706C65}
 .nol{font-size:11px;font-weight:700;color:#0B6E7A;background:#DDEBFB;border-radius:4px;padding:1px 6px}
 h1{font-size:20px;margin-bottom:4px}
@@ -58,7 +63,8 @@ td a{color:#C04800;font-weight:700;text-decoration:none;font-family:monospace;fo
      con la data di chiusura (regola: -CP = pagata in contanti quel giorno). Per ora solo entrate dalle schede.
      RISERVATA (Gianluca, 31/12/2026): si apre solo con l'accesso personale di Gianluca (elenco SOLO qui sotto); con
      qualsiasi altro accesso la pagina resta vuota e rimanda alla lista schede. Nome del file e titolo sono anonimi
-     apposta. Attenzione: è un blocco della pagina, non dei dati: i singoli pagamenti restano visibili dentro le schede. -->
+     apposta. I noleggi stanno in un blocco a parte con la sigla -N / -NA / -NF (02/01/2027, regola in noleggio-stato.js).
+     Il totale in alto comprende sempre schede e noleggi. Attenzione: è un blocco della pagina, non dei dati: i singoli pagamenti restano visibili dentro le schede. -->
 <div class="hdr"><a href="schede.html">‹ Lista schede</a><b>Prima nota contanti</b>
   <button id="excel" type="button" disabled>⬇ Esporta in Excel</button>
   <button id="stampa" class="pri" type="button" disabled>🖨 Stampa</button>
@@ -73,20 +79,20 @@ td a{color:#C04800;font-weight:700;text-decoration:none;font-family:monospace;fo
   </div>
   <div id="stato" class="box sotto" role="status">Carico…</div>
   <div class="somme" id="somme" hidden></div>
-  <div class="box tab" id="tab" hidden style="margin-top:14px"></div>
-  <div class="sotto no-print">Entrano gli incassi in contanti delle schede: quelli segnati con il tasto «Pagamenti» (acconti delle -CAA, saldi) e le schede -CP, che valgono come pagate in contanti il giorno in cui prendono il -CP. Gli importi sono IVA compresa. Pagamenti con POS, bonifico o assegno non entrano.</div>
+  <div id="tab" hidden style="margin-top:14px"></div>
+  <div class="sotto no-print">Entrano gli incassi in contanti delle schede: quelli segnati con il tasto «Pagamenti» (acconti delle -CAA, saldi) e le schede -CP, che valgono come pagate in contanti il giorno in cui prendono il -CP. Gli importi sono IVA compresa. Pagamenti con POS, bonifico o assegno non entrano. I noleggi sono in un blocco a parte: -N pagato e fattura da fare, -NA non ancora pagato, -NF fatturato.</div>
 </div>
 <script>
 const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
 const SOLO = ['pegghiu@gmail.com'];   // accessi che possono aprire questa pagina (stesso elenco in schede.html, icona)
 const $ = i => document.getElementById(i);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const eur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
+const eur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2, useGrouping:'always' }) + ' €';
 const gg = iso => String(iso || '').slice(0, 10).split('-').reverse().join('/');
 const giornoRoma = t => { try { const d = new Date(t); return isNaN(d.getTime()) ? '' : d.toLocaleDateString('sv-SE', { timeZone:'Europe/Rome' }); } catch(e){ return ''; } };
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const numOrd = n => { const m = String(n).match(/^(\d+)\/(\d+)/); return m ? m[1] * 1000000 + Number(m[2]) : 0; };
-let righe = [], altri = {};
+let righe = [], altri = {}, daInc = [];
 const METODI = { pos:'POS / carta', bonifico:'Bonifico', assegno:'Assegno', altro:'Altro' };
 
 function stato(t, err){ $('stato').textContent = t || ''; $('stato').hidden = !t; $('stato').className = 'box sotto' + (err ? ' err' : ''); }
@@ -123,18 +129,16 @@ function movimenti(schede, dal, al){
 
 // Incassi del noleggio (31/12/2026): pagamenti segnati nelle prenotazioni del planner (nol_prenotazioni.dati.pagamenti).
 // Ogni riga porta origine = 'Noleggio', così a fine anno si possono fare i riepiloghi separati.
-function movimentiNoleggio(pren, targhe, dal, al){
+// Sigla e numero della fattura arrivano da noleggio-stato.js, la stessa regola della lista noleggi.
+function movimentiNoleggio(pren, dal, al){
   const out = [], altriM = {};
   (pren || []).forEach(p => {
-    const d = p.dati || {};
+    const d = p.dati || {}, st = p.st;
     const pag = (Array.isArray(d.pagamenti) ? d.pagamenti : []).filter(x => x && Number(x.importo) > 0)
       .map(x => ({ giorno:String(x.data || '').slice(0, 10), importo:r2(x.importo), metodo:x.metodo || 'altro', nota:x.nota || '' }))
       .sort((a, b) => a.giorno.localeCompare(b.giorno));
-    if (!pag.length) return;
-    const dovuto = r2(d.totaleIvato), arr = r2(d.arrotondamento);
-    // documento: i numeri delle fatture scritte nelle note («Fattura 140-N del …»)
-    const doc = (String(d.note || '').match(/^Fattura\s+.+?\s+del\s/gim) || []).map(t => t.replace(/^Fattura\s+/i, '').replace(/\s+del\s$/i, '').trim()).join(', ');
-    const base = { id:p.id, numero:d.nrLettera ? 'Lett. ' + d.nrLettera : 'Noleggio', targa:String(d.vTarga || (targhe || {})[p.car_id] || '').toUpperCase(), cliente:p.cliente || '', tipo:'NOL', doc:doc, origine:'Noleggio' };
+    const dovuto = r2(st.tot), arr = r2(d.arrotondamento);
+    const base = { id:p.id, numero:d.nrLettera ? 'Lett. ' + d.nrLettera : 'Noleggio', targa:p.targa, cliente:p.cliente || '', tipo:'NOL', sigla:st.sigla, doc:st.fatture.join(', '), origine:'Noleggio' };
     let cum = 0;
     pag.forEach(x => {
       cum = r2(cum + x.importo);
@@ -147,6 +151,8 @@ function movimentiNoleggio(pren, targhe, dal, al){
   });
   return { righe: out, altri: altriM };
 }
+// -NA: noleggi da incassare alla data di oggi. Non sono entrate: stanno fuori dal totale.
+const noleggiDaIncassare = pren => (pren || []).filter(p => p.st.sigla === 'NA').sort((a, b) => a.al.localeCompare(b.al));
 
 async function carica(){
   const dal = $('dal').value, al = $('al').value;
@@ -162,47 +168,53 @@ async function carica(){
     if (r.error) throw r.error;
     const data = r.data;
     const m = movimenti(data, dal, al);
-    let nol = { righe:[], altri:{} };
-    try {
-      const [pr, fl] = await Promise.all([_sb.from('nol_prenotazioni').select('id, cliente, car_id, dati').not('dati->pagamenti', 'is', null).limit(5000), _sb.from('nol_flotta').select('id, targa')]);
-      if (!pr.error) { const tg = {}; ((fl && fl.data) || []).forEach(c => { tg[c.id] = c.targa || ''; }); nol = movimentiNoleggio(pr.data, tg, dal, al); }
-    } catch(e){}
+    const pren = await NolStato.leggi(_sb, giornoRoma(Date.now())), nol = movimentiNoleggio(pren, dal, al);
     const quale = $('origine').value;
     righe = m.righe.map(x => ({ ...x, origine:'Officina' })).concat(nol.righe).filter(x => !quale || x.origine === quale)
       .sort((a, b) => a.giorno.localeCompare(b.giorno) || a.origine.localeCompare(b.origine) || numOrd(a.numero) - numOrd(b.numero));
+    daInc = quale === 'Officina' ? [] : noleggiDaIncassare(pren);
     altri = {};
     [quale === 'Noleggio' ? {} : m.altri, quale === 'Officina' ? {} : nol.altri].forEach(o => Object.keys(o).forEach(k => { altri[k] = r2((altri[k] || 0) + o[k]); }));
     disegna();
   } catch(e){ stato('Dati non letti: ' + (e.message || e) + '. Se continua, rientra nel gestionale e riprova.', true); }
 }
 
+const somma = l => r2(l.reduce((a, x) => a + x.importo, 0));
+function tabella(l, nol, periodo){
+  let corpo = '', giorno = '', sub = 0, n = 0, prog = 0;
+  const chiudi = () => { if (giorno && n > 1) corpo += '<tr class="sub"><td colspan="5">Totale del ' + esc(gg(giorno)) + '</td><td class="r">' + eur(sub) + '</td><td colspan="2"></td></tr>'; };
+  l.forEach(x => {
+    if (x.giorno !== giorno){ chiudi(); giorno = x.giorno; sub = 0; n = 0; }
+    sub = r2(sub + x.importo); n++; prog = r2(prog + x.importo);
+    corpo += '<tr><td>' + esc(gg(x.giorno)) + '</td><td><a href="' + (nol ? 'noleggio.html?p=' : 'scheda.html?id=') + encodeURIComponent(x.id) + '">' + esc(x.numero) + '</a>' + (nol ? ' <span class="sg ' + x.sigla + '">' + (x.sigla ? '-' + x.sigla : 'in corso') + '</span>' : '') + '</td><td><b>' + esc(x.targa) + '</b></td><td>' + esc(x.cliente) + '</td><td>' + esc(x.cosa) + (x.da ? ' <span class="auto">(' + esc(x.da) + ')</span>' : '') + (x.nota ? '<br><span class="sotto">' + esc(x.nota) + '</span>' : '') + '</td><td class="r"><b>' + eur(x.importo) + '</b></td><td class="r">' + eur(prog) + '</td><td>' + (x.doc ? esc(x.doc) : '<span class="manca">da fare</span>') + '</td></tr>';
+  });
+  chiudi();
+  return '<h2>' + (nol ? 'Noleggi' : 'Schede officina') + '</h2><table><thead><tr><th>Data</th><th>' + (nol ? 'Noleggio' : 'Scheda') + '</th><th>Targa</th><th>Cliente</th><th>Movimento</th><th class="r">Entrata</th><th class="r">Progressivo</th><th>Documento fiscale</th></tr></thead><tbody>'
+    + corpo + '<tr class="tot"><td colspan="5">TOTALE ' + (nol ? 'NOLEGGI' : 'SCHEDE') + ' — ' + esc(periodo) + '</td><td class="r">' + eur(somma(l)) + '</td><td colspan="2"></td></tr></tbody></table>';
+}
 function disegna(){
   const periodo = 'Dal ' + gg($('dal').value) + ' al ' + gg($('al').value);
   $('periodo-stampa').textContent = periodo;
   const altriTxt = Object.keys(METODI).filter(k => altri[k]).map(k => METODI[k] + ' ' + eur(altri[k])).join(' · ');
-  if (!righe.length){ stato('Nessun incasso in contanti nel periodo. ' + periodo + '.' + (altriTxt ? ' Incassi non in contanti: ' + altriTxt + '.' : '')); $('somme').hidden = true; $('tab').hidden = true; $('excel').disabled = $('stampa').disabled = true; return; }
-  const tot = r2(righe.reduce((a, x) => a + x.importo, 0));
-  $('somme').innerHTML = '<div><small>Movimenti</small><b>' + righe.length + '</b></div><div class="v"><small>Entrate in contanti</small><b>' + eur(tot) + '</b></div>'
-    + (righe.some(x => x.origine === 'Noleggio') ? '<div><small>di cui dal noleggio</small><b>' + eur(r2(righe.filter(x => x.origine === 'Noleggio').reduce((a, x) => a + x.importo, 0))) + '</b></div>' : '') + ''
+  const off = righe.filter(x => x.origine !== 'Noleggio'), nol = righe.filter(x => x.origine === 'Noleggio'), senza = righe.filter(x => !x.doc), vuoto = !righe.length && !daInc.length;
+  stato(righe.length ? '' : 'Nessun incasso in contanti nel periodo. ' + periodo + '.');
+  const casella = (t, v, c) => '<div' + (c ? ' class="' + c + '"' : '') + '><small>' + t + '</small><b>' + v + '</b></div>';
+  $('somme').innerHTML = casella('Totale contanti', eur(somma(righe)), 'v') + (nol.length && off.length ? casella('Schede', eur(somma(off))) + casella('Noleggi', eur(somma(nol))) : '')
+    + casella('Senza documento', eur(somma(senza))) + (daInc.length ? casella('Noleggi -NA da incassare', eur(r2(daInc.reduce((a, p) => a + (p.st.daPagare || 0), 0)))) : '')
     + (altriTxt ? '<div><small>Fuori dalla prima nota</small><span class="sotto">' + esc(altriTxt) + '</span></div>' : '');
-  let corpo = '', giorno = '', sub = 0, n = 0, prog = 0;
-  const chiudi = () => { if (giorno && n > 1) corpo += '<tr class="sub"><td colspan="5">Totale del ' + esc(gg(giorno)) + '</td><td class="r">' + eur(sub) + '</td><td colspan="2"></td></tr>'; };
-  righe.forEach(x => {
-    if (x.giorno !== giorno){ chiudi(); giorno = x.giorno; sub = 0; n = 0; }
-    sub = r2(sub + x.importo); n++; prog = r2(prog + x.importo);
-    corpo += '<tr><td>' + esc(gg(x.giorno)) + '</td><td><a href="' + (x.origine === 'Noleggio' ? 'noleggio.html?p=' : 'scheda.html?id=') + encodeURIComponent(x.id) + '">' + esc(x.numero) + '</a></td><td><b>' + esc(x.targa) + '</b></td><td>' + esc(x.cliente) + '</td><td>' + esc(x.cosa) + (x.origine === 'Noleggio' ? ' <span class="nol">noleggio</span>' : '') + (x.da ? ' <span class="auto">(' + esc(x.da) + ')</span>' : '') + (x.nota ? '<br><span class="sotto">' + esc(x.nota) + '</span>' : '') + '</td><td class="r"><b>' + eur(x.importo) + '</b></td><td class="r">' + eur(prog) + '</td><td>' + (x.doc ? esc(x.doc) : '<span style="color:#B82020">da fare</span>') + '</td></tr>';
-  });
-  chiudi();
-  $('tab').innerHTML = '<table><thead><tr><th>Data</th><th>Scheda</th><th>Targa</th><th>Cliente</th><th>Movimento</th><th class="r">Entrata</th><th class="r">Progressivo</th><th>Documento ProMEK</th></tr></thead><tbody>'
-    + corpo + '<tr class="tot"><td colspan="5">TOTALE CONTANTI — ' + esc(periodo) + '</td><td class="r">' + eur(tot) + '</td><td colspan="2"></td></tr></tbody></table>';
-  stato(''); $('somme').hidden = false; $('tab').hidden = false; $('excel').disabled = $('stampa').disabled = false;
+  const box = h => '<div class="box tab">' + h + '</div>';
+  $('tab').innerHTML = (off.length ? box(tabella(off, false, periodo)) : '') + (nol.length ? box(tabella(nol, true, periodo)) : '')
+    + (daInc.length ? box('<h2>Noleggi -NA, da incassare a oggi</h2><p class="sotto">Non ancora pagati: non entrano nel totale.</p><table><thead><tr><th>Finito o scaduto</th><th>Noleggio</th><th>Targa</th><th>Cliente</th><th>Nota</th><th class="r">Da incassare</th></tr></thead><tbody>'
+      + daInc.map(p => '<tr><td>' + gg(p.st.periodi[0] ? p.st.periodi[0].scade : p.al) + '</td><td><a href="noleggio.html?p=' + encodeURIComponent(p.id) + '">' + esc((p.dati || {}).nrLettera ? 'Lett. ' + p.dati.nrLettera : 'Noleggio') + '</a> <span class="sg NA">-NA</span></td><td><b>' + esc(p.targa) + '</b></td><td>' + esc(p.cliente) + '</td><td>' + esc(p.st.nota) + '</td><td class="r"><b>' + (p.st.daPagare == null ? '—' : eur(p.st.daPagare)) + '</b></td></tr>').join('') + '</tbody></table>') : '');
+  $('somme').hidden = $('tab').hidden = vuoto; $('excel').disabled = $('stampa').disabled = vuoto;
 }
 
 // File per Excel: punto e virgola e numeri con la virgola, così Excel lo apre già in colonne
 function esporta(){
   const n = v => r2(v).toFixed(2).replace('.', ','), c = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const out = [['Data', 'Origine', 'Scheda', 'Targa', 'Cliente', 'Movimento', 'Nota', 'Entrata contanti', 'Documento ProMEK'].map(c).join(';')];
-  righe.forEach(x => out.push([c(gg(x.giorno)), c(x.origine || 'Officina'), c(x.numero), c(x.targa), c(x.cliente), c(x.cosa + (x.da ? ' (' + x.da + ')' : '')), c(x.nota), n(x.importo), c(x.doc)].join(';')));
+  const out = [['Data', 'Origine', 'Sigla', 'Scheda', 'Targa', 'Cliente', 'Movimento', 'Nota', 'Entrata contanti', 'Da incassare', 'Documento fiscale'].map(c).join(';')];
+  righe.forEach(x => out.push([c(gg(x.giorno)), c(x.origine || 'Officina'), c(x.origine === 'Noleggio' ? (x.sigla ? '-' + x.sigla : 'in corso') : x.tipo ? '-' + x.tipo : ''), c(x.numero), c(x.targa), c(x.cliente), c(x.cosa + (x.da ? ' (' + x.da + ')' : '')), c(x.nota), n(x.importo), '', c(x.doc || 'da fare')].join(';')));
+  daInc.forEach(p => out.push([c(gg(p.st.periodi[0] ? p.st.periodi[0].scade : p.al)), c('Noleggio'), c('-NA'), c((p.dati || {}).nrLettera ? 'Lett. ' + p.dati.nrLettera : 'Noleggio'), c(p.targa), c(p.cliente), c('Da incassare'), c(p.st.nota), '', p.st.daPagare == null ? '' : n(p.st.daPagare), c('da fare')].join(';')));
   const blob = new Blob(['\uFEFF' + out.join('\r\n')], { type:'text/csv;charset=utf-8' }), a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'pn_' + $('dal').value + '_' + $('al').value + '.csv';
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);

@@ -691,6 +691,11 @@ button.btn-blocked:hover{background:var(--ok)}
       <button class="btn btn-s btn-sm" type="button" onclick="window.open('storico.html?targa='+encodeURIComponent(_targaPulita()),'_blank')">🗂 Storico veicolo</button>
       <span style="font-size:12px;color:var(--text-m);margin-left:8px">Schede di prima, anche da ProMEK, da guardare o stampare</span>
     </div>
+    <!-- Intervalli di servizio letti da GCAT dopo l'ingresso (01/01/2027) -->
+    <div id="veicoloIntervalli" style="display:none;padding:10px 20px;border-top:1px solid var(--border)">
+      <button class="btn btn-s btn-sm" type="button" onclick="intApri()">🛠 Intervalli di servizio</button>
+      <span id="intStato" style="font-size:12px;color:var(--text-m);margin-left:8px"></span>
+    </div>
     <div class="info-card-actions" id="veicoloActions" style="display:none">
       <button class="btn btn-s btn-sm" onclick="modificaVeicolo()">✏️ Modifica veicolo</button>
       <button class="btn btn-g btn-sm" onclick="scollegaVeicolo()" title="Scollega dall'anagrafica (resta solo come testo libero)">🔓 Scollega anagrafica</button>
@@ -1326,6 +1331,15 @@ button.btn-blocked:hover{background:var(--ok)}
   </div>
 </div>
 
+<!-- ═══ MODAL INTERVALLI DI SERVIZIO (01/01/2027) ═══════════════════ -->
+<div class="mo" id="moIntervalli">
+  <div class="modal" style="width:min(1000px,calc(100vw - 32px))">
+    <div class="mh"><span class="mt" id="intTitolo">Intervalli di servizio</span><button class="btn btn-g btn-sm" onclick="intFine()">✕</button></div>
+    <div class="mb" id="intCorpo"></div>
+    <div class="mf"><button class="btn btn-s" id="intRileggi" onclick="intRileggi()">↻ Rileggi</button><button class="btn btn-s" id="intDopo" onclick="intFine()">Chiudi</button><button class="btn btn-p" id="intSalva" onclick="intSalva()">Salva la versione scelta</button></div>
+  </div>
+</div>
+
 <!-- ═══ MODAL MANDA LA SCHEDA AL CLIENTE (30/12/2026) ═══════════════════ -->
 <div class="mo" id="moScheda">
   <div class="modal" style="width:min(680px,calc(100vw - 32px))">
@@ -1368,7 +1382,7 @@ button.btn-blocked:hover{background:var(--ok)}
     <span id="fbarWarn" class="fbar-warn"><span>⚠️</span><span id="fbarWarnText">prezzi da confermare</span></span>
     <button class="btn btn-s" onclick="salvaBozza()">Salva</button>
     <button class="btn btn-s" id="btnCreaDocFooter" onclick="creaDocumento()">📄 Crea documento</button>
-    <button class="btn btn-s" id="btnPromekFooter" onclick="scriviSuPromek()" title="Apre ProMEK con la fattura o il documento non fiscale di questa scheda già compilato">📤 Scrivi su ProMEK</button>
+    <button class="btn btn-s" id="btnPromekFooter" onclick="intChiedi().then(()=>scriviSuPromek())" title="Apre ProMEK con la fattura o il documento non fiscale di questa scheda già compilato">📤 Scrivi su ProMEK</button>
     <button class="btn btn-s" id="btnAvvisaFooter" onclick="avvisaCliente()" title="Avvisa il cliente che il veicolo è pronto: WhatsApp, SMS o mail">📣 Avvisa cliente</button>
     <button class="btn btn-s" id="btnMandaScheda" onclick="mandaScheda()" title="Manda al cliente il riepilogo di lavori, ricambi, manodopera e totale: WhatsApp dell'officina o mail. Si può fare a scheda aperta o chiusa">📨 Manda scheda</button>
     <button class="btn btn-s" onclick="stampa()">🖨 Stampa PDF</button>
@@ -1712,6 +1726,7 @@ function scegliTipo(v){
   setTipoScheda(v);
   pagDaCP(_prima, v);
   if (v === 'CAA') pagApri(true);
+  else if (!_prima && v) intChiedi();
 }
 
 function setTipoScheda(tipo){
@@ -1794,6 +1809,7 @@ async function chiudiRiapriVendita(){
   if (!SL.targa) { toast('Inserisci la targa','err'); return; }
   const chiudo = !SL.tipo, b = document.getElementById('btnVendita');
   b.disabled = true;
+  if (chiudo) await intChiedi();
   try {
     setTipoScheda(chiudo ? sc : '');
     await salvaBozza();
@@ -5599,6 +5615,7 @@ async function chiudiScheda(){
   if(!SL.id){ clearTimeout(_salvaTimer); try { await salvaBozzaSilente(); } catch(e){ return; } }
   // Dal 31/12/2026 (Gianluca): scelto il documento la scheda è chiusa; appena ProMEK ha dato il numero al documento
   // (verificato sul database) si torna da soli alla lista schede.
+  await intChiedi();
   scriviSuPromek(true);
 }
 
@@ -6840,11 +6857,91 @@ async function caricaAnagraficaPerVeicolo(targa){
 // Il tasto compare se la targa non è in anagrafica o se il veicolo è nato dal registro ingressi (dati parziali).
 function _targaPulita(){ return String(SL.targa || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function aggiornaTastoPromek(){
+  intCarica();
   const b = document.getElementById('veicoloPromek'); if (!b) return;
   const t = _targaPulita(), v = SL._anagVeicolo;
   const st = document.getElementById('veicoloStorico'); if (st) st.style.display = t.length >= 5 ? '' : 'none';
   const completo = v && _targaPulita() === String(v.targa || '').toUpperCase() && /^promek/.test(v.fonte || '') && !clienteSegnaposto();   // manca il nome: si può riprendere
   b.style.display = t.length >= 5 && t.length <= 9 && !completo ? '' : 'none';
+}
+// ── Intervalli di servizio (01/01/2027, Gianluca) ──
+// Li legge l'estensione su GCAT dopo l'ingresso e li salva per targa (veicoli_intervalli). Se le versioni sono diverse
+// si tengono tutte; alla chiusura della scheda si chiede quale è giusta per il veicolo.
+let _int = null, _intTarga = '', _intFine = null;
+async function intCarica(forza){
+  const t = _targaPulita(), box = document.getElementById('veicoloIntervalli');
+  if (!box) return;
+  if (t.length < 5) { box.style.display = 'none'; _int = null; _intTarga = ''; return; }
+  if (t === _intTarga && !forza) return;
+  if (t !== _intTarga) _int = null;
+  _intTarga = t;
+  const { data, error } = await _sb.from('veicoli_intervalli').select('*').eq('targa', t).maybeSingle();
+  if (t !== _targaPulita()) return;
+  if (error) { console.warn('intervalli:', error); box.style.display = 'none'; _intTarga = ''; return; }
+  _int = data || null;
+  box.style.display = '';
+  document.getElementById('intStato').textContent = !_int ? 'Non ancora letti'
+    : _int.stato === 'da_leggere' ? (_int.errore ? 'Lettura non riuscita, si riprova da sola: ' + _int.errore : 'In lettura da GCAT')
+    : _int.stato === 'non_trovato' ? 'Non trovati: ' + (_int.errore || '')
+    : intDaScegliere() ? _int.versioni.length + ' versioni diverse: da scegliere quella giusta' : 'Salvati';
+}
+function intDaScegliere(){ return !!_int && _int.stato === 'letto' && (_int.versioni || []).length > 1 && !_int.scelta; }
+// criteri validi solo per altri paesi: in fondo. "Europa tranne ..." e simili restano tra quelli buoni
+function intEstero(v){
+  return (v.criteri || []).every(c => { const x = c.replace(/tranne[^)]*/gi, ''); return !/europa|italia/i.test(x) &&
+    /danimarca|svezia|norvegia|finlandia|scandinavia|islanda|albania|serbia|turchia|kosovo|israele|sud ?africa|montenegro|russia|ucraina|regno unito|gran bretagna|irlanda|francia|spagna|portogallo|germania|austria|svizzera|belgio|olanda|paesi bassi|polonia|grecia|romania|ungheria|stati uniti|canada|cina|giappone|australia|sud america|brasile|messico/i.test(x); });
+}
+function intApri(perChiusura){
+  const c = document.getElementById('intCorpo'), sal = document.getElementById('intSalva');
+  document.getElementById('intDopo').textContent = perChiusura ? 'Decido dopo' : 'Chiudi';
+  document.getElementById('intRileggi').style.display = perChiusura ? 'none' : '';
+  document.getElementById('intTitolo').textContent = perChiusura ? 'Quale versione è giusta per ' + _intTarga + '?' : 'Intervalli di servizio ' + _intTarga;
+  const vv = _int && _int.stato === 'letto' ? (_int.versioni || []).slice() : [];
+  sal.style.display = vv.length > 1 ? '' : 'none';
+  if (!vv.length) {
+    c.innerHTML = '<p style="margin:0">' + escapeHtml(_int ? document.getElementById('intStato').textContent : 'Per questo veicolo non sono ancora stati letti. Premi «Rileggi»: li prende il PC dell\'ufficio da GCAT, serve ProMEK collegato.') + '</p>';
+  } else {
+    vv.sort((a, b) => intEstero(a) - intEstero(b));
+    const buone = vv.filter(v => !intEstero(v)), pre = _int.scelta || (buone.length === 1 ? buone[0].id : '');
+    const nomi = []; vv.forEach(v => v.voci.forEach(o => { if (!nomi.includes(o.nome)) nomi.push(o.nome); }));
+    const val = (v, n) => v.voci.filter(o => o.nome === n).map(o => o.testo).join(' · ') || '—';
+    const td = 'padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;';
+    c.innerHTML = (_int.veicolo ? '<div style="font-size:13px;color:var(--text-m)">' + escapeHtml(_int.veicolo) + '</div>' : '')
+      + (vv.length > 1 ? '<div style="margin:6px 0 10px">Le righe colorate sono quelle diverse tra una versione e l\'altra.</div>' : '')
+      + '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px"><thead><tr><th style="' + td + '"></th>'
+      + vv.map(v => '<th style="' + td + 'min-width:170px;font-weight:600">' + (vv.length > 1 ? '<label style="cursor:pointer;display:block"><input type="radio" name="intVer" value="' + escapeHtml(v.id) + '"' + (v.id === pre ? ' checked' : '') + '> ' : '')
+          + v.criteri.map(escapeHtml).join('<br>oppure ') + (intEstero(v) ? '<br><span style="color:var(--text-m);font-weight:400">altri paesi</span>' : '') + (vv.length > 1 ? '</label>' : '') + '</th>').join('')
+      + '</tr></thead><tbody>'
+      + nomi.map(n => { const x = vv.map(v => val(v, n)), div = new Set(x).size > 1;
+          return '<tr' + (div ? ' style="background:#FFF6DC"' : '') + '><td style="' + td + 'font-weight:600">' + escapeHtml(n) + '</td>' + x.map(t => '<td style="' + td + '">' + escapeHtml(t) + '</td>').join('') + '</tr>'; }).join('')
+      + '</tbody></table></div><div style="font-size:12px;color:var(--text-m);margin-top:8px">Dati HaynesPro letti da GCAT il ' + new Date(_int.letto_at).toLocaleDateString('it-IT') + '</div>';
+  }
+  apriMo('moIntervalli');
+}
+function intFine(){ chiudiMo('moIntervalli'); const f = _intFine; _intFine = null; if (f) f(); }
+async function intSalva(){
+  const r = document.querySelector('input[name="intVer"]:checked'), b = document.getElementById('intSalva');
+  if (!r) { toast('Scegli prima una versione', 'err'); return; }
+  b.disabled = true;
+  try {
+    const { data, error } = await _sb.rpc('ints_scegli', { p_targa:_intTarga, p_scelta:r.value });
+    if (error || !data || !data.ok) throw new Error(error ? error.message : 'versione non trovata, ricarica la pagina');
+    toast('Intervalli di servizio salvati per ' + _intTarga, 'ok');
+    await intCarica(true); intFine();
+  } catch(e){ toast('Scelta non salvata: ' + (e.message || e), 'err'); }
+  b.disabled = false;
+}
+async function intRileggi(){
+  if (_int && _int.stato === 'letto' && new Date(_int.letto_at) > Date.now() - 365 * 86400000) { toast('Già letti il ' + new Date(_int.letto_at).toLocaleDateString('it-IT') + ': si rileggono dopo un anno', ''); return; }
+  const { error } = await _sb.rpc('ints_richiedi', { p_targa:_intTarga });
+  if (error) { toast('Richiesta non riuscita: ' + error.message, 'err'); return; }
+  toast('Richiesta inviata: li legge il PC dell\'ufficio', 'ok'); intFine(); intCarica(true);
+}
+// Alla chiusura della scheda: chiede solo se ci sono versioni diverse e nessuna è ancora scelta. Non blocca mai la chiusura.
+async function intChiedi(){
+  try { await intCarica(true); } catch(e){ return; }
+  if (!intDaScegliere()) return;
+  await new Promise(ok => { _intFine = ok; intApri(true); });
 }
 async function veicoloDaPromek(){
   const targa = _targaPulita();
@@ -7487,7 +7584,7 @@ function _dcRiga(d){
 
 <!-- Fattura dal gestionale (Openapi): SPENTA, si vede solo con &fattura=prova nell'indirizzo. -->
 <script src="fattura-xml.js?v=20261231a"></script>
-<script src="fattura.js?v=20261231b"></script>
+<script src="fattura.js?v=20270101a"></script>
 
 <!-- Tasto "Conferma ore" (ore segnate / ore fatturate → rapporto di rendimento). Non togliere questa riga. -->
 <script src="conferma-ore.js?v=20261231"></script>

@@ -11,6 +11,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="apple-touch-icon" href="icona-192.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="noleggio-km.js?v=20270101b"></script>
 <style>
 /* Calendario noleggio per chi noleggia da fuori (31/12/2026).
    Vede le vetture libere e occupate (senza nomi), le sue prenotazioni in chiaro, e manda una richiesta
@@ -251,14 +252,11 @@ const _pronto = new Promise(function(ok){
     const l = a.listino; if (!l) return null;
     const t = { g:{ ivato:+l.giorno, per:'giorno', km:l.km_giorno, nome:'a giorni' }, s:{ ivato:+l.settimana, per:'settimana', km:l.km_settimana, nome:'a settimane' },
                 m:{ ivato:+l.mese, per:'mese', km:l.km_mese, nome:'a mesi' }, w:{ ivato:+l.weekend, per:'totale', km:l.km_weekend, nome:'fine settimana' } }[tariffaPer(N.dal, N.al)];
-    const g = Math.max(1, diff(N.dal, N.al) + ((N.oraAl || '') > (N.oraDal || '') ? 1 : 0));
-    let q = 1, um = '';
-    if (t.per === 'giorno'){ q = g; um = g === 1 ? 'giorno' : 'giorni'; }
-    else if (t.per === 'settimana'){ q = Math.ceil(g / 7); um = q === 1 ? 'settimana' : 'settimane'; }
-    else if (t.per === 'mese'){ q = Math.max(1, Math.round(g / 30)); um = q === 1 ? 'mese' : 'mesi'; }
-    const iva = 1 + (+D.iva || 22) / 100;
-    const con = perc => { const pz = r2(r2(t.ivato / iva) * (1 - perc / 100)); let tot = r2(q * pz * iva); if (Math.abs(tot - Math.round(tot)) <= 0.011 * q) tot = Math.round(tot); return tot; };
-    return { t, g, q, um, listino:q * t.ivato, c30:con(+D.sconti.c30), c40:con(+D.sconti.c40), km:t.per === 'totale' ? t.km : q * t.km };
+    const d = { per:t.per, dal:N.dal, oraDal:N.oraDal, al:N.al, oraAl:N.oraAl, listino:l }, iva = +D.iva || 22;   // prezzo e km seguono la durata (noleggio-km.js)
+    const pieno = NolKm.prezzo(Object.assign({ prezzo:t.ivato }, d));
+    const netto = {}; ['giorno', 'settimana', 'mese'].forEach(k => { netto[k] = r2(+l[k] / (1 + iva / 100)); });
+    const con = perc => NolKm.ivato(NolKm.prezzo(Object.assign({}, d, { listino:netto, prezzo:r2(r2(t.ivato / (1 + iva / 100)) * (1 - perc / 100)) })), iva);
+    return { t, durata:t.per === 'totale' ? '' : pieno.durata, listino:pieno.totale, c30:con(+D.sconti.c30), c40:con(+D.sconti.c40), km:NolKm.compresi(Object.assign({ limite:t.km }, d)).km };
   }
 
   // ---------- 1. quando + vetture ----------
@@ -290,7 +288,7 @@ const _pronto = new Promise(function(ok){
           [['c30', 'gestione Paghera Auto'], ['c40', 'gestione tua, fattura a Car SRL']].forEach(([k, d]) => {
             const b = el('div', 'prezzo'); b.append(el('b', null, eur(x.c[k])), 'sconto ' + D.sconti[k] + '% · ' + d); p.append(b);
           });
-          c.append(p, el('p', 'spiega', (x.c.um ? x.c.q + ' ' + x.c.um + ' (' + x.c.t.nome + ')' : 'Tariffa fine settimana') + ' · listino ' + eur(x.c.listino) + ' · prezzi IVA compresa · ' + Number(x.c.km).toLocaleString('it-IT') + ' km compresi'));
+          c.append(p, el('p', 'spiega', (x.c.durata ? x.c.durata + ' (' + x.c.t.nome + ')' : 'Tariffa fine settimana') + ' · listino ' + eur(x.c.listino) + ' · prezzi IVA compresa · ' + Number(x.c.km).toLocaleString('it-IT') + ' km compresi'));
         } else c.append(el('p', 'spiega', 'Il prezzo di questa vettura lo decide l\'ufficio.'));
         const b = el('button', 'btn', 'Chiedi questa auto'); b.type = 'button'; b.addEventListener('click', () => apriRichiesta(x.a, x.c)); c.append(b);
       }
@@ -382,7 +380,7 @@ const _pronto = new Promise(function(ok){
   // ---------- richiesta ----------
   function apriRichiesta(a, c){
     scelta = a; errore(''); fatto(''); $('dErr').hidden = true;
-    $('dRiep').textContent = a.modello + (a.targa ? ' ' + a.targa : '') + ' · dal ' + itData(N.dal) + ' ore ' + N.oraDal + ' al ' + itData(N.al) + ' ore ' + N.oraAl + (c ? ' · ' + (c.um ? c.q + ' ' + c.um : 'fine settimana') : '');
+    $('dRiep').textContent = a.modello + (a.targa ? ' ' + a.targa : '') + ' · dal ' + itData(N.dal) + ' ore ' + N.oraDal + ' al ' + itData(N.al) + ' ore ' + N.oraAl + (c ? ' · ' + (c.durata || 'fine settimana') : '');
     const box = $('dOpz'); box.replaceChildren();
     [['c30', 'Gestione Paghera Auto'], ['c40', 'Gestione tua, fattura a Car SRL']].forEach(([k, d], i) => {
       const l = el('label', 'scelta'), r = el('input'); r.type = 'radio'; r.name = 'opz'; r.value = k; r.required = true;

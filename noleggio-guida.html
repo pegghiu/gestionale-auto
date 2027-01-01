@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="apple-touch-icon" href="icona-192.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="noleggio-km.js?v=20270101b"></script>
 <style>
 /* Noleggio guidato per i venditori (31/12/2026): un passo alla volta, con la spiegazione di ogni passo.
    Nuova prenotazione (giorni → auto → cliente → controllo), dati del cliente (link oppure a mano con le foto,
@@ -257,12 +258,9 @@ const _pronto = new Promise(function(ok){
   function conto(carId, N){
     const tt = tariffeDi(carId); if (!tt) return null;
     const t = tt[tariffaPer(N.dal, N.al)];
-    const g = Math.max(1, diff(N.dal, N.al) + ((N.oraAl || '') > (N.oraDal || '') ? 1 : 0));
-    let q = 1, um = 'in tutto';
-    if (t.per === 'giorno'){ q = g; um = 'al giorno'; }
-    else if (t.per === 'settimana'){ q = Math.ceil(g / 7); um = 'a settimana'; }
-    else if (t.per === 'mese'){ q = Math.max(1, Math.round(g / 30)); um = 'al mese'; }
-    return { t, g, q, um, totale:q * t.ivato, kmTot:t.kmPer === 'noleggio' ? t.km : q * t.km };
+    const L = { giorno:tt.g.ivato, settimana:tt.s.ivato, mese:tt.m.ivato }, d = { dal:N.dal, oraDal:N.oraDal, al:N.al, oraAl:N.oraAl, listino:L };
+    const c = NolKm.prezzo(Object.assign({ per:t.per, prezzo:t.ivato }, d)), um = { giorno:'al giorno', settimana:'a settimana', mese:'al mese' }[t.per] || 'in tutto';
+    return { t, um, durata:c.durata, totale:c.totale, kmTot:NolKm.compresi(Object.assign({ per:t.kmPer, limite:t.km }, d)).km };
   }
 
   // ---------- schermate ----------
@@ -329,7 +327,7 @@ const _pronto = new Promise(function(ok){
     const lista = el('div', 'elenco');
     libere.forEach(({ c }) => {
       const k = conto(c.id, N), tit = el('b'); tit.append(c.modello + ' ', el('span', 'targa', c.targa || ''));
-      const sotto = k ? eur(k.t.ivato) + ' € ' + k.um + ' · totale ' + eur(k.totale) + ' € IVA compresa · ' + num(k.kmTot) + ' km compresi' : 'Prezzo da decidere in ufficio';
+      const sotto = k ? eur(k.t.ivato) + ' € ' + k.um + (k.durata.includes('+') ? ' · ' + k.durata : '') + ' · totale ' + eur(k.totale) + ' € IVA compresa · ' + num(k.kmTot) + ' km compresi' : 'Prezzo da decidere in ufficio';
       const b = scelta('🚗', tit, sotto, null);
       b.addEventListener('click', () => { N.carId = c.id; location.hash = '#n3'; });
       lista.append(b);
@@ -419,7 +417,7 @@ const _pronto = new Promise(function(ok){
     const riep = el('div', 'blocco');
     riep.append(riga('Cliente', N.cliente), riga('Telefono', N.tel || 'non inserito'), riga('Auto', (c.modello || '') + ' ' + (c.targa || '')),
       riga('Ritiro', quando(N.dal, N.oraDal)), riga('Riconsegna', quando(N.al, N.oraAl)));
-    if (k) riep.append(riga('Prezzo', eur(k.t.ivato) + ' € ' + k.um), riga('Totale IVA compresa', eur(k.totale) + ' €'), riga('Km compresi', num(k.kmTot) + ' km'));
+    if (k) riep.append(riga('Prezzo', eur(k.t.ivato) + ' € ' + k.um), k.t.per === 'totale' ? '' : riga('Durata', k.durata), riga('Totale IVA compresa', eur(k.totale) + ' €'), riga('Km compresi', num(k.kmTot) + ' km'));
     else riep.append(riga('Prezzo', 'da decidere in ufficio'));
     const vd = valuta(N.cond, N.al, false);
     riep.append(riga('Dati e documenti', vd.completo ? 'ci sono già ✓' : vd.qualcosa ? 'da completare dopo' : 'da inserire dopo'));
@@ -634,9 +632,8 @@ const _pronto = new Promise(function(ok){
       if (d.kmOut != null && d.kmOut !== ''){
         const fatti = Number(d.kmIn) - Number(d.kmOut); riep.append(riga('Km percorsi', num(fatti)));
         if (d.kmLimite){
-          const g = Math.max(1, diff(b.dal, b.al) + ((b.oraAl || '') > (b.oraDal || '') ? 1 : 0));
-          const q = d.kmPer === 'giorno' ? g : d.kmPer === 'settimana' ? Math.ceil(g / 7) : d.kmPer === 'mese' ? Math.max(1, Math.round(g / 30)) : 1;
-          const comp = q * Number(d.kmLimite); riep.append(riga('Km compresi', num(comp)));
+          const tl = tariffeDi(b.carId), kc = NolKm.compresi({ listino:tl && { giorno:tl.g.ivato, settimana:tl.s.ivato, mese:tl.m.ivato }, per:d.kmPer || 'noleggio', limite:d.kmLimite, dal:b.dal, oraDal:b.oraDal, al:b.al, oraAl:b.oraAl }), comp = kc.km;
+          riep.append(riga('Km compresi', num(comp) + ' (' + kc.come + ')'));
           if (fatti > comp){
             const piu = fatti - comp, ex = Number(d.kmExtra) > 0 ? Number(d.kmExtra) : (PAR.km_extra > 0 ? PAR.km_extra : 0), imp = ex ? Math.round(piu * ex * 100) / 100 : null;
             pezzi.push(addebito(b, 'km', 'noKm', 'Ha fatto ' + num(piu) + ' km in più di quelli compresi' + (imp != null ? ': ' + num(piu) + ' km × ' + soldi(ex, 3) + ' € = ' + soldi(imp) + ' € (IVA compresa).' : '. Manca la tariffa dei km in più: scrivi tu l\'importo.'),
