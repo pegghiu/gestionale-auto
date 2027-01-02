@@ -138,6 +138,7 @@ details.vecchie .voce-ic{filter:grayscale(1);opacity:.7}
 
 /* Sul telefono il menu parte semplice: ingresso veicolo, ore, magazzino. Il resto si apre con "Menu completo". */
 .menu-cambia{width:100%;min-height:52px;border:1px dashed #E85A00;background:var(--surface);color:#C04800;border-radius:var(--r);font:600 15px inherit;cursor:pointer;margin-bottom:22px}
+body:not(.semplice) .solo-semplice{display:none!important}
 body.semplice #menuCompleto, body.semplice .solo-completo, body.semplice .ddt-alert{display:none!important}
 body.semplice .voci.grandi .voce{min-height:104px}
 @media (max-width:720px){ #dataOggi{display:none} .hdr-pill{white-space:nowrap} .page{padding-top:18px} }
@@ -362,6 +363,15 @@ body.semplice .voci.grandi .voce{min-height:104px}
         <span class="voce-ic" aria-hidden="true">📦</span>
         <span class="voce-t"><b>Magazzino</b><small>Prendi o carica ricambi, giacenze</small></span>
       </a>
+      <!-- 02/01/2027 (Gianluca): nel menu semplice del telefono; nel menu completo sono nel gruppo Noleggio -->
+      <a href="noleggio.html" class="voce solo-semplice">
+        <span class="voce-ic" aria-hidden="true">🔑</span>
+        <span class="voce-t"><b>Noleggio</b><small>Planning delle vetture, prenotazioni, ritiri e riconsegne.</small></span>
+      </a>
+      <a href="https://pegghiu.github.io/preconsegna/" class="voce solo-semplice">
+        <span class="voce-ic" aria-hidden="true">📋</span>
+        <span class="voce-t"><b>Preconsegna</b><small>Veicoli da preparare e lavori prima della consegna.</small></span>
+      </a>
     </div>
   </div>
 
@@ -369,7 +379,7 @@ body.semplice .voci.grandi .voce{min-height:104px}
 
   <div id="menuCompleto">
   <div class="gruppo">
-    <div class="gruppo-tit">Noleggio</div>
+    <div class="gruppo-tit">Noleggio e preconsegna</div>
     <div class="voci">
       <a href="avvio.html" class="voce">
         <span class="voce-ic" aria-hidden="true">🔎</span>
@@ -382,6 +392,10 @@ body.semplice .voci.grandi .voce{min-height:104px}
       <a href="noleggi.html" class="voce">
         <span class="voce-ic" aria-hidden="true">🗒️</span>
         <span class="voce-t"><b>Lista noleggi</b><small>Noleggi pagati (-N), da incassare (-NA) e fatturati (-NF): da qui parte la fattura</small></span>
+      </a>
+      <a href="https://pegghiu.github.io/preconsegna/" class="voce">
+        <span class="voce-ic" aria-hidden="true">📋</span>
+        <span class="voce-t"><b>Preconsegna</b><small>Veicoli da preparare e lavori prima della consegna.</small></span>
       </a>
     </div>
   </div>
