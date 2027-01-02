@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Scheda di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261231c"></script>
+<script src="promek.js?v=20270102b"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 
 <!-- ═══ PRINT STYLES ════════════════════════════════════════ -->
@@ -7515,7 +7515,20 @@ function scriviSuPromek(poiLista){
   };
   const avviso = div.fatturazione !== 'promek'
     ? `Scheda ${div.etichetta}: di norma è "${FATT_LABEL[div.fatturazione]||div.fatturazione}", non passa da ProMEK.` : (((SL.riepilogo_override || {}).pagamenti || []).some(p => p.sco) ? 'Attenzione: questa scheda ha già scontrini fatti dalla cassa. Un documento con scontrino o una fattura da ProMEK farebbe risultare l’incasso due volte.' : '');
-  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', fatturaA:(SL.fattura_a&&SL.fattura_a.nome)||'', totale:SL._tot||0, cliente_paga:SL._diviso ? SL._diviso.cliente : null, avviso, prima, dopo: poiLista === true ? pmkAttesaAvvia : null, scontrino: poiLista === true && scontrinoPossibile(div) ? scontrinoDaScheda : null });
+  PromekUI.apri(_sb, { id:SL.id, numero:SL.numero, targa:SL.targa, cliente:(SL.cliente&&SL.cliente.nome)||'', fatturaA:(SL.fattura_a&&SL.fattura_a.nome)||'', totale:SL._tot||0, cliente_paga:SL._diviso ? SL._diviso.cliente : null, avviso, prima, dopo: poiLista === true ? pmkAttesaAvvia : null, scontrino: poiLista === true && scontrinoPossibile(div) ? scontrinoDaScheda : null,
+    officina: div.codice === 'OFFICINA', fattura: poiLista === true && div.codice === 'OFFICINA' ? fatturaDaScheda : null });
+}
+// Fattura elettronica dal gestionale (02/01/2027): la scheda prende -F solo quando la fattura è partita (lo fa il database)
+async function fatturaDaScheda(){
+  if(!window.FatturaScheda){ toast('Ricarica la pagina e riprova','err'); return; }
+  try {
+    clearTimeout(_salvaTimer); await salvaBozzaSilente();
+    if (SL._dirty) throw new Error('la scheda non si è salvata');
+    await FatturaScheda.apri(_sb, SL.id, {
+      dopo: () => { clearTimeout(_salvaTimer); SL._loading = true; setTipoScheda('F'); SL._dirty = false; toast('Fattura inviata: torno alla lista schede','ok'); setTimeout(() => { SL._dirty = false; window.location.href = 'schede.html'; }, 1800); },
+      errore: e => toast('Fattura: ' + (e.message || e), 'err')
+    });
+  } catch(e){ toast('Fattura non preparata: ' + (e.message || e), 'err'); }
 }
 // Scontrino dalla cassa (31/12/2026): solo da «Chiudi & Fattura», solo schede che ammettono il suffisso R (officina).
 function scontrinoPossibile(div){
@@ -7583,7 +7596,11 @@ function _dcRiga(d){
 <script src="scontrino.js?v=20261231d"></script>
 
 <!-- Fattura dal gestionale (Openapi): SPENTA, si vede solo con &fattura=prova nell'indirizzo. -->
-<script src="fattura-xml.js?v=20261231a"></script>
+<!-- Fattura officina vera, da «Chiudi & Fattura» (02/01/2027) -->
+<script src="fattura-xml.js?v=20270102b"></script>
+<script src="fattura-nuova.js?v=20270102b"></script>
+<script src="fattura-invio.js?v=20270102b"></script>
+<script src="fattura-scheda.js?v=20270102b"></script>
 <script src="fattura.js?v=20270101a"></script>
 
 <!-- Tasto "Conferma ore" (ore segnate / ore fatturate → rapporto di rendimento). Non togliere questa riga. -->

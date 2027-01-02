@@ -218,10 +218,14 @@
         '3. premi «Carica estensione non pacchettizzata» e scegli la cartella <span style="font-family:monospace">C:\\gestionale-auto\\promek-estensione</span><br>' +
         '4. ricarica questa pagina.</div>';
     }
+    // Fattura officina dal gestionale (Gianluca, 02/01/2027): su ProMEK non si fa più, così non nasce doppia
+    if(scheda.officina && collegato()) corpo = corpo.replace(/<button type="button" data-tipo="fattura"[^>]*>Fattura<\/button>/, '');
+    if(typeof scheda.fattura === 'function') corpo = '<button type="button" id="pmkFatt" style="padding:14px 16px;border:2px solid #E85A00;background:#E85A00;color:#FFF;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer">Fattura elettronica<br><span style="font-size:12px;font-weight:600">dal gestionale, senza ProMEK</span></button>' + corpo;
+    else if(scheda.officina) corpo += '<div style="font-size:13px;color:#706C65">La fattura si fa da «Chiudi & Fattura»: non passa più da ProMEK.</div>';
     o.innerHTML =
       '<div style="background:#FFF;border-radius:10px;width:min(520px,calc(100vw - 32px));max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3)">' +
         '<div style="padding:16px 20px;border-bottom:1px solid #DDD9D2;display:flex;justify-content:space-between;align-items:center">' +
-          '<span style="font-size:17px;font-weight:700">Scrivi su ProMEK</span>' +
+          '<span style="font-size:17px;font-weight:700">' + (typeof scheda.fattura === 'function' ? 'Che documento fai?' : 'Scrivi su ProMEK') + '</span>' +
           '<button type="button" id="pmkX" style="background:none;border:none;font-size:22px;cursor:pointer;color:#706C65;line-height:1">×</button>' +
         '</div>' +
         '<div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px">' +
@@ -239,6 +243,9 @@
     document.getElementById('pmkX').onclick = chiudi;
     var bSco = document.getElementById('pmkScontrino');
     if(bSco) bSco.onclick = function(){ chiudi(); scheda.scontrino(); };
+
+    var bFat = document.getElementById('pmkFatt');
+    if(bFat) bFat.onclick = function(){ chiudi(); scheda.fattura(); };
 
     var bottoni = o.querySelectorAll('.pmkBtn');
     function blocca(si){ Array.prototype.forEach.call(bottoni, function(x){ x.disabled = si; x.style.opacity = si ? '.55' : '1'; }); }

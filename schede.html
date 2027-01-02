@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Schede di Lavoro</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="promek.js?v=20261231c"></script>
+<script src="promek.js?v=20270102b"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -896,7 +896,7 @@ function renderLista(){
     const ordIn   = (a,b) => gruppo(a) - gruppo(b) || (a.tipo ? 1 : 0) - (b.tipo ? 1 : 0) || perData(dIngresso)(a,b);   // dentro ogni gruppo prima le aperte (le -Y sono chiuse)
     const rigaIn  = s => rigaScheda(s, { data: dIngresso(s), tit: IN_OFFICINA[s.id] ? 'data di ingresso del veicolo' : 'veicolo non passato dal registro ingressi: data di inserimento della scheda' });
     const rigaOut = s => rigaScheda(s, { data: dChiusura(s), tit: s.chiusaAt ? 'data di chiusura della scheda' : 'scheda senza data di chiusura: data della scheda' });
-    lista.innerHTML = blocco('Schede con problemi', 'documento non salvato in ProMEK: apri la scheda e rifai «Scrivi su ProMEK»', conProblemi, 'Chiusura', rigaProb)
+    lista.innerHTML = blocco('Schede con problemi', 'documento senza numero o fattura scartata: passa sul triangolo rosso per vedere cosa fare', conProblemi, 'Chiusura', rigaProb)
                     + blocco('Da fatturare a fine mese — schede -CAF', 'totale ' + fmt(totFatt) + ' · «Domani» e «Mese dopo» rimandano l’avviso', daFatt, 'Data', rigaCaf)
                     + blocco('In officina', 'doppio clic su «Uscito» quando il veicolo va via (solo a scheda chiusa)', inOff.slice().sort(ordIn), 'Ingresso', rigaIn)
                     + blocco('Consegnate', '', schede.filter(s => !dentro(s)).sort(perData(dChiusura)), 'Chiusura', rigaOut);
@@ -966,7 +966,10 @@ function promekScheda(id, e){
     },
     dopo: () => setTimeout(() => location.reload(), 2500)
   });
-  PromekUI.apri(_sb, { id:s.id, numero:s.numero, targa:s.targa, cliente:s.cliente, fatturaA:s.fatturaA, totale:s.tot, avviso, prima, scontrino: puoSco ? scontrino : null });
+  // Fattura elettronica dal gestionale (02/01/2027): -F e numero li mette il database quando è partita
+  const ko = e => toast('Fattura non preparata: ' + (e.message || e), 'err');
+  const fattura = () => window.FatturaScheda ? FatturaScheda.apri(_sb, s.id, { dopo: () => location.reload(), errore: ko }).catch(ko) : toast('Ricarica la pagina e riprova','err');
+  PromekUI.apri(_sb, { id:s.id, numero:s.numero, targa:s.targa, cliente:s.cliente, fatturaA:s.fatturaA, totale:s.tot, avviso, prima, scontrino: puoSco ? scontrino : null, officina: div.codice === 'OFFICINA', fattura: div.codice === 'OFFICINA' ? fattura : null });
 }
 
 // Colore della riga in lista. La divisione vince sul suffisso:
@@ -1090,8 +1093,8 @@ function docPkMostra(el, tocco){
   let p = document.getElementById('docPkPop');
   if (!p) { p = document.createElement('div'); p.id = 'docPkPop'; document.body.appendChild(p); }
   p.innerHTML = el.dataset.manca
-    ? '<small>Documento ProMEK</small><b>Non risulta salvato</b><br>La scheda ha il suffisso ma ProMEK non ha dato il numero.<br>Apri la scheda e rifai «Scrivi su ProMEK».'
-    : '<small>Documento ProMEK</small><b>' + docPkEsc(el.dataset.doc) + '</b>' + (el.dataset.data ? '<br>del ' + docPkEsc(el.dataset.data) : '');
+    ? '<small>Documento</small><b>Non risulta fatto</b><br>La scheda ha il suffisso ma manca il numero del documento.<br>Fattura: guarda nella pagina Fatture se è scartata.<br>Altri documenti: rifai «Scrivi su ProMEK».'
+    : '<small>Documento</small><b>' + docPkEsc(el.dataset.doc) + '</b>' + (el.dataset.data ? '<br>del ' + docPkEsc(el.dataset.data) : '');
   p.style.display = 'block';
   const r = el.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
   let x = r.left + r.width/2 - w/2, y = r.top - h - 8;
@@ -1131,5 +1134,10 @@ init();
 <script>if (window.ScontrinoUI) ScontrinoUI.accesso(_sb);</script>
 <script src="richieste.js?v=20261227"></script>
 <script src="scelte.js?v=20261228"></script>
+<!-- Fattura officina dal gestionale -->
+<script src="fattura-xml.js?v=20270102b"></script>
+<script src="fattura-nuova.js?v=20270102b"></script>
+<script src="fattura-invio.js?v=20270102b"></script>
+<script src="fattura-scheda.js?v=20270102b"></script>
 </body>
 </html>

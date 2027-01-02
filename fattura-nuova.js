@@ -32,12 +32,14 @@
   function nomeDi(c){ return String(c.ragione_sociale || [c.cognome, c.nome].filter(Boolean).join(' ') || '').trim(); }
 
   // Conti: riga arrotondata al centesimo, IVA sul totale. A margine l'IVA non si espone: il prezzo è quello finale.
-  function conti(serie, righe){
+  function conti(serie, righe, finale){
     var imp = r2(righe.filter(function(x){ return !x.testo; }).reduce(function(a, x){ return a + r2(x.qty * x.prezzo * (1 - (x.sconto || 0) / 100)); }, 0)), iva = serie === 'C' ? 0 : r2(imp * 0.22);
+    if(finale != null && serie !== 'C' && r2(finale / 1.22) === imp) iva = r2(finale - imp);     // dalla scheda: totale uguale alla scheda, al centesimo
     return { imponibile:imp, iva:iva, totale:r2(imp + iva) };
   }
 
-  var CSS = '#fnOver{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto}' +
+  var CSS = '#fnOver [hidden]{display:none!important}#fnOver,#fnOver *{box-sizing:border-box}#fnOver h3{margin:0;font-weight:700}#fnOver .sotto{color:#706C65;font-size:13px}' +
+    '#fnOver{font:14px/1.45 "Helvetica Neue",Arial,sans-serif;color:#1A1A1A;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:920;display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto}' +
     '#fnOver .fin{background:#FFF;border-radius:10px;width:min(860px,100%);box-shadow:0 20px 60px rgba(0,0,0,.3)}' +
     '#fnOver .tes{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid #DEDAD4}#fnOver .tes b{font-size:17px}' +
     '#fnOver .cor{padding:18px 20px;display:flex;flex-direction:column;gap:16px}#fnOver h3{font-size:14px;margin-bottom:8px}' +
@@ -51,7 +53,8 @@
     '#fnOver .no{border-radius:6px;padding:10px 12px;font-size:13px}@media(max-width:640px){#fnOver .gr>*{grid-column:span 12}#fnOver .rg{grid-template-columns:1fr 1fr 1fr;border-bottom:1px solid #DEDAD4;padding-bottom:10px}#fnOver .rg .de{grid-column:1/-1}}';
   var GIALLO = 'background:#FFF4E5;border:1px solid #F0C27A', ROSSO = 'background:#FBE9E9;border:1px solid #E3A9A9;color:#8C1D1D';
 
-  // opz = { sb, serie:[{serie,nome}], id (bozza da riaprire), storna (id della fattura da stornare), dopo() }
+  // opz = { sb, serie:[{serie,nome}], id (bozza da riaprire), storna (id della fattura da stornare), dopo(id salvato o niente),
+  //         riga (documento già pronto dalla scheda, non ancora salvato), daScheda, avviso, oggi }
   async function apri(opz){
     var sb = opz.sb, d = null, righe = [], cliente = null, sporco = false, giro = 0, timer = null, toccata = false;
     if(opz.id){
@@ -66,7 +69,7 @@
       if(q1.error) throw new Error('Fattura da stornare non letta: ' + q1.error.message);
       o1 = q1.data;
     }
-    var base = d || o1;                                  // da dove si copiano cliente, veicolo e righe
+    var base = d || o1 || opz.riga;                                // da dove si copiano cliente, veicolo e righe
     var k = base && base.contenuto || {};
     if(!document.getElementById('fnCss')){ var st = document.createElement('style'); st.id = 'fnCss'; st.textContent = CSS; document.head.appendChild(st); }
     var vecchia = document.getElementById('fnOver'); if(vecchia) vecchia.remove();
@@ -81,7 +84,7 @@
         campo('fnIban', 'IBAN di Paghera Auto', 'c6', kp.iban, 'autocomplete="off"') + campo('fnAbi', 'ABI banca cliente', 'c3', kp.abi, 'inputmode="numeric" maxlength="5"') + campo('fnCab', 'CAB banca cliente', 'c3', kp.cab, 'inputmode="numeric" maxlength="5"') + '</div>' +
       '<div id="fnIva" class="no" style="font-weight:600"></div>' +
       '<div id="fnRif" hidden><h3>Fattura da stornare</h3><div class="gr">' + campo('fnRifN', 'Numero', 'c4', d ? d.rif_numero : o1 ? numeroDi(o1.numero_base, o1.serie) : '', 'placeholder="Come sulla fattura: 362, 139 -N"' + (o1 ? ' readonly' : '')) + campo('fnRifD', 'Data', 'c4', d ? d.rif_data : o1 ? o1.data : '', 'type="date"' + (o1 ? ' readonly' : '')) + '</div><div class="sotto" style="margin-top:6px">Scrivi gli importi positivi: è la nota di credito a stornarli. Per uno storno parziale togli o riduci le righe.</div></div>' +
-      '<div><h3>Cliente</h3><label>Cerca in anagrafica<input id="fnCerca" type="search" placeholder="Nome, partita IVA o codice fiscale" autocomplete="off"></label><div id="fnTrova" hidden></div>' +
+      '<div><h3>Cliente</h3><button type="button" id="fnCambia" hidden>Cambia cliente</button><label id="fnCercaL">Cerca in anagrafica<input id="fnCerca" type="search" placeholder="Nome, partita IVA o codice fiscale" autocomplete="off"></label><div id="fnTrova" hidden></div>' +
         '<div class="gr" style="margin-top:10px">' + campo('fnNome', 'Nome o ragione sociale', 'c6', base && base.cliente_nome) + campo('fnPiva', 'Partita IVA', 'c3', base && base.cliente_piva) + campo('fnCf', 'Codice fiscale', 'c3', base && base.cliente_cf) +
         campo('fnVia', 'Indirizzo', 'c5', base && base.cliente_indirizzo) + campo('fnCap', 'CAP', 'c2', base && base.cliente_cap, 'inputmode="numeric"') + campo('fnCom', 'Comune', 'c3', base && base.cliente_citta) + campo('fnProv', 'Prov.', 'c2', base && base.cliente_provincia, 'maxlength="2"') +
         campo('fnSdi', 'Codice destinatario', 'c4', base && base.cliente_sdi, 'maxlength="7"') + campo('fnPec', 'PEC', 'c8', base && base.cliente_pec, 'type="email"') + '</div></div>' +
@@ -105,9 +108,9 @@
       $('fnSerie').value = am.some(function(s){ return s.serie === voluta; }) ? voluta : am[0].serie;
       $('fnRif').hidden = !nota(); $('fnSerieT').textContent = nota() ? 'Serie della fattura da stornare' : 'Serie'; o.querySelector('.tes b').textContent = numerata ? 'Correggi ' + numeroDi(d.numero_base, d.serie) : (d ? 'Bozza di ' : 'Nuova ') + (nota() ? 'nota di credito -NC' : 'fattura');
     }
-    $('fnTipo').value = d ? d.tipo_doc : o1 || opz.scelta === 'NC' ? 'TD04' : 'TD01'; $('fnTipo').disabled = !!o1 || numerata;
-    serieAmmesse(d && d.rif_serie || (base ? base.serie : opz.scelta || 'N')); $('fnPag').value = base && base.metodo_pagamento || ''; if(numerata) ['fnSerie', 'fnData', 'fnRifN', 'fnRifD', 'fnReg'].forEach(function(i){ $(i).disabled = true; });
-    righe = (k.righe || []).map(function(x){ return { testo:!!x.testo, descrizione:x.descrizione, qty:scritto(x.qty), prezzo:scritto(x.prezzo), sconto:scritto(x.sconto || ''), codice:x.codice || '' }; });
+    $('fnTipo').value = d ? d.tipo_doc : o1 || opz.scelta === 'NC' ? 'TD04' : 'TD01'; $('fnTipo').disabled = !!o1 || numerata || !!opz.daScheda;
+    serieAmmesse(d && d.rif_serie || (base ? base.serie : opz.scelta || 'N')); $('fnPag').value = base && base.metodo_pagamento || ''; if(opz.daScheda){ $('fnSerie').disabled = true; if(!numerata) $('fnData').value = opz.oggi; $('fnSalva').textContent = 'Avanti: controlla e invia'; } if(numerata) ['fnSerie', 'fnData', 'fnRifN', 'fnRifD', 'fnReg'].forEach(function(i){ $(i).disabled = true; });
+    righe = (k.righe || []).map(function(x){ return { testo:!!x.testo, descrizione:x.descrizione, qty:scritto(x.qty), prezzo:scritto(x.prezzo), sconto:scritto(x.sconto || ''), codice:x.codice || '', um:x.um || '' }; });
     if(!righe.length) righe = [{ descrizione:DESCR[$('fnSerie').value] || '', qty:'1', prezzo:'', sconto:'' }]; else toccata = true;
     var pagScelto = !!base, scadScelta = !!kp.scadenza, ibanMio = '';
     var vendita = function(){ return !nota() && ($('fnSerie').value === 'V' || $('fnSerie').value === 'C'); };
@@ -160,7 +163,7 @@
         if(x.testo){ if(t) l.push({ descrizione:t, testo:true }); return; }
         if(!t && !String(x.prezzo).trim()) return;
         if(!t || !(q > 0) || !(p >= 0) || !(s >= 0 && s <= 100)){ err.push('Riga ' + (i + 1) + ': controlla descrizione, quantità, prezzo e sconto'); return; }
-        l.push(Object.assign({ descrizione:t, qty:q, prezzo:p, sconto:s }, x.codice ? { codice:x.codice } : {}));
+        l.push(Object.assign({ descrizione:t, qty:q, prezzo:p, sconto:s }, x.codice ? { codice:x.codice } : {}, x.um ? { um:x.um } : {}));
       });
       return { righe:l, errori:err };
     }
@@ -170,13 +173,15 @@
       return { tipo:v('fnPiva') ? 'b2b' : 'b2c', nome:stesso ? c.nome : '', cognome:stesso ? c.cognome : '', ragione_sociale:v('fnNome'), piva:v('fnPiva'), cf:v('fnCf'), indirizzo:v('fnVia'), cap:v('fnCap'), comune:v('fnCom'), provincia:v('fnProv'), codice_sdi:v('fnSdi'), pec:v('fnPec') }; }
     function somma(){
       regime(); pagamento();
-      var s = $('fnSerie').value, l = lette(), c = conti(s, l.righe);
+      var s = $('fnSerie').value, l = lette(), c = conti(s, l.righe, nota() ? null : k.finale);
       $('fnRigheT').textContent = s === 'C' ? 'Righe (prezzo finale, IVA non esposta)' : 'Righe (prezzi senza IVA)';
       o.querySelectorAll('.rg').forEach(function(el, i){ var x = righe[i]; if(x.testo) return; var t = num(x.qty) * num(x.prezzo) * (1 - (num(x.sconto) || 0) / 100); el.querySelector('output').textContent = isFinite(t) ? eur(r2(t)) : ''; });
       $('fnTot').innerHTML = s === 'C' ? 'Totale <b>' + eur(c.totale) + '</b>' : 'Imponibile <b>' + eur(c.imponibile) + '</b> · IVA 22% <b>' + eur(c.iva) + '</b> · Totale <b style="font-size:18px">' + eur(c.totale) + '</b>';
       // stessi controlli del file per lo SdI: qui avvisano soltanto, la bozza si salva comunque
-      var e = window.FatturaXml.genera({ ricambi:l.righe.map(function(x){ return { testo:x.testo, codice:'', descrizione:x.descrizione, qty:x.qty, prezzo:x.prezzo, sconto:x.sconto }; }), margine:s === 'C', totale:c.totale, iva:c.iva }, comeCliente(), { numero:numeroDi(1, nota() ? 'NC' : s), data:$('fnData').value, progressivo:'00001', veicolo:{}, pagamento:nota() ? '' : { bancomat:'carta' }[$('fnPag').value] || $('fnPag').value, scadenza:$('fnPag').value ? $('fnScad').value : '', iban:$('fnIban').value, abi:$('fnAbi').value, cab:$('fnCab').value, nota:nota() ? { numero:$('fnRifN').value.trim(), data:$('fnRifD').value } : null });
+      var e = window.FatturaXml.genera({ ricambi:l.righe.map(function(x){ return { testo:x.testo, codice:'', descrizione:x.descrizione, qty:x.qty, prezzo:x.prezzo, sconto:x.sconto }; }), margine:s === 'C', totale:c.totale, iva:c.iva, arrotonda:!nota() && k.finale != null && Math.abs(k.finale - c.totale) < 0.005 ? c.totale : null }, comeCliente(), { numero:numeroDi(1, nota() ? 'NC' : s), data:$('fnData').value, progressivo:'00001', veicolo:{}, pagamento:nota() ? '' : { bancomat:'carta' }[$('fnPag').value] || $('fnPag').value, scadenza:$('fnPag').value ? $('fnScad').value : '', iban:$('fnIban').value, abi:$('fnAbi').value, cab:$('fnCab').value, nota:nota() ? { numero:$('fnRifN').value.trim(), data:$('fnRifD').value } : null });
       var manca = l.errori.concat(vendita() && !$('fnReg').value ? ['Scegli se il veicolo si vende con IVA o a margine'] : [], e.errori, e.avvisi.filter(function(x){ return /IBAN|ABI/.test(x); })).filter(function(x, i, a){ return a.indexOf(x) === i; });
+      if(opz.avviso) manca.unshift(opz.avviso);
+      if(!nota() && k.finale != null && Math.abs(k.finale - c.totale) >= 0.005) manca.push('La fattura fa ' + eur(c.totale) + ' ma la scheda ' + eur(k.finale));
       if(nota() && o1 && c.totale > Number(o1.totale) + 0.01) manca.push('La nota di credito supera il totale della fattura (' + eur(o1.totale) + ')');
       var priv = !nota() && !$('fnPiva').value.trim() && l.righe.some(function(x){ return x.testo && /garanzia/i.test(x.descrizione) && /senza|esclu/i.test(x.descrizione); });
       if(priv) manca.push('Cliente privato: la garanzia di legge sull’usato non si può escludere con una frase in fattura');
@@ -238,7 +243,8 @@
       var r;
       try {
         if(numerata) ['tipo_doc', 'rif_id', 'rif_numero', 'rif_data', 'rif_serie', 'serie', 'data'].forEach(function(c){ delete riga[c]; });
-        if(d) riga.contenuto = Object.assign({}, k, riga.contenuto);
+        if(d || opz.riga) riga.contenuto = Object.assign({}, k, riga.contenuto);
+        if(!d && opz.riga) riga.scheda_id = opz.riga.scheda_id;
         if(d) r = await sb.from('documenti').update(riga).eq('id', d.id).eq('numero_base', d.numero_base).in('sdi_stato', ['non_inviata', 'scartata']).select('id');
         else r = await sb.from('documenti').insert(Object.assign({ numero:'BOZZA-' + crypto.randomUUID(), numero_base:0, tipo:'fattura', stato:'bozza', sdi_stato:'non_inviata' }, riga)).select('id');
       } catch(e){ r = { error:e }; }
@@ -246,7 +252,7 @@
       if(r.error || !r.data || !r.data.length){ msg('Bozza non salvata: ' + (r.error && r.error.message || 'non è più una bozza, aggiorna la pagina')); return; }
       // il primo IBAN scritto si ricorda per le fatture dopo
       if(!ibanMio && riga.contenuto.pagamento && riga.contenuto.pagamento.iban) try { await sb.from('fatture_impostazioni').insert({ chiave:'iban', valore:riga.contenuto.pagamento.iban }); } catch(e){}
-      o.remove(); opz.dopo();
+      o.remove(); opz.dopo(r.data[0].id);
     };
     if(d && !numerata) $('fnVia2').onclick = async function(){
       if(this.textContent === 'Elimina bozza'){ this.textContent = 'Confermi? Si elimina la bozza'; return; }
@@ -255,7 +261,11 @@
       if(r.error || !r.data.length){ this.disabled = false; msg('Bozza non eliminata: ' + (r.error && r.error.message || 'aggiorna la pagina')); return; }
       o.remove(); opz.dopo();
     };
-    $('fnCerca').focus();
+    // cliente già compilato: niente ricerca in vista (Gianluca, 02/01/2027); in uno storno il cliente è quello della fattura
+    var gia = !!(base && base.cliente_nome && (base.cliente_piva || base.cliente_cf));
+    $('fnCercaL').hidden = gia; $('fnCambia').hidden = !gia || !!o1;
+    $('fnCambia').onclick = function(){ this.hidden = true; $('fnCercaL').hidden = false; $('fnCerca').focus(); };
+    (gia ? $('fnX') : $('fnCerca')).focus();
     sb.from('fatture_impostazioni').select('valore').eq('chiave', 'iban').maybeSingle().then(function(r){ if(r.data && r.data.valore){ ibanMio = r.data.valore; somma(); } }, function(){});
   }
   window.FatturaNuova = { apri:apri, conti:conti, numero:numeroDi };

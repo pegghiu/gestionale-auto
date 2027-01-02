@@ -95,7 +95,7 @@
     (job.ricambi || []).forEach(function(x){
       if(x.testo){ var tx = testo(x.descrizione, 1000); if(tx) l.push({ codice:'', descr:tx, q:0, prezzo:0, sconto:0, totale:0, testo:true }); return; }
       if(x.iva != null && x.iva !== '' && Number(x.iva) !== IVA) errori.push('IVA ' + x.iva + '% su «' + x.descrizione + '»: per ora si fa solo il 22%');
-      una(x.codice, x.descrizione, x.qty, x.prezzo, x.sconto, 'NR');
+      una(x.codice, x.descrizione, x.qty, x.prezzo, x.sconto, x.um || 'NR');
     });
     (job.manodopera || []).forEach(function(x){ una('', x.descrizione || 'Manodopera', x.ore, x.prezzo, x.sconto, 'ORE'); });
     if(!l.some(function(x){ return !x.testo; })) errori.push('Non ci sono righe');
