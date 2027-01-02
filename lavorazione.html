@@ -57,6 +57,9 @@ button:disabled{opacity:.45;cursor:default}
 .spunta input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--accent)}
 textarea{min-height:72px;resize:vertical}
 .anteprima-msg{font:inherit;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;color:var(--text)}
+.inizio{border-radius:10px;padding:12px;font-size:16px;font-weight:700;line-height:1.35}
+.inizio.si{background:var(--ok-bg);color:var(--ok)} .inizio.controlla{background:#FFF;color:#1A1A1A;border:1px solid #DEDAD4} .inizio.no{background:var(--warn-bg);color:var(--warn)}
+.inizio.riga{font-size:13px;padding:7px 9px;margin-top:5px;font-weight:600}
 .esito{border-radius:10px;padding:10px 12px;font-size:14px}
 .esito.ok{background:var(--ok-bg);color:var(--ok)} .esito.new{background:var(--warn-bg);color:var(--warn)} .esito.bad{background:var(--bad-bg);color:var(--bad)}
 .notice{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:12px 14px;font-size:15px}
@@ -155,8 +158,6 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
       <button class="pieno scuro" id="ord-btn" type="button">Ordina ricambi</button>
       <form id="ordina" hidden autocomplete="off" novalidate style="display:flex;flex-direction:column;gap:10px">
         <div><label for="o-ric">Ricambi da ordinare</label><textarea id="o-ric" maxlength="500" placeholder="Es. pastiglie posteriori, braccetto ant. destro"></textarea></div>
-        <button class="link" id="o-casa" type="button">Guarda cosa c'è già in casa</button>
-        <div id="o-casa-esito" class="esito" hidden style="white-space:pre-wrap"></div>
         <div id="o-dest-riga" hidden><label for="o-dest">A chi lo mando</label><select id="o-dest"></select></div>
         <button class="pieno scuro" id="o-auto" type="submit" hidden>Manda dal PC dell'ufficio</button>
         <div id="o-nota" class="aiuto" hidden></div>
@@ -273,7 +274,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('ricambi').innerHTML = d.ricambi.length ? d.ricambi.map(r => '<div class="voce"><div>' + esc(r.descrizione || r.codice) + '<small>' + esc([r.descrizione ? r.codice : '', FONTE[r.fonte], r.quando].filter(Boolean).join(' · ')) + '</small></div><span class="qt">' + esc(num(r.qty)) + (r.um && r.um !== 'NR' ? ' ' + esc(r.um) : '') + '</span></div>').join('')
       : '<div class="aiuto">Nessun ricambio sulla scheda.</div>';
     $('ordini-box').hidden = !d.ordini.length;
-    $('ordini').innerHTML = d.ordini.map(o => '<div class="voce"><div>' + esc(o.ricambi || 'Ricambi non scritti') + '<small>' + esc(o.chi + ' · ' + o.quando) + (o.auto && FASI[o.fase] ? ' · <span class="seg ' + FASI[o.fase][0] + '">' + FASI[o.fase][1] + (o.destinatario && o.fase !== 'non_serve' ? ' · ' + esc(o.destinatario) : '') + '</span>' : '') + '</small></div></div>').join('');
+    $('ordini').innerHTML = d.ordini.map(o => '<div class="voce"><div>' + esc(o.ricambi || 'Ricambi non scritti') + '<small>' + esc(o.chi + ' · ' + o.quando) + (o.auto && FASI[o.fase] ? ' · <span class="seg ' + FASI[o.fase][0] + '">' + FASI[o.fase][1] + (o.destinatario && o.fase !== 'non_serve' ? ' · ' + esc(o.destinatario) : '') + '</span>' : '') + '</small>' + (o.inizio_txt ? '<div class="inizio riga ' + esc(o.inizio) + '">' + esc(o.inizio_txt) + '</div>' : '') + '</div></div>').join('');
     $('ore-tot').textContent = Number(d.tot_ore) ? num(d.tot_ore) + ' h' : '';
     $('ore').innerHTML = d.ore.length ? d.ore.map(o => '<div class="voce"><div>' + esc(o.chi) + '<small>' + esc(o.quando + (o.note ? ' · ' + o.note : '')) + '</small></div></div>').join('') : '<div class="aiuto">Nessuna ora segnata.</div>';
     $('ric-mag').href = 'magazzino.html?targa=' + encodeURIComponent(d.targa) + '&da=lavorazione&l=' + encodeURIComponent(d.id || '');
@@ -315,9 +316,30 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       [d.motore ? 'Motore ' + d.motore : '', d.kw ? num(d.kw) + ' kW' : ''].filter(Boolean).join(' · '),
       d.immatricolazione ? 'Immatricolazione ' + d.immatricolazione : ''].filter(Boolean).join('\n');
   }
-  // ---------- cosa c'è già in casa (Gianluca, 1/1/2027): filtri e pastiglie, prima di ordinare; non manda niente a nessuno ----------
-  let casaTimer = null;
-  function apriOrdina(si){ $('ordina').hidden = !si; clearInterval(casaTimer); $('o-casa-esito').hidden = true; $('o-casa').disabled = false; if (si) $('o-esito').hidden = true; disegna(); if (si){ $('o-ric').focus(); caricaDest(); } }
+  // ---------- si può iniziare il lavoro? (Gianluca, 2/1/2027): la risposta arriva da sola con la richiesta dei ricambi ----------
+  // mostra(box, risposta, testo, tipo): in alto il verdetto colorato, sotto il dettaglio
+  function mostraInizio(box, s, testo, tipo){
+    const ini = s && s.inizio_txt ? '<div class="inizio ' + esc(s.inizio) + '" style="margin-bottom:8px">' + esc(s.inizio_txt) + '</div>' : '';
+    box.innerHTML = ini + esc(testo); box.className = 'esito ' + tipo; box.hidden = false;
+  }
+  // richiesta mandata a mano: il magazzino si guarda subito dopo, senza mandare niente a nessuno
+  async function seguiCasa(targa, ric, box, fine){
+    clearInterval(autoTimer); box.hidden = true;
+    const r = await chiama('ing_controlla_casa', { p_targa: targa, p_ricambi: ric }, true);
+    if (!r || !r.ok) return;      // niente filtri né pastiglie nella richiesta
+    const inizio = Date.now();
+    clearInterval(autoTimer); mostraInizio(box, null, 'Guardo in magazzino se puoi già iniziare: ci vuole circa mezzo minuto.', 'ok');
+    const passo = async () => {
+      const s = await chiama('ing_ordine_stato', { p_id: r.id }, true);
+      if (!s || !s.ok || s.fase === 'controllo'){
+        if (Date.now() - inizio > 300000){ clearInterval(autoTimer); mostraInizio(box, null, 'Il controllo del magazzino non è riuscito: guarda tu se ci sono i pezzi.', 'bad'); }
+        return;
+      }
+      clearInterval(autoTimer); mostraInizio(box, s, s.esito || '', 'ok'); if (fine) fine(s);
+    };
+    autoTimer = setInterval(passo, 4000); passo();
+  }
+  function apriOrdina(si){ $('ordina').hidden = !si; if (si) $('o-esito').hidden = true; disegna(); if (si){ $('o-ric').focus(); caricaDest(); } }
   async function caricaDest(){
     const r = await chiama('ing_destinatari', {}, true); if (!r || !r.destinatari) return;
     const prima = $('o-dest').value; destinatari = r.destinatari; pcOk = !!r.pc_ok;
@@ -335,28 +357,6 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   function ricambiScritti(){ const t = $('o-ric').value.trim(); if (t.length < 3){ toast('Scrivi quali ricambi servono.'); $('o-ric').focus(); return ''; } return t; }
   $('ord-btn').addEventListener('click', () => apriOrdina(true));
   $('o-no').addEventListener('click', () => apriOrdina(false));
-  $('o-casa').addEventListener('click', async () => {
-    const ric = ricambiScritti(); if (!ric) return;
-    const scrivi = (t, tipo) => { $('o-casa-esito').textContent = t; $('o-casa-esito').className = 'esito ' + tipo; $('o-casa-esito').hidden = false; };
-    clearInterval(casaTimer); $('o-casa').disabled = true;
-    scrivi('Guardo cosa c\'è in casa: ci vuole circa mezzo minuto.', 'ok');
-    const r = await chiama('ing_controlla_casa', { p_targa: dati.targa, p_ricambi: ric });
-    if (!r || !r.ok){ $('o-casa').disabled = false; if (r && r.errore) scrivi(r.errore, 'new'); else $('o-casa-esito').hidden = true; return; }
-    const inizio = Date.now();
-    const passo = async () => {
-      const s = await chiama('ing_ordine_stato', { p_id: r.id }, true);
-      if (!s || !s.ok || s.fase === 'controllo'){ if (Date.now() - inizio > 240000){ clearInterval(casaTimer); $('o-casa').disabled = false; scrivi('Il controllo non è riuscito. Guarda tu in magazzino.', 'bad'); } return; }
-      if (!$('o-casa').disabled || $('ordina').hidden) return;      // già mostrato, o modulo chiuso
-      clearInterval(casaTimer); $('o-casa').disabled = false;
-      const mag = /IN MAGAZZINO/.test(s.esito || ''); let coda = '';
-      if (s.resto !== ric && $('o-ric').value.trim() === ric){
-        $('o-ric').value = s.resto || '';
-        coda = s.resto ? '\nHo lasciato scritto solo quello da ordinare.' : '\nNon c\'è altro da ordinare.';
-      }
-      scrivi((s.esito || 'Nessun filtro o pastiglia trovato per questo veicolo.') + coda, mag ? 'new' : 'ok');
-    };
-    passo(); casaTimer = setInterval(passo, 4000);
-  });
   $('o-dest').addEventListener('change', testiOrdina);
   $('ordina').addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -374,14 +374,14 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     const r = await chiama('ing_ordine', { p_targa: dati.targa, p_ricambi: ric, p_foto: '', p_telaio: dati.telaio || '', p_modello: dati.modello || '' });
     if (!r) return;
     if (!r.ok){ toast(r.errore || 'Richiesta non registrata.'); return; }
-    $('o-ric').value = ''; apriOrdina(false); carica(true); toast('Richiesta segnata. Il messaggio lo mandi tu da WhatsApp.');
+    $('o-ric').value = ''; apriOrdina(false); carica(true); seguiCasa(dati.targa, ric, $('o-esito'), () => carica(true)); toast('Richiesta segnata. Il messaggio lo mandi tu da WhatsApp.');
   });
   function seguiOrdine(id, nome){
     clearInterval(autoTimer);
-    const inizio = Date.now(), scrivi = (t, tipo) => { $('o-esito').textContent = t; $('o-esito').className = 'esito ' + tipo; $('o-esito').hidden = false; };
+    const inizio = Date.now(), scrivi = (t, tipo) => mostraInizio($('o-esito'), stato, t, tipo); let stato = null;
     scrivi('Richiesta registrata: parte da sola verso ' + nome + '. Puoi tornare al lavoro.', 'ok');
     const passo = async () => {
-      const s = await chiama('ing_ordine_stato', { p_id: id }, true); if (!s || !s.ok) return;
+      const s = await chiama('ing_ordine_stato', { p_id: id }, true); if (!s || !s.ok) return; stato = s;
       const e = s.esito ? s.esito + '\n' : '', mag = /IN MAGAZZINO/.test(s.esito || ''); let fine = true;
       if (s.fase === 'controllo'){ fine = false; scrivi('Richiesta registrata. Sto controllando cosa c\'è già in magazzino: il messaggio a ' + nome + ' parte da solo.', 'ok'); }
       else if (s.fase === 'in_partenza'){ fine = false; scrivi(e + 'Messaggio a ' + nome + ' in partenza dal PC dell\'ufficio.' + (s.pc_ok ? '' : ' Il PC adesso non risponde: parte appena torna acceso.'), mag ? 'new' : 'ok'); }
@@ -442,8 +442,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (fn === 'ing_destinatari') return { ok:true, pc_ok:true, destinatari:[{ id:'d1', nome:'BLM', predefinito:true }, { id:'d2', nome:'Altro ricambista', predefinito:false }] };
     if (fn === 'ing_ordine_auto' || fn === 'ing_ordine'){ const au = fn === 'ing_ordine_auto'; F.ultimoOrdine = a; F.ordini.unshift({ quando:'04/01', chi:'Marco', ricambi:a.p_ricambi, auto:au, fase:'inviato', destinatario:'BLM' }); return { ok:true, id:'o1' }; }
     if (fn === 'ing_controlla_casa'){ finto.casa = Date.now(); return { ok:true, id:'casa' }; }
-    if (fn === 'ing_ordine_stato' && a.p_id === 'casa') return { ok:true, fase: Date.now() - finto.casa < 3000 ? 'controllo' : 'controllato', resto:'filtro olio', esito:'Antipolline: IN MAGAZZINO — OPI CAF2276.01 (1 pz, piano superiore).\nFiltro olio: non in magazzino. Da ordinare.\nI filtri in casa prendili dal magazzino.' };
-    if (fn === 'ing_ordine_stato') return { ok:true, fase:'inviato', esito:'', pc_ok:true };
+    if (fn === 'ing_ordine_stato' && a.p_id === 'casa') return { ok:true, fase: Date.now() - finto.casa < 3000 ? 'controllo' : 'controllato', inizio:'si', inizio_txt:'SI PUÒ INIZIARE: in casa filtro olio. Può arrivare dopo: filtro aria.', esito:'Filtro olio: IN MAGAZZINO — MAHLE OX 1 (1 pz, piano superiore).\nFiltro aria: non in magazzino.' };
+    if (fn === 'ing_ordine_stato') return { ok:true, fase:'inviato', inizio:'no', inizio_txt:'MEGLIO INIZIARE PRIMA UN ALTRO VEICOLO. Qui manca: filtro olio. Se va riconsegnato in mezza giornata, comincia lo stesso.', esito:'', pc_ok:true };
     if (fn === 'mag_voce_annulla') F.ricambi.shift();
     return { ok:true };
   }

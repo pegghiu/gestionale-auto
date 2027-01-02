@@ -65,6 +65,9 @@ button:disabled{opacity:.45;cursor:default}
 .spunta input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--accent)}
 textarea{min-height:72px;resize:vertical}
 .anteprima-msg{font:inherit;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;color:var(--text)}
+.inizio{border-radius:10px;padding:12px;font-size:16px;font-weight:700;line-height:1.35}
+.inizio.si{background:var(--ok-bg);color:var(--ok)} .inizio.controlla{background:#FFF;color:#1A1A1A;border:1px solid #DEDAD4} .inizio.no{background:var(--warn-bg);color:var(--warn)}
+.inizio.riga{font-size:13px;padding:7px 9px;margin-top:5px;font-weight:600}
 .esito{border-radius:10px;padding:10px 12px;font-size:14px}
 .esito.ok{background:var(--ok-bg);color:var(--ok)} .esito.new{background:var(--warn-bg);color:var(--warn)} .esito.bad{background:var(--bad-bg);color:var(--bad)}
 .notice{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:12px 14px;font-size:15px}
@@ -222,8 +225,6 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
     <div id="esito" class="esito" hidden></div>
     <div id="manda" hidden style="display:flex;flex-direction:column;gap:10px">
       <div><label for="ricambi">Devi ordinare ricambi? Scrivi cosa serve</label><textarea id="ricambi" maxlength="500" placeholder="Es. pastiglie anteriori, filtro olio"></textarea></div>
-      <button id="casa-btn" class="link" type="button">Guarda cosa c'è già in casa</button>
-      <div id="casa-esito" class="esito" hidden style="white-space:pre-wrap"></div>
       <div id="gia-ordinato" class="esito new" hidden></div>
       <pre id="manda-testo" class="anteprima-msg"></pre>
       <div id="dest-riga" hidden><label for="dest">A chi lo mando</label><select id="dest"></select></div>
@@ -548,36 +549,31 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (mostra !== undefined) b.hidden = !(mostra && t);
     if (t) b.textContent = 'Prendi i ricambi dal magazzino per ' + t;
   }
-  function apriManda(){ collegaMag(false); $('ricambi').value = ''; clearInterval(casaTimer); $('casa-esito').hidden = true; $('casa-btn').disabled = false; $('gia-ordinato').hidden = true; $('manda-testo').textContent = testoMsg(); $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; aggiornaAuto(); caricaDest(); }
+  function apriManda(){ collegaMag(false); $('ricambi').value = ''; $('gia-ordinato').hidden = true; $('manda-testo').textContent = testoMsg(); $('manda-testo-btn').hidden = !ultimo.foto; $('manda').hidden = false; aggiornaAuto(); caricaDest(); }
 
-  // ---------- cosa c'è già in casa (Gianluca, 1/1/2027): filtri e pastiglie, prima di ordinare; non manda niente a nessuno ----------
-  let casaTimer = null;
-  $('casa-btn').addEventListener('click', async () => {
-    const ric = $('ricambi').value.trim(), targa = ultimo && ultimo.targa;
-    if (!ric){ toast('Scrivi quali ricambi servono.'); $('ricambi').focus(); return; }
-    const box = $('casa-esito'), scrivi = (t, tipo) => { box.textContent = t; box.className = 'esito ' + tipo; box.hidden = false; };
-    clearInterval(casaTimer); $('casa-btn').disabled = true;
-    scrivi('Guardo cosa c\'è in casa: ci vuole circa mezzo minuto.', 'ok');
-    const r = await chiama('ing_controlla_casa', { p_targa: targa, p_ricambi: ric });
-    if (!r || !r.ok){ $('casa-btn').disabled = false; if (r && r.errore) scrivi(r.errore, 'new'); else box.hidden = true; return; }
+  // ---------- si può iniziare il lavoro? (Gianluca, 2/1/2027): la risposta arriva da sola con la richiesta dei ricambi ----------
+  // mostra(box, risposta, testo, tipo): in alto il verdetto colorato, sotto il dettaglio
+  function mostraInizio(box, s, testo, tipo){
+    const ini = s && s.inizio_txt ? '<div class="inizio ' + esc(s.inizio) + '" style="margin-bottom:8px">' + esc(s.inizio_txt) + '</div>' : '';
+    box.innerHTML = ini + esc(testo); box.className = 'esito ' + tipo; box.hidden = false;
+  }
+  // richiesta mandata a mano: il magazzino si guarda subito dopo, senza mandare niente a nessuno
+  async function seguiCasa(targa, ric, box, fine){
+    clearInterval(autoTimer); box.hidden = true;
+    const r = await chiama('ing_controlla_casa', { p_targa: targa, p_ricambi: ric }, true);
+    if (!r || !r.ok) return;      // niente filtri né pastiglie nella richiesta
     const inizio = Date.now();
+    clearInterval(autoTimer); mostraInizio(box, null, 'Guardo in magazzino se puoi già iniziare: ci vuole circa mezzo minuto.', 'ok');
     const passo = async () => {
-      if (!ultimo || ultimo.targa !== targa){ clearInterval(casaTimer); return; }
       const s = await chiama('ing_ordine_stato', { p_id: r.id }, true);
-      const scaduto = Date.now() - inizio > 240000;
-      if (!s || !s.ok || s.fase === 'controllo'){ if (scaduto){ clearInterval(casaTimer); $('casa-btn').disabled = false; scrivi('Il controllo non è riuscito. Guarda tu in magazzino.', 'bad'); } return; }
-      if ($('casa-btn').disabled === false) return;      // già mostrato
-      clearInterval(casaTimer); $('casa-btn').disabled = false;
-      const mag = /IN MAGAZZINO/.test(s.esito || ''); let coda = '';
-      if (mag) collegaMag(true);
-      if (s.resto !== ric && $('ricambi').value.trim() === ric){      // tolti dal testo quelli che ci sono
-        $('ricambi').value = s.resto || ''; $('manda-testo').textContent = testoMsg();
-        coda = s.resto ? '\nHo lasciato scritto solo quello da ordinare.' : '\nNon c\'è altro da ordinare.';
+      if (!s || !s.ok || s.fase === 'controllo'){
+        if (Date.now() - inizio > 300000){ clearInterval(autoTimer); mostraInizio(box, null, 'Il controllo del magazzino non è riuscito: guarda tu se ci sono i pezzi.', 'bad'); }
+        return;
       }
-      scrivi((s.esito || 'Nessun filtro o pastiglia trovato per questo veicolo.') + coda, mag ? 'new' : 'ok');
+      clearInterval(autoTimer); mostraInizio(box, s, s.esito || '', 'ok'); if (fine) fine(s);
     };
-    passo(); casaTimer = setInterval(passo, 4000);
-  });
+    autoTimer = setInterval(passo, 4000); passo();
+  }
 
   // ---------- invio automatico dal PC dell'ufficio (WhatsApp dell'officina) ----------
   let destinatari = [], pcOk = true, autoTimer = null;
@@ -617,11 +613,12 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   function seguiAuto(id, nome){
     clearInterval(autoTimer);
     const box = $('auto-esito'), inizio = Date.now();
-    const scrivi = (t, tipo) => { box.textContent = t; box.className = 'esito ' + tipo; box.hidden = false; };
+    let stato = null; const scrivi = (t, tipo) => mostraInizio(box, stato, t, tipo);
     scrivi('Richiesta registrata: parte da sola verso ' + nome + '. Puoi tornare al lavoro.', 'ok');
     const passo = async () => {
       const s = await chiama('ing_ordine_stato', { p_id: id }, true);
       if (!s || !s.ok) return;
+      stato = s;
       const e = s.esito ? s.esito + '\n' : '', mag = /IN MAGAZZINO/.test(s.esito || '');
       if (mag) collegaMag(true);
       let fine = true;
@@ -648,15 +645,16 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
       [u.motore ? 'Motore ' + u.motore : '', u.kw ? String(u.kw).replace('.', ',') + ' kW' : ''].filter(Boolean).join(' · '),
       u.imm ? 'Immatricolazione ' + u.imm : ''].filter(Boolean).join('\n');
     const testo = [ric ? 'Ricambi: ' + ric : '', dati, 'Paghera Auto'].filter(Boolean).join('\n\n');
-    chiama('ing_ordine', { p_targa: ultimo.targa, p_ricambi: ric, p_foto: ultimo.percorso || '', p_telaio: ultimo.telaio || '', p_modello: ultimo.modello || '' }, true).then(() => caricaOrdini());
+    chiama('ing_ordine', { p_targa: ultimo.targa, p_ricambi: ric, p_foto: ultimo.percorso || '', p_telaio: ultimo.telaio || '', p_modello: ultimo.modello || '' }, true).then(() => { caricaOrdini(); casaDopo(); });
     try { navigator.clipboard.writeText(testo); } catch(e){}
     location.href = 'mailto:?subject=' + encodeURIComponent(oggetto) + '&body=' + encodeURIComponent(testo);
     toast('Si apre la posta: scrivi l\'indirizzo e invia. Il testo è anche copiato.');
   });
+  function casaDopo(){ const t = ultimo.targa, ric = $('ricambi').value.trim(); if (ric) seguiCasa(t, ric, $('auto-esito'), s => { if (/IN MAGAZZINO/.test(s.esito || '') && ultimo && ultimo.targa === t) collegaMag(true); caricaOrdini(); }); }
   async function invia(conFoto){
     const testo = testoMsg();
     // la richiesta resta nel gestionale (elenco "Ricambi richiesti")
-    chiama('ing_ordine', { p_targa: ultimo.targa, p_ricambi: $('ricambi').value.trim(), p_foto: ultimo.percorso || '', p_telaio: ultimo.telaio || '', p_modello: ultimo.modello || '' }, true).then(() => caricaOrdini());
+    chiama('ing_ordine', { p_targa: ultimo.targa, p_ricambi: $('ricambi').value.trim(), p_foto: ultimo.percorso || '', p_telaio: ultimo.telaio || '', p_modello: ultimo.modello || '' }, true).then(() => { caricaOrdini(); casaDopo(); });
     try { await navigator.clipboard.writeText(testo); } catch(e){}
     let file = null;
     if (conFoto && ultimo.foto){ try { const b = await (await fetch(ultimo.foto)).blob(); file = new File([b], ultimo.targa + '.jpg', { type: 'image/jpeg' }); } catch(e){} }
@@ -800,6 +798,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     $('lista').innerHTML = vs.length ? vs.map(v => {
       const segni = (v.vendita ? '<span class="seg w">vendita</span>' : '') + (v.origine === 'ore' ? '<span class="seg b">ingresso non registrato</span>' : '')
         + (v.origine === 'giro' ? '<span class="seg w">trovato al giro</span>' : '')
+        + (v.inizio === 'si' ? '<span class="seg g">si può iniziare</span>' : v.inizio === 'no' ? '<span class="seg w">mancano ricambi</span>' : '')
         + (v.fermo >= 2 ? '<span class="seg w">fermo</span>' : '')
         + (!giro && v.visto_oggi ? '<span class="seg g">visto oggi</span>' : '');
       const scheda = ufficio && v.scheda_id && !DEMO
@@ -931,6 +930,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
         + (o.in_officina ? '' : ' · <span class="seg w">non in officina</span>')
         + (o.auto && FASI[o.fase] ? ' · <span class="seg ' + FASI[o.fase][0] + '">' + FASI[o.fase][1] + (o.destinatario && o.fase !== 'non_serve' ? ' · ' + esc(o.destinatario) : '') + '</span>' : '')
         + '<br>' + esc(o.ricambi || '(ricambi non scritti)')
+        + (o.inizio_txt ? '<div class="inizio riga ' + esc(o.inizio) + '">' + esc(o.inizio_txt) + '</div>' : '')
         + (o.esito ? '<br><span style="font-size:13px;white-space:pre-wrap">' + esc(o.esito) + '</span>' : '') + '</div>').join('')
       : '<div class="empty">' + ($('ordini-cerca').value.trim() ? 'Nessuna richiesta trovata.' : 'Ancora nessuna richiesta di ricambi.') + '</div>';
   }
@@ -946,8 +946,8 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
   // ---------- dati di prova per l'anteprima ----------
   const FINTI = [
     { id:'1', targa:'GJ816RZ', modello:'PEUGEOT 208', cliente:'', numero:'27/0012', scheda_id:'x', problema:'tagliando, freni', lav_tot:2, lav_fatti:1, entrato:'04/01 08:12', giorni:0, da:'Marco', origine:'telefono', mio:true, visto_oggi:false, ore:1.5, ultimo:'04/01', fermo:0 },
-    { id:'2', targa:'FV741SS', modello:'PEUGEOT 5008 2ª serie', cliente:'', numero:'27/0009', scheda_id:'x', problema:'', entrato:'04/01 10:40', giorni:0, da:'Davide', origine:'ore', mio:false, visto_oggi:false, ore:2, ultimo:'04/01', fermo:0 },
-    { id:'3', targa:'EC977YW', modello:'FIAT Ducato', cliente:'', numero:'27/0004', scheda_id:'x', problema:'frizione, attesa ricambi', entrato:'29/12 15:02', giorni:6, da:'Ufficio', origine:'ufficio', foto:'x', mio:false, visto_oggi:true, ore:0, ultimo:null, fermo:3 }
+    { id:'2', targa:'FV741SS', modello:'PEUGEOT 5008 2ª serie', cliente:'', numero:'27/0009', scheda_id:'x', problema:'', entrato:'04/01 10:40', giorni:0, da:'Davide', origine:'ore', mio:false, visto_oggi:false, ore:0, ultimo:null, fermo:0, inizio:'si' },
+    { id:'3', targa:'EC977YW', modello:'FIAT Ducato', cliente:'', numero:'27/0004', scheda_id:'x', problema:'frizione, attesa ricambi', entrato:'29/12 15:02', giorni:6, da:'Ufficio', origine:'ufficio', foto:'x', mio:false, visto_oggi:true, ore:0, ultimo:null, fermo:3, inizio:'no' }
   ];
   finto.ordini = [{ quando:'02/01/27 09:10', chi:'Marco', targa:'EC977YW', modello:'FIAT Ducato', ricambi:'kit frizione, volano', in_officina:true }];
   function finto(fn, a){
@@ -973,7 +973,7 @@ const _sb = !DEMO && window.supabase ? window.supabase.createClient(SUPABASE_URL
     if (fn === 'ing_ordine'){ finto.ordini.unshift({ quando:'04/01/27 11:20', chi:'Marco', targa:a.p_targa, modello:a.p_modello, ricambi:a.p_ricambi, in_officina: FINTI.some(v => v.targa === a.p_targa && !v._via) }); return { ok:true }; }
     if (fn === 'ing_destinatari') return { ok:true, pc_ok:true, destinatari:[{ id:'d1', nome:'BLM', predefinito:true }, { id:'d2', nome:'Altro ricambista', predefinito:false }] };
     if (fn === 'ing_controlla_casa'){ finto.casa = Date.now(); return { ok:true, id:'casa' }; }
-    if (fn === 'ing_ordine_stato' && a.p_id === 'casa') return { ok:true, fase: Date.now() - finto.casa < 3000 ? 'controllo' : 'controllato', resto:'filtro olio', esito:'Antipolline: IN MAGAZZINO — OPI CAF2276.01 (1 pz, piano superiore).\nFiltro olio: non in magazzino. Da ordinare.\nI filtri in casa prendili dal magazzino.' };
+    if (fn === 'ing_ordine_stato' && a.p_id === 'casa') return { ok:true, fase: Date.now() - finto.casa < 3000 ? 'controllo' : 'controllato', inizio:'si', inizio_txt:'SI PUÒ INIZIARE: in casa filtro olio. Può arrivare dopo: filtro aria.', esito:'Filtro olio: IN MAGAZZINO — MAHLE OX 1 (1 pz, piano superiore).\nFiltro aria: non in magazzino.' };
     if (fn === 'ing_ordine_auto'){ const past = /pastigl/i.test(a.p_ricambi);
       finto.auto = { t: Date.now(), past, esito: past ? 'Pastiglie posteriori: IN MAGAZZINO — P 85 125 (7 pz) per disco 272X10mm.\nLe pastiglie NON sono state ordinate: prendile dal magazzino.' : '' };
       finto.ordini.unshift({ quando:'04/01/27 11:20', chi:'Marco', targa:a.p_targa, modello:a.p_modello, ricambi:a.p_ricambi, in_officina:true, auto:true, fase:'inviato', destinatario:'BLM', esito: finto.auto.esito });
