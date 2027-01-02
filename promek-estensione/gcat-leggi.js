@@ -60,7 +60,7 @@
     var veicolo = pulito(m[1]);
     var modale = document.querySelector('#comparativi');
     if(!modale) throw new Error('finestra Comparativi non trovata');
-    var posizioni = {};
+    var posizioni = {}, saltate = {};
     (job.posizioni || []).forEach(function(p){ posizioni[p] = []; });
     // pastiglie dal tasto "Freni", filtri dal tasto "Filtri": si apre solo quello che serve
     function posFreni(t){ return !/pastiglie/i.test(t) ? null : /\bant/i.test(t) ? 'ant' : /\bpost/i.test(t) ? 'post' : null; }
@@ -70,11 +70,28 @@
     }
     if('ant' in posizioni || 'post' in posizioni) await leggiGruppo('button.btn-freni', /freni/i, posFreni, 'i ricambi dei freni');
     if(['olio', 'aria', 'abit', 'gasolio'].some(function(p){ return p in posizioni; })) await leggiGruppo('button.btn-filtri', /filtro/i, posFiltri, 'i filtri');
-    return { ok:true, filtri:true, veicolo: veicolo, posizioni: posizioni };
+    var errori = Object.keys(saltate).map(function(p){ delete posizioni[p]; return saltate[p]; });
+    return { ok:true, filtri:true, veicolo: veicolo, posizioni: posizioni, errore: errori.join('; ') || undefined };
+
+    function modaleChiusa(){ return !modale.classList.contains('show') && getComputedStyle(modale).display === 'none'; }
+    async function chiudiModale(){
+      for(var n = 0; n < 4 && !modaleChiusa(); n++){
+        var x = modale.querySelector('button.close');
+        if(x && modale.classList.contains('show')) x.click();
+        await finche(modaleChiusa, 2500);
+      }
+      await aspetta(150);
+    }
 
     async function leggiGruppo(tasto, segno, posDi, cosa){
-    document.querySelector(tasto).click();
-    var pronta = await finche(function(){ var tb = document.querySelector('.tabella-ricambi'); return tb && segno.test(tb.innerText) && [].some.call(tb.querySelectorAll('.ricambio'), visibile); }, 25000);
+    // 1.7.3 (2/1/2027): premuto prima che GCAT abbia finito di caricare il veicolo, il tasto non fa niente. Si aspetta che sia visibile e, se l'elenco non arriva, si ripreme.
+    await finche(function(){ var b = document.querySelector(tasto); return visibile(b) && !b.disabled; }, 15000);
+    await aspetta(1500);
+    var pronta = null;
+    for(var giro = 0; giro < 4 && !pronta; giro++){
+      document.querySelector(tasto).click();
+      pronta = await finche(function(){ var tb = document.querySelector('.tabella-ricambi'); return tb && segno.test(tb.innerText) && [].some.call(tb.querySelectorAll('.ricambio'), visibile); }, 7000);
+    }
     if(!pronta) throw new Error('GCAT non ha mostrato ' + cosa);
     await aspetta(1200);
     var figli = [].slice.call(document.querySelector('.tabella-ricambi').children);
@@ -82,7 +99,7 @@
       var t = pulito(figli[i].innerText);
       if(figli[i].classList.contains('container-codici')) continue;
       var pos = posDi(t);
-      if(!pos || !(pos in posizioni)) continue;
+      if(!pos || !(pos in posizioni) || saltate[pos]) continue;
       var box = figli[i].nextElementSibling;
       if(!box || !box.classList.contains('container-codici')) continue;
       var voci = [].filter.call(box.querySelectorAll('.ricambio'), visibile);
@@ -94,13 +111,18 @@
         var variante = { oe: oe, nota: pulito((v.querySelector('.ulteriore-descrizione-text') || {}).innerText), listino: pulito((v.querySelector('.prezzo-listino') || {}).innerText), brembo: [], altri: [] };
         if(pos === 'gasolio' && /\bcompl/i.test(t)) variante.compl = true;      // corpo filtro completo: alternativa al solo filtro
         if(!visibile(bottone)){ posizioni[pos].push(variante); continue; }      // tasto Comparativi nascosto: GCAT non ne ha per questo codice
-        bottone.click();
-        var aperta = await finche(function(){
-          if(!modale.classList.contains('show')) return false;
-          var c = (modale.innerText || '').match(/Codice:\s*([^\n]+)/);
-          return c && norm(oe).slice(-norm(c[1]).length) === norm(c[1]) && norm(c[1]).length > 3;
-        }, 12000);
-        if(!aperta) throw new Error('Comparativi di ' + oe + ' non caricati');
+        // 1.7.4 (2/1/2027): se la finestra di prima si sta ancora chiudendo GCAT ignora il clic. Si aspetta la chiusura completa e, se non si apre, si riprova.
+        var aperta = null;
+        for(var prova = 0; prova < 3 && !aperta; prova++){
+          await chiudiModale();
+          bottone.click();
+          aperta = await finche(function(){
+            if(!modale.classList.contains('show')) return false;
+            var c = (modale.innerText || '').match(/Codice:\s*([^\n]+)/);
+            return c && norm(oe).slice(-norm(c[1]).length) === norm(c[1]) && norm(c[1]).length > 3;
+          }, 6000);
+        }
+        if(!aperta){ saltate[pos] = 'Comparativi di ' + oe + ' non caricati'; break; }      // solo questa posizione risulta non controllata, le altre valgono
         await finche(function(){ return modale.querySelectorAll('#table-rows tr').length > 0; }, 4000);   // se restano zero righe: nessun comparativo
         await aspetta(300);
         [].forEach.call(modale.querySelectorAll('#table-rows tr'), function(tr){
@@ -112,9 +134,7 @@
           variante.brembo.push({ codice: pulito(String(c[1].innerText || '').split('\n')[0]), descr: pulito(c[2].innerText), listino: pulito(c[5].innerText) });
         });
         posizioni[pos].push(variante);
-        var x = modale.querySelector('button.close'); if(x) x.click();
-        await finche(function(){ return !modale.classList.contains('show'); }, 4000);
-        await aspetta(400);
+        await chiudiModale();
       }
     }
     }

@@ -50,6 +50,7 @@ tr.ann .r,tr.ann .n{text-decoration:line-through}
     <label>Al<input type="date" id="al"></label>
     <label style="flex:1 1 220px">Cerca<input type="search" id="cerca" placeholder="Numero, cliente, targa o scheda"></label>
     <button type="button" id="nuova" class="nuova" hidden>+ Nuova fattura</button>
+    <button type="button" id="promek" class="nuova" style="background:#FFF;color:#B34500" hidden>Schede ProMEK</button>
   </div>
   <div class="serie" id="serie" role="group" aria-label="Filtra per serie"></div>
   <div id="stato" class="box sotto" role="status">Carico…</div>
@@ -63,6 +64,7 @@ const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.
 <script src="fattura-xml.js?v=20261231c"></script>
 <script src="fattura-nuova.js?v=20270101b"></script>
 <script src="fattura-invio.js?v=20270101a"></script>
+<script src="promek-schede.js?v=20270102a"></script>
 <script>
 // Elenco unico delle fatture del gestionale (Gianluca, 31/12/2026): prima per data (la più recente in alto), poi per suffisso
 // nell'ordine officina, N, V, C, L, NC (fatture_serie.ordine; F è la sigla interna dell'officina, senza suffisso nel numero), poi per numero. I bottoni mostrano una serie sola.
@@ -131,6 +133,10 @@ function disegna(){
   $('serie').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; scelta = b.dataset.s; disegna(); const n = $('serie').querySelector('[data-s="' + scelta + '"]'); if (n) n.focus(); };
   const apri = (id, storna) => FatturaNuova.apri({ sb:_sb, serie:SERIE, scelta, id, storna, dopo:carica }).catch(e => stato(e.message || String(e), true));
   $('nuova').hidden = false; $('nuova').onclick = () => apri();
+  // schede 2026 rimaste su ProMEK senza documento (promek-schede.js)
+  const contaPk = async () => { try { const n = await PromekSchede.quante(_sb); $('promek').textContent = 'Schede ProMEK (' + n + ')'; } catch(e){} };
+  $('promek').hidden = false; $('promek').onclick = () => PromekSchede.apri({ sb:_sb, dopo:async () => { await carica(); await contaPk(); } }).catch(e => stato(e.message || String(e), true));
+  contaPk();
   $('tab').onclick = ev => { const b = ev.target.closest('.apri'); if (!b) return; const ko = e => stato(e.message || String(e), true);
     if (b.dataset.invia) FatturaInvio.apri({ sb:_sb, id:b.dataset.invia, dopo:carica }).catch(ko); else if (b.dataset.copia) FatturaInvio.stampa({ sb:_sb, id:b.dataset.copia }).catch(ko); else apri(b.dataset.id, b.dataset.storna); };
   await carica();

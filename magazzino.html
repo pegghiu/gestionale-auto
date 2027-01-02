@@ -56,6 +56,7 @@ ul{list-style:none;display:flex;flex-direction:column;gap:8px}
 .marca{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-m);font-weight:600}
 .code{font-weight:800;font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.01em}
 .app{color:var(--text-m);font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.pos{color:var(--accent-d);font-size:12px;line-height:1.3;font-weight:600;margin-top:2px}
 .qty{font-weight:800;font-size:26px;font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
 .act{display:flex;gap:8px}
 .act button{width:60px;min-height:56px;border-radius:12px;border:0;font-size:24px;font-weight:700;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
@@ -231,6 +232,14 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; lastMove = null; }, canUndo ? 8000 : 5000);
   }
 
+  // Dove si trova (2/1/2027): piano e, al piano di sopra, a terra o scansia. Quelli di sotto sono i più comodi: prima quelli.
+  function posizione(s){
+    if (!(s.qta > 0) || !s.piano) return '';
+    const sopra = 'sopra' + (s.posto ? ' · ' + s.posto : '');
+    if (s.piano === 'inferiore') return 'Sotto';
+    if (s.piano === 'superiore') return sopra.charAt(0).toUpperCase() + sopra.slice(1);
+    return 'Prima sotto, poi ' + sopra;
+  }
   function render(){
     const q = $('cerca').value.trim(), nq = bare(q), lq = q.toLowerCase();
     const brands = [...new Set(stock.map(s => s.marca))].sort();
@@ -242,7 +251,7 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
       (!q || nq && bare(s.codice).includes(nq) || s.marca.toLowerCase().includes(lq) || (s.applicazioni||'').toLowerCase().includes(lq)));
     $('lista').innerHTML = rows.map(s => {
       const b = busy.has(s.id);
-      return '<li class="row'+(s.qta>0?'':' zero')+'"><div class="info"><div class="marca">'+esc(s.marca)+'</div><div class="code">'+esc(s.codice)+'</div><div class="app">'+esc(s.applicazioni||'')+'</div></div>'+
+      return '<li class="row'+(s.qta>0?'':' zero')+'"><div class="info"><div class="marca">'+esc(s.marca)+'</div><div class="code">'+esc(s.codice)+'</div><div class="app">'+esc(s.applicazioni||'')+'</div>'+(posizione(s) ? '<div class="pos">'+esc(posizione(s))+'</div>' : '')+'</div>'+
         '<div class="qty" aria-label="pezzi in magazzino">'+s.qta+'</div><div class="act">'+
         '<button class="take" type="button" data-id="'+esc(s.id)+'" data-d="-1"'+(b||s.qta<=0?' disabled':'')+' aria-label="Prendo '+esc(s.codice)+'">−<small>Prendo</small></button>'+
         '<button class="put" type="button" data-id="'+esc(s.id)+'" data-d="1"'+(b?' disabled':'')+' aria-label="Metto '+esc(s.codice)+'">+<small>Metto</small></button></div></li>';
@@ -332,7 +341,7 @@ const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { p
     const s = stock.find(x => x.id === id); if (!s) return;
     if (targaFissa){ move(id, -1, {plate: targaFissa}); return; }   // targa già nota: niente domanda, resta "Annulla" nell'avviso
     presaId = id;
-    $('p-tit').textContent = 'Prendo 1 pezzo ' + s.codice + ' ' + s.marca + '. Per quale veicolo?';
+    $('p-tit').textContent = 'Prendo 1 pezzo ' + s.codice + ' ' + s.marca + '. ' + (posizione(s) ? posizione(s) + '. ' : '') + 'Per quale veicolo?';
     $('p-targa').value = '';
     const rec = targheRecenti();
     $('p-rec').innerHTML = rec.map(p => '<button type="button" data-pl="'+esc(p)+'">'+esc(p)+'</button>').join('');
