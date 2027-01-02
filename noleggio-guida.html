@@ -309,24 +309,37 @@ const _pronto = new Promise(function(ok){
   const waPrenota = n => 'https://wa.me/' + (n || '') + '?text=' + encodeURIComponent(TESTO_PRENOTA);
   const mailPrenota = a => 'https://mail.google.com/mail/?view=cm&fs=1' + (a ? '&to=' + encodeURIComponent(a) : '') + '&su=' + encodeURIComponent('Paghera Auto - prenotazione noleggio') + '&body=' + encodeURIComponent(TESTO_PRENOTA);
   // primo riquadro della nuova prenotazione: il link parte subito, senza compilare niente
+  // «Condividi link» (02/01/2027, Gianluca): sul telefono si apre il menu del telefono e ognuno sceglie (WhatsApp, WhatsApp Business, mail…).
+  // Sul PC restano WhatsApp, mail e copia.
+  const CONDIVIDE = !!navigator.share && window.matchMedia('(pointer:coarse)').matches;
+  function tastoCondividi(){
+    const b = el('button', 'btn', 'Condividi link'); b.type = 'button';
+    b.addEventListener('click', () => { navigator.share({ title:'Paghera Auto - noleggio', text:TESTO_PRENOTA }).catch(x => {
+      if (x && x.name === 'AbortError') return;
+      (navigator.clipboard ? navigator.clipboard.writeText(TESTO_PRENOTA) : Promise.reject()).then(() => toast('Messaggio copiato: incollalo dove vuoi'), () => window.prompt('Copia il link:', LINK_PRENOTA));
+    }); });
+    return b;
+  }
   function bloccoLink(){
     const b = el('div', 'blocco'), d = el('div', 'due'), wa = el('a', 'btn verde', 'WhatsApp'), ma = el('a', 'btn sec', 'Mail'), altro = el('a', 'link', 'Scegli il cliente o copia il link');
     wa.href = waPrenota(''); ma.href = mailPrenota(''); altro.href = '#link'; d.style.gridTemplateColumns = '1fr 1fr';
     [wa, ma].forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
-    d.append(wa, ma); b.style.borderColor = 'var(--accent)';
+    if (CONDIVIDE){ d.style.gridTemplateColumns = '1fr'; d.append(tastoCondividi()); } else d.append(wa, ma);
+    b.style.borderColor = 'var(--accent)';
     b.append(el('h2', null, 'Fai compilare tutto al cliente'), el('span', 'spiega', 'Mandagli il link: sceglie lui giorni e auto, scrive i dati e fotografa i documenti. Tu non compili niente.'), d, altro);
     return b;
   }
   function vLink(){
     let chi = null, giro = 0, attesa = null;
     const q = inp('search', '', { autocomplete:'off', placeholder:'es. Rossi' }), trovati = el('div', 'elenco'), scelto = el('div', 'avviso ok'), via = el('button', 'link', 'Togli il cliente scelto'); via.type = 'button';
-    const wa = el('a', 'btn verde'), gm = el('a', 'btn sec'), copia = el('button', 'btn sec', 'Copia il link'), cond = el('button', 'btn', 'Condividi'); copia.type = cond.type = 'button';
+    const wa = el('a', 'btn verde'), gm = el('a', 'btn sec'), copia = el('button', 'btn sec', 'Copia il link'); copia.type = 'button';
     [wa, gm].forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
     function numero(t){ let n = String(t || '').replace(/\D/g, '').replace(/^00/, ''); if (/^3\d{8,9}$/.test(n)) n = '39' + n; return /^393\d{8,9}$/.test(n) || (n.length >= 11 && !/^0/.test(n)) ? n : ''; }
     function disegna(){
       const n = chi ? numero(chi.tel) : '';
       wa.textContent = 'WhatsApp' + (n ? ' a ' + chi.nome : ''); wa.href = waPrenota(n);
       gm.textContent = 'Gmail' + (chi && chi.email ? ' a ' + chi.nome : ''); gm.href = mailPrenota(chi && chi.email);
+      if (CONDIVIDE){ wa.hidden = !n; gm.hidden = !(chi && chi.email); } // sul telefono servono solo per aprire già il cliente scelto
       scelto.hidden = via.hidden = !chi; if (chi) scelto.textContent = '✓ ' + chi.nome + (n ? ' · ' + chi.tel : ' · non ha un cellulare: su WhatsApp scegli tu il contatto');
     }
     function prendi(x){ chi = x; q.value = ''; trovati.replaceChildren(); disegna(); }
@@ -342,9 +355,8 @@ const _pronto = new Promise(function(ok){
     q.addEventListener('input', () => { clearTimeout(attesa); attesa = setTimeout(cercaChi, 250); });
     via.addEventListener('click', () => prendi(null));
     copia.addEventListener('click', () => { (navigator.clipboard ? navigator.clipboard.writeText(LINK_PRENOTA) : Promise.reject()).then(() => toast('Link copiato ✓'), () => window.prompt('Copia il link:', LINK_PRENOTA)); });
-    cond.addEventListener('click', () => { navigator.share({ title:'Paghera Auto - noleggio', text:TESTO_PRENOTA }).catch(() => {}); });
     disegna();
-    const b1 = el('div', 'blocco'); b1.append(el('h2', null, 'Come lo mandi?'), scelto, via, navigator.share ? cond : '', wa, gm, copia);
+    const b1 = el('div', 'blocco'); b1.append(el('h2', null, 'Come lo mandi?'), scelto, via, CONDIVIDE ? tastoCondividi() : '', wa, gm, copia);
     const b2 = el('div', 'blocco'); b2.append(el('h2', null, 'È già nostro cliente?'), el('span', 'spiega', 'Cercalo: WhatsApp e Gmail si aprono già su di lui. Se non serve, salta.'), campo('Nome o telefono', q), trovati);
     monta('Manda il link', '#n1', [el('h1', null, 'Manda il link al cliente'), el('p', 'spiega', 'Non devi compilare niente: il messaggio è già scritto. La sua richiesta arriva nel planning come opzione, da confermare.'), b1, b2]);
   }

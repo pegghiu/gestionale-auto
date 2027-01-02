@@ -2093,6 +2093,8 @@ const _pronto = new Promise(function(ok){
     toast((piu ? "IVA aggiunta: " : "IVA scorporata: ")+itNum(v,3)+" € → "+itNum(dopo,3)+" €");
   });
   _pronto.then(()=>carica()).then(()=>{ const pid=new URLSearchParams(location.search).get("p"), b=pid && bookings.find(x=>x.id===pid); if(b){ openBook(b); apriFattura(); } });
+  // dall'avviso «richieste da confermare» e dalla mail: apre solo la prenotazione (02/01/2027)
+  _pronto.then(async ()=>{ const id=new URLSearchParams(location.search).get("apri"); if(!id) return; for(let i=0;i<40 && !bookings.length;i++) await new Promise(r=>setTimeout(r,250)); const b=bookings.find(x=>x.id===id); if(b) openBook(b); });
   // dalla lista noleggi (noleggi.html): ?p=…&fattura=1&dal=…&al=… apre subito la fattura sul periodo giusto (02/01/2027)
   function apriFattura(){
     const q=new URLSearchParams(location.search), dal=q.get("dal"), al=q.get("al"), ok=x=>/^\d{4}-\d\d-\d\d$/.test(x||""); if(q.get("fattura")!=="1") return;
