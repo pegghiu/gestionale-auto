@@ -94,6 +94,18 @@ h1{font-size:26px;font-weight:800;letter-spacing:-.01em;line-height:1.15}
 <div id="toast" hidden></div>
 
 <script>
+// Da dove si è arrivati: chi apre il noleggio dal proprio menu (?da=officina, ?da=index) ci torna; i venditori tornano ad avvio.html (02/01/2027)
+const CASA = (function(){
+  const MENU = { officina:'officina.html', index:'index.html' };
+  let da = new URLSearchParams(location.search).get('da');
+  try {
+    if (MENU[da]) sessionStorage.setItem('nol_casa', da);
+    else if (/\/avvio\.html/.test(document.referrer)) sessionStorage.removeItem('nol_casa');
+    else da = sessionStorage.getItem('nol_casa');
+  } catch(e){}
+  return MENU[da] || 'avvio.html';
+})();
+document.getElementById('indietro').href = CASA;
 const SUPABASE_URL = 'https://iztrrgqkzsovorcmixum.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
 const DEMO = !/\.github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
@@ -283,7 +295,7 @@ const _pronto = new Promise(function(ok){
   function riga(a, b){ const r = el('div', 'riga'); r.append(el('span', null, a), el('span', null, b)); return r; }
 
   function vInizio(){
-    monta('Noleggio', 'avvio.html', [
+    monta('Noleggio', CASA, [
       el('h1', null, 'Cosa devi fare?'),
       scelta('🗓️', 'Nuova prenotazione', 'Un cliente vuole un\'auto a noleggio. Scegli i giorni, l\'auto e scrivi chi è il cliente.', '#n1'),
       scelta('⚡', 'Consegna o ritiro (Noleggio Fast)', 'L\'auto è già prenotata. La dai al cliente oppure la riprendi: scrivi solo km e carburante.', '#fast'),
@@ -536,7 +548,7 @@ const _pronto = new Promise(function(ok){
         el('p', 'spiega', 'Scegli come completarli:'));
     } else box.append(el('p', 'spiega', 'Servono i dati di chi guida e le foto di patente e documento d\'identità (carta d\'identità, passaporto o permesso di soggiorno). Scegli come:'));
     const s1 = scelta('📲', 'Manda il link al cliente', 'Li inserisce lui dal suo telefono, quando vuole, e fotografa i documenti. Scegli questo se il cliente non è qui.', null, 'piccola');
-    const s2 = scelta('✍️', v.qualcosa ? 'Li completo io adesso' : 'Li inserisco io adesso', 'Il cliente è qui davanti con patente e documento d\'identità: ' + (v.qualcosa ? 'trovi già scritto quello che sappiamo, controlli, aggiungi il resto' : 'scrivi tu i dati') + ' e fai tu le foto.', null, 'piccola');
+    const s2 = scelta('✍️', v.qualcosa ? 'Li completo io adesso' : 'Li inserisco io adesso', 'Il cliente è qui davanti con patente e documento d\'identità: ' + (v.qualcosa ? 'trovi già scritto quello che sappiamo; fotografi i documenti' : 'fotografi i documenti') + ', i dati si scrivono da soli e tu li controlli.', null, 'piccola');
     const s3 = el('button', 'link', 'Ho già mandato il link: controlla se i dati sono arrivati'); s3.type = 'button';
     const msg = el('div', 'avviso nota'); msg.hidden = true;
     async function vai(aMano){
@@ -695,7 +707,7 @@ const _pronto = new Promise(function(ok){
       }
     }
     pezzi.push(riep);
-    const a = el('a', 'btn', 'Ho finito'); a.href = 'avvio.html'; const a2 = el('a', 'btn sec', 'Un\'altra consegna o ritiro'); a2.href = '#fast';
+    const a = el('a', 'btn', 'Ho finito'); a.href = CASA; const a2 = el('a', 'btn sec', 'Un\'altra consegna o ritiro'); a2.href = '#fast';
     pezzi.push(a, a2);
     monta('Noleggio Fast', '#fast', pezzi);
   }
@@ -730,7 +742,7 @@ const _pronto = new Promise(function(ok){
       if (d.kmIn != null && d.kmIn !== '') box.append(riga('Km alla riconsegna', num(d.kmIn)));
       pezzi.push(box);
     }
-    const fine = el('a', 'btn sec', appenaSalvata === id ? (haDati(b) ? 'Ho finito' : 'Ho finito, i dati li faccio dopo') : 'Torna all\'inizio'); fine.href = 'avvio.html'; pezzi.push(fine);
+    const fine = el('a', 'btn sec', appenaSalvata === id ? (haDati(b) ? 'Ho finito' : 'Ho finito, i dati li faccio dopo') : 'Torna all\'inizio'); fine.href = CASA; pezzi.push(fine);
     monta(b.stato === 'ritirata' ? 'Ritiro' : 'Prenotazione', appenaSalvata === id ? '#' : '#fast', pezzi);
   }
 

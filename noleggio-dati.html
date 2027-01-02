@@ -50,6 +50,15 @@ details summary{cursor:pointer;font-weight:600}
 .cg.sel{outline:3px solid var(--ar);outline-offset:-2px}
 .leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.78rem;color:#444}
 .leg i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid #999}
+.passo{font-weight:700;color:#A63F00;font-size:.9rem}
+label{align-content:start}label .nota{font-size:.82rem;font-weight:600}
+label.letto input{border-color:var(--ok)}label.letto .nota{color:var(--ok)}
+label.dubbio input,label.vuoto input{border:2px solid #B36B00;background:#FFF8E6}label.dubbio .nota,label.vuoto .nota{color:#7A4A00}
+.lettura{display:flex;gap:12px;align-items:center;background:#f4f1eb}
+.giro{width:24px;height:24px;flex:none;border:3px solid #ddd;border-top-color:var(--ar);border-radius:50%;animation:gira 1s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.giro{animation:none}}
+.link{font:inherit;background:none;border:0;color:#A63F00;text-decoration:underline;min-height:44px;cursor:pointer;padding:0}
+#errFoto:focus,#esito:focus{outline:none}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -65,7 +74,7 @@ details summary{cursor:pointer;font-weight:600}
       <h2 id="saluto">Buongiorno</h2>
       <p id="cosa" class="sub"></p>
       <div id="pren" class="msg" style="background:#f4f1eb;font-weight:400" hidden></div>
-      <p>Per velocizzare il ritiro, inserisca qui i suoi dati e le foto di <b>patente</b> e <b>documento d'identità</b> (carta d'identità, passaporto o permesso di soggiorno). Servono pochi minuti.</p>
+      <p>Per velocizzare il ritiro, fotografi <b>patente</b> e <b>documento d'identità</b> (carta d'identità, passaporto o permesso di soggiorno). I dati si scrivono da soli: lei li controlla e aggiunge quelli che mancano.</p>
       <div class="msg ok" id="gia" hidden>Abbiamo già ricevuto i suoi dati. Se deve correggere qualcosa può compilare e inviare di nuovo.</div>
     </div>
     <div class="card" id="modBox" hidden>
@@ -83,6 +92,22 @@ details summary{cursor:pointer;font-weight:600}
       </details>
     </div>
     <div class="card">
+      <p class="passo">Passo 1 di 2</p><h2>Fotografi i documenti</h2>
+      <details><summary>Informativa sulla privacy</summary>
+        <p class="sub" style="margin-top:8px">Titolare del trattamento è Paghera Auto S.r.l., via Medole 81, 46043 Castiglione delle Stiviere (MN), P.IVA 02630620207, vendite.paghera@gmail.com. I dati e le immagini dei documenti servono solo a preparare e gestire il contratto di noleggio e gli obblighi di legge collegati (identificazione del conducente, fatturazione, eventuali verbali di violazione al codice della strada). Sono trattati dal personale incaricato e non sono ceduti a terzi, salvo i soggetti a cui la legge impone di comunicarli e i fornitori dei servizi informatici usati per questa pagina. Per compilare il modulo, le immagini vengono lette in automatico da un servizio di intelligenza artificiale (Anthropic, Stati Uniti), usato solo per ricavare i dati; se preferisce può scriverli a mano, e in quel caso le immagini non vengono inviate a quel servizio. Le copie caricate da questa pagina vengono cancellate da qui entro 30 giorni dall'invio; i dati del contratto sono conservati per il tempo previsto dalla legge. Può chiedere in ogni momento accesso, rettifica o cancellazione scrivendo al titolare, e può rivolgersi al Garante per la protezione dei dati personali.</p>
+      </details>
+      <label class="chk"><input type="checkbox" id="consenso"><span>Ho letto l'informativa e acconsento al trattamento dei miei dati e delle immagini dei documenti per il noleggio, compresa la lettura automatica.</span></label>
+      <label>Che documento ha?<select id="docTipo"><option>Carta d'identità</option><option>Passaporto</option><option>Permesso di soggiorno</option></select></label>
+      <p class="sub">Tocchi ogni riquadro e fotografi il documento ben illuminato, intero e senza riflessi.</p>
+      <div class="foto" id="foto"></div>
+      <div class="msg ko" id="errFoto" role="alert" tabindex="-1" hidden></div>
+      <div class="msg lettura" id="leggo" role="status" hidden><span class="giro"></span><span>Leggo i documenti… ci vogliono alcuni secondi.</span></div>
+      <button class="btn sec" type="button" id="rileggi" hidden>Leggi di nuovo i documenti</button>
+      <button class="link" type="button" id="aMano">Preferisco scrivere io i dati</button>
+    </div>
+    <div id="datiBox" style="display:grid;gap:14px" hidden>
+    <div class="card"><p class="passo">Passo 2 di 2</p><h2 id="titDati">Controlli i dati</h2><div class="msg" id="esito" tabindex="-1" hidden></div></div>
+    <div class="card">
       <h2>Chi guida</h2>
       <label>Nome e cognome<input id="nome" autocomplete="name" required></label>
       <div class="row"><label>Telefono<input id="tel" type="tel" autocomplete="tel" required></label><label>Email<input id="email" type="email" autocomplete="email"></label></div>
@@ -98,14 +123,13 @@ details summary{cursor:pointer;font-weight:600}
     </div>
     <div class="card">
       <h2>Patente</h2>
-      <div class="row3"><label>Numero patente<input id="patente" style="text-transform:uppercase" required></label><label>Categoria<input id="patCat" placeholder="B" maxlength="6" style="text-transform:uppercase"></label></div>
+      <div class="row3"><label>Numero patente<input id="patente" style="text-transform:uppercase" required></label><label>Categoria<input id="patCat" placeholder="B" maxlength="20" style="text-transform:uppercase"></label></div>
       <label>Rilasciata da<input id="patenteDa" placeholder="es. MIT-UCO, MC-MN"></label>
       <div class="row"><label>Data rilascio<input id="patenteData" type="date"></label><label>Valida fino al<input id="patenteScad" type="date" required></label></div>
       <div class="msg ko" id="patAvviso" hidden></div>
     </div>
     <div class="card">
       <h2>Documento d'identità</h2>
-      <label>Che documento ha?<select id="docTipo"><option>Carta d'identità</option><option>Passaporto</option><option>Permesso di soggiorno</option></select></label>
       <div class="row"><label>Numero del documento<input id="docNumero" style="text-transform:uppercase" required></label><label>Valido fino al<input id="docScad" type="date" required></label></div>
       <div class="msg ko" id="docAvviso" hidden></div>
     </div>
@@ -119,17 +143,10 @@ details summary{cursor:pointer;font-weight:600}
       </details>
     </div>
     <div class="card">
-      <h2>Foto dei documenti</h2>
-      <p class="sub">Tocchi ogni riquadro e fotografi il documento ben illuminato, intero e leggibile.</p>
-      <div class="foto" id="foto"></div>
-    </div>
-    <div class="card">
-      <details><summary>Informativa sulla privacy</summary>
-        <p class="sub" style="margin-top:8px">Titolare del trattamento è Paghera Auto S.r.l., via Medole 81, 46043 Castiglione delle Stiviere (MN), P.IVA 02630620207, vendite.paghera@gmail.com. I dati e le immagini dei documenti servono solo a preparare e gestire il contratto di noleggio e gli obblighi di legge collegati (identificazione del conducente, fatturazione, eventuali verbali di violazione al codice della strada). Sono trattati dal personale incaricato e non sono ceduti a terzi, salvo i soggetti a cui la legge impone di comunicarli. Le copie caricate da questa pagina vengono cancellate da qui entro 30 giorni dall'invio; i dati del contratto sono conservati per il tempo previsto dalla legge. Può chiedere in ogni momento accesso, rettifica o cancellazione scrivendo al titolare, e può rivolgersi al Garante per la protezione dei dati personali.</p>
-      </details>
-      <label class="chk"><input type="checkbox" id="consenso"><span>Ho letto l'informativa e acconsento al trattamento dei miei dati e delle immagini dei documenti per il noleggio.</span></label>
       <div class="msg ko" id="errForm" hidden></div>
-      <button class="btn" type="submit" id="invia">Invia i dati</button>
+      <label class="chk"><input type="checkbox" id="confermo"><span>Ho controllato i dati qui sopra: sono giusti.</span></label>
+      <button class="btn" type="submit" id="invia">Confermo e invio</button>
+    </div>
     </div>
   </form>
   <div class="card" id="grazie" hidden><h2>Grazie, dati ricevuti ✓</h2><p id="grazieMod" hidden></p><p>Al ritiro le basterà portare con sé patente e documento. A presto, Paghera Auto.</p></div>
@@ -304,13 +321,55 @@ details summary{cursor:pointer;font-weight:600}
       im.onload=function(){var k=Math.min(1,lato/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
         var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',q));};
       im.onerror=function(){URL.revokeObjectURL(u);ko(new Error('immagine'));};im.src=u;});}
+    // ---- lettura automatica: prima le foto, poi i dati si riempiono e la persona conferma (02/01/2027) ----
+    var DAI_DOC=['nome','cf','natoIl','natoA','natoProv','resVia','resCivico','resComune','resCap','resProv','patente','patCat','patenteDa','patenteData','patenteScad','docNumero','docScad'];
+    var toccati={},daLettura={},aMano=false,leggendo=false,letto=false,giroLettura=0;
+    function servono(){return FOTO.filter(function(f){return !(f[0]==='ci_retro'&&window.NOL_NO_RETRO);});}
+    function complete(){return servono().every(function(f){return fatte[f[0]];});}
+    function segna(k,classe,testo){var el=$('#'+k),l=el&&el.closest('label');if(!l)return;l.classList.remove('letto','dubbio','vuoto');var n=l.querySelector('.nota');
+      if(!classe){if(n)n.remove();return;} l.classList.add(classe);if(!n){n=document.createElement('span');n.className='nota';l.appendChild(n);}n.textContent=testo;}
+    function mostraDati(){$('#datiBox').hidden=false;}
+    window.NOL_MOSTRA=function(){mostraDati();$('#aMano').hidden=true;$('#titDati').textContent='Controlli i dati';};
+    function segnaVuoti(){var n=[];CAMPI.forEach(function(c){var el=$('#'+c[0]);if(el&&el.required&&!el.value.trim()){segna(c[0],'vuoto','Da compilare');n.push(c[1].toLowerCase());}});return n;}
+    function esito(classe,testo){var e=$('#esito');e.hidden=false;e.className='msg '+classe;e.textContent=testo;}
+    CAMPI.forEach(function(c){var el=$('#'+c[0]);if(el)el.addEventListener('input',function(){toccati[c[0]]=true;segna(c[0],el.required&&!el.value.trim()?'vuoto':'','Da compilare');});});
+    function fotoPronte(){if(!complete()||aMano)return;if(letto||leggendo){$('#rileggi').hidden=false;return;}leggi();}
+    function leggi(){
+      if(!$('#consenso').checked||leggendo)return;
+      var io=++giroLettura,ferma=new AbortController(),orologio=setTimeout(function(){ferma.abort();},65000);
+      leggendo=true;$('#leggo').hidden=false;$('#rileggi').hidden=true;$('#errFoto').hidden=true;
+      fetch(SB.replace('/rest/v1/rpc/','/functions/v1/')+'noleggio-documenti',{method:'POST',signal:ferma.signal,headers:{'Content-Type':'application/json',apikey:ANON,Authorization:'Bearer '+ANON},body:JSON.stringify({token:token,docTipo:$('#docTipo').value,consenso:true})})
+        .then(function(r){return r.json();}).then(function(r){if(io!==giroLettura)return;if(!r||!r.ok)throw new Error(r&&r.errore||'lettura');riempi(r);})
+        .catch(function(x){if(io!==giroLettura)return;mostraDati();segnaVuoti();
+          esito('ko',x&&x.message==='troppe'?'I documenti sono già stati letti più volte: controlli i dati e corregga a mano.':'Non sono riuscito a leggere i documenti. Le foto sono salvate: scriva lei i dati qui sotto.');$('#rileggi').hidden=!!(x&&x.message==='troppe');vediEsito();})
+        .then(function(){clearTimeout(orologio);if(io!==giroLettura)return;leggendo=false;$('#leggo').hidden=true;});
+    }
+    function riempi(r){
+      var n=0,dubbi=[],P={patente_illeggibile:'La patente si legge male: rifaccia la foto.',documento_illeggibile:'Il documento d\'identità si legge male: rifaccia la foto.',patente_mancante:'Nella foto della patente non vedo una patente.',documento_mancante:'Nella foto del documento non vedo un documento d\'identità.',persone_diverse:'Patente e documento sembrano di due persone diverse: controlli le foto.'};
+      letto=!(r.problemi||[]).length;mostraDati();$('#aMano').hidden=true;
+      DAI_DOC.forEach(function(k){var el=$('#'+k),v=r.dati&&r.dati[k];if(!el||toccati[k])return;if(!v){if(daLettura[k]){el.value='';daLettura[k]=false;}segna(k,'');return;}
+        el.value=v;daLettura[k]=true;n++;if((r.incerti||[]).indexOf(k)>=0){segna(k,'dubbio','Da controllare: non ne sono sicuro');dubbi.push(k);}else segna(k,'letto','✓ Letto');});
+      ['docScad','patenteScad'].forEach(function(k){$('#'+k).dispatchEvent(new Event('change'));});
+      $('#confermo').checked=false;
+      var man=segnaVuoti(),pr=(r.problemi||[]).map(function(p){return P[p];}).filter(Boolean),t=n?'Ho letto '+n+' dati dai documenti. Li controlli uno per uno.':'Non ho trovato dati leggibili.';
+      if(dubbi.length)t+=' Quelli segnati in giallo sono da controllare con attenzione.';
+      if(man.length)t+=' Mancano: '+man.join(', ')+'.';
+      if(pr.length)t=pr.join(' ')+' '+t;
+      esito(pr.length||!n?'ko':'ok',t);$('#rileggi').hidden=!(pr.length||!n);vediEsito();
+    }
+    function vediEsito(){var e=$('#esito');e.focus({preventScroll:true});e.parentNode.scrollIntoView({block:'start',behavior:'auto'});}
+    $('#rileggi').addEventListener('click',function(){letto=false;leggi();});
+    $('#aMano').addEventListener('click',function(){aMano=true;giroLettura++;leggendo=false;$('#leggo').hidden=true;$('#rileggi').hidden=true;this.hidden=true;mostraDati();$('#titDati').textContent='Scriva i dati';$('#esito').hidden=true;$('#nome').focus();});
+    $('#docTipo').addEventListener('change',function(){setTimeout(fotoPronte,0);});
+    $('#consenso').addEventListener('change',function(){$('#errFoto').hidden=true;fotoPronte();});
+    $('#foto').addEventListener('click',function(ev){if($('#consenso').checked)return;ev.preventDefault();var e=$('#errFoto');e.hidden=false;e.textContent='Prima metta la spunta sul consenso qui sopra, poi fotografi i documenti.';e.focus();},true);
     function carica(tipo,file,box){
       var s=box.querySelector('small');box.className='fo';s.textContent='Caricamento…';
       riduci(file,1600,0.8).then(function(d){return d.length>1300000?riduci(file,1200,0.7):d;}).then(function(d){
         var b64=d.split(',')[1];
         return rpc('nol_foto',{p_token:token,p_tipo:tipo,p_b64:b64}).then(function(r){
           if(!r||!r.ok)throw new Error(r&&r.errore||'foto');
-          fatte[tipo]=true;box.className='fo ok';var im=box.querySelector('img')||box.insertBefore(document.createElement('img'),s);im.src=d;im.alt='';s.textContent='✓ Caricata · tocca per rifarla';});
+          fatte[tipo]=true;box.className='fo ok';setTimeout(fotoPronte,0);var im=box.querySelector('img')||box.insertBefore(document.createElement('img'),s);im.src=d;im.alt='';s.textContent='✓ Caricata · tocca per rifarla';});
       }).catch(function(){box.className='fo ko';s.textContent='Non caricata: riprova';});
     }
     $('#cliente').addEventListener('submit',function(ev){
@@ -326,13 +385,14 @@ details summary{cursor:pointer;font-weight:600}
       var senza=window.NOL_FOTO_OK?[]:FOTO.filter(function(f){return !fatte[f[0]]&&!(f[0]==='ci_retro'&&window.NOL_NO_RETRO);});
       if(senza.length){ko('Manca la foto: '+senza[0][1]+'.');$('#fo_'+senza[0][0]).scrollIntoView({block:'center'});return;}
       if(!$('#consenso').checked){ko('Per inviare serve il consenso al trattamento dei dati.',$('#consenso'));return;}
+      if(!$('#confermo').checked){ko('Controlli i dati e metta la spunta su «Ho controllato i dati».',$('#confermo'));return;}
       dati.consenso='true';dati.consenso_il=new Date().toISOString();
       var b=$('#invia');b.disabled=true;b.textContent='Invio in corso…';
       rpc('nol_invia',{p_token:token,p_dati:dati}).then(function(r){
         if(!r||!r.ok)throw new Error('invio');
         if(mod){var gm=$('#grazieMod');gm.hidden=false;gm.textContent=mod.libero?'Abbiamo registrato il cambio di date e orari: il veicolo risulta libero, glielo confermiamo noi.':'Abbiamo registrato la richiesta di cambio di date e orari: verrà valutata in ufficio e la ricontatteremo.';}
         $('#cliente').hidden=true;$('#grazie').hidden=false;window.scrollTo(0,0);
-      }).catch(function(){b.disabled=false;b.textContent='Invia i dati';ko('Invio non riuscito. Controlli la connessione e riprovi.');});
+      }).catch(function(){b.disabled=false;b.textContent='Confermo e invio';ko('Invio non riuscito. Controlli la connessione e riprovi.');});
     });
     return;
   }
@@ -376,15 +436,15 @@ details summary{cursor:pointer;font-weight:600}
   if(!v||!/^[A-Za-z0-9-]{6,40}$/.test(v)||!/^#k=/.test(location.hash)) return;
   var f=document.getElementById('cliente'), g=document.getElementById('grazie'), c=document.getElementById('consenso'); if(!f||!g) return;
   var n=document.createElement('div'); n.className='msg ok';
-  n.textContent='Stai inserendo i dati al posto del cliente. Fatti dare patente e documento d\'identit\u00e0, copia i dati e fotografa i documenti davanti e dietro. Alla fine premi \u00abInvia i dati\u00bb.';
+  n.textContent='Stai inserendo i dati al posto del cliente. Fatti dare patente e documento d\'identit\u00e0 e fotografali davanti e dietro: i dati si scrivono da soli. Poi controllali con il cliente, completa quelli che mancano e premi \u00abConfermo e invio\u00bb.';
   f.insertBefore(n,f.firstChild);
   // quello che sappiamo già del cliente (da un noleggio precedente o dall'officina) lo trova già scritto
   try{var pre=JSON.parse(sessionStorage.getItem('nol_pre')||'null');
     if(pre&&pre.id===v&&pre.campi){var quanti=0;Object.keys(pre.campi).forEach(function(k){var e=document.getElementById(k);if(e&&(!e.value||e.tagName==='SELECT')&&/^[A-Za-z]+$/.test(k)){e.value=String(pre.campi[k]).slice(0,120);quanti++;}});
-      if(pre.fotoOk){window.NOL_FOTO_OK=true;var fs=document.querySelector('#foto');if(fs&&fs.parentNode){var av=document.createElement('p');av.className='sub';av.textContent='Le foto dei documenti ci sono gi\u00e0: rifalle solo se il documento \u00e8 cambiato o \u00e8 stato rinnovato.';fs.parentNode.insertBefore(av,fs);}}
-      if(quanti)n.textContent='Stai completando i dati al posto del cliente. Quello che sappiamo gi\u00e0 \u00e8 scritto: controllalo con il cliente, correggi quello che \u00e8 cambiato, aggiungi quello che manca e fotografa i documenti davanti e dietro. Alla fine premi \u00abInvia i dati\u00bb.';}
+      if(pre.fotoOk){window.NOL_FOTO_OK=true;if(window.NOL_MOSTRA)window.NOL_MOSTRA();var fs=document.querySelector('#foto');if(fs&&fs.parentNode){var av=document.createElement('p');av.className='sub';av.textContent='Le foto dei documenti ci sono gi\u00e0: rifalle solo se il documento \u00e8 cambiato o \u00e8 stato rinnovato.';fs.parentNode.insertBefore(av,fs);}}
+      if(quanti)n.textContent='Stai completando i dati al posto del cliente. Quello che sappiamo gi\u00e0 \u00e8 scritto: controllalo con il cliente, correggi quello che \u00e8 cambiato, aggiungi quello che manca. Se fotografi i documenti, i dati si aggiornano da soli. Alla fine premi \u00abConfermo e invio\u00bb.';}
   }catch(e){}
-  if(c&&c.parentNode){var sp=c.parentNode.querySelector('span'); if(sp) sp.textContent='Il cliente ha letto l\'informativa e acconsente al trattamento dei suoi dati e delle immagini dei documenti per il noleggio.';}
+  if(c&&c.parentNode){var sp=c.parentNode.querySelector('span'); if(sp) sp.textContent='Il cliente ha letto l\'informativa e acconsente al trattamento dei suoi dati e delle immagini dei documenti per il noleggio, compresa la lettura automatica.';}
   var ps=g.querySelectorAll('p'); if(ps.length) ps[ps.length-1].textContent='Dati e foto salvati. Torna alla prenotazione per finire.';
   var a=document.createElement('a'); a.className='btn'; a.href='noleggio-guida.html?p='+encodeURIComponent(v)+'&dati=1'; a.textContent='Torna alla prenotazione'; g.appendChild(a);
 })();
