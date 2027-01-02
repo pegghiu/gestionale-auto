@@ -17,7 +17,15 @@
   var MARGINE = { natura:'N5', norma:'Regime del margine - art. 36 D.L. 41/1995 conv. L. 85/1995' };
   var TRASMITTENTE = '01879020517';   // Aruba PEC: lo chiede la guida di «Carica fatture»
   var AZIENDA = { piva:'02630620207', nome:'PAGHERA AUTO S.R.L.', regime:'RF01', rea:'267899', indirizzo:'VIA MEDOLE 81', cap:'46043', comune:'CASTIGLIONE DELLE STIVIERE', provincia:'MN' };
-  var PAGAMENTI = { contanti:'MP01', assegno:'MP02', bonifico:'MP05', carta:'MP08', pos:'MP08' };
+  var PAGAMENTI = { contanti:'MP01', assegno:'MP02', bonifico:'MP05', carta:'MP08', pos:'MP08', riba:'MP12' };
+  // una fattura a margine non parla di IVA, una con IVA non cita il margine (blocco chiesto da Gianluca, 02/01/2027)
+  var PAROLE_MARGINE = /regime\s+(speciale\s+)?del\s+margine|\bart\.?\s*36\b|\b41\s*\/\s*(19)?95\b|iva\s+non\s+esposta/i, PAROLE_IVA = /iva\s+esposta|\+\s*iva\b|\biva\s*(al\s*)?22/i;
+  function ibanOk(x){
+    x = String(x || '').toUpperCase().replace(/\s/g, ''); if(!/^IT\d{2}[A-Z]\d{10}[0-9A-Z]{12}$/.test(x)) return false;
+    var n = (x.slice(4) + x.slice(0, 4)).replace(/[A-Z]/g, function(c){ return c.charCodeAt(0) - 55; }), r = 0;
+    for(var i = 0; i < n.length; i++) r = (r * 10 + +n[i]) % 97;
+    return r === 1;
+  }
 
   var r2 = function(n){ n = Number(n) || 0; return Math.round((n + (n >= 0 ? 1e-9 : -1e-9)) * 100) / 100; };
   var f2 = function(n){ return r2(n).toFixed(2); };
@@ -117,13 +125,28 @@
     if(Math.abs(totale - atteso) > 0.02) errori.push('La fattura fa ' + f2(totale) + ' € ma la scheda ' + f2(atteso) + ' €');
     else if(totale !== atteso) avvisi.push('Differenza di arrotondamento: fattura ' + f2(totale) + ' €, scheda ' + f2(atteso) + ' €');
     if(totale <= 0) errori.push('Il totale è zero');
+    l.forEach(function(x){
+      if(job.margine && PAROLE_IVA.test(x.descr)) errori.push('Fattura a margine, ma una riga parla di IVA: «' + x.descr.slice(0, 60) + '»');
+      if(!job.margine && PAROLE_MARGINE.test(x.descr)) errori.push('Fattura con IVA, ma una riga cita il regime del margine: «' + x.descr.slice(0, 60) + '»');
+    });
+    if(job.iva != null && Math.abs(Number(job.iva) - imposta) > 0.02) errori.push(job.margine ? 'Fattura a margine: non può avere IVA (c’è scritto ' + f2(job.iva) + ' €)' : 'IVA sbagliata: c’è scritto ' + f2(job.iva) + ' €, deve essere ' + f2(imposta) + ' €');
     if(dati.nota){
-      if(!/\d/.test(dati.nota.numero || '') || !/^[\x21-\x7e]{1,20}$/.test(dati.nota.numero)) errori.push('Numero della fattura da stornare mancante o non valido');
+      if(!/\d/.test(dati.nota.numero || '') || !/^[\x21-\x7e]([\x20-\x7e]{0,18}[\x21-\x7e])?$/.test(dati.nota.numero)) errori.push('Numero della fattura da stornare mancante o non valido');
       if(!/^\d{4}-\d{2}-\d{2}$/.test(dati.nota.data || '')) errori.push('Data della fattura da stornare mancante');
       else if(dati.nota.data > dati.data) errori.push('La fattura da stornare è successiva alla nota di credito');
     }
     var mp = dati.pagamento ? PAGAMENTI[dati.pagamento] : '';
     if(dati.pagamento && !mp) errori.push('Modalità di pagamento non prevista: ' + dati.pagamento);
+    var iban = String(dati.iban || '').toUpperCase().replace(/\s/g, ''), abi = String(dati.abi || '').trim(), cab = String(dati.cab || '').trim();
+    if(dati.scadenza && !/^\d{4}-\d{2}-\d{2}$/.test(dati.scadenza)) errori.push('Scadenza del pagamento non valida');
+    else if(dati.scadenza && dati.scadenza < dati.data) errori.push('La scadenza del pagamento è prima della data della fattura');
+    if(mp === 'MP05' && iban && !ibanOk(iban)) errori.push('IBAN non valido');
+    if(mp === 'MP05' && !iban) avvisi.push('Bonifico senza IBAN: il cliente non sa dove pagare');
+    if(mp === 'MP12'){
+      if((abi && !/^\d{5}$/.test(abi)) || (cab && !/^\d{5}$/.test(cab))) errori.push('ABI e CAB sono di 5 cifre');
+      if(!abi || !cab) avvisi.push('RiBa senza ABI e CAB della banca del cliente');
+      if(!dati.scadenza) errori.push('RiBa: manca la scadenza');
+    }
     var esito = { xml:null, nomeFile:null, imponibile:imponibile, imposta:imposta, totale:totale, errori:errori, avvisi:avvisi };
     if(errori.length) return esito;
 
@@ -145,11 +168,11 @@
     var corpo = g('FatturaElettronicaBody',
       g('DatiGenerali', g('DatiGeneraliDocumento', t('TipoDocumento', dati.nota ? 'TD04' : 'TD01') + t('Divisa', 'EUR') + t('Data', dati.data) + t('Numero', dati.numero) + t('ImportoTotaleDocumento', f2(totale)) + t('Causale', causale)) + (dati.nota ? g('DatiFattureCollegate', t('IdDocumento', dati.nota.numero) + t('Data', dati.nota.data)) : '')) +
       g('DatiBeniServizi', linee + g('DatiRiepilogo', t('AliquotaIVA', f2(aliq)) + (job.margine ? t('Natura', MARGINE.natura) : '') + t('ImponibileImporto', f2(imponibile)) + t('Imposta', f2(imposta)) + (job.margine ? t('RiferimentoNormativo', MARGINE.norma) : t('EsigibilitaIVA', 'I')))) +
-      (mp ? g('DatiPagamento', t('CondizioniPagamento', 'TP02') + g('DettaglioPagamento', t('ModalitaPagamento', mp) + t('ImportoPagamento', f2(totale)) + (mp === 'MP05' ? t('IBAN', String(dati.iban || '').replace(/\s/g, '')) : ''))) : ''));
+      (mp ? g('DatiPagamento', t('CondizioniPagamento', 'TP02') + g('DettaglioPagamento', t('ModalitaPagamento', mp) + t('DataScadenzaPagamento', dati.scadenza) + t('ImportoPagamento', f2(totale)) + (mp === 'MP05' ? t('IBAN', iban) : '') + (mp === 'MP12' ? t('ABI', abi) + t('CAB', cab) : ''))) : ''));
     esito.xml = '<?xml version="1.0" encoding="UTF-8"?>\n<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">' + header + corpo + '</p:FatturaElettronica>\n';
     esito.nomeFile = 'IT' + AZIENDA.piva + '_' + dati.progressivo + '.xml';
     return esito;
   }
 
-  radice.FatturaXml = { genera:genera, pivaOk:pivaOk, cfOk:cfOk, cap:cap };
+  radice.FatturaXml = { genera:genera, pivaOk:pivaOk, cfOk:cfOk, cap:cap, ibanOk:ibanOk };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -38,6 +38,13 @@ function controlla(d: any, xml: string) {
   if (Math.abs(Number(campo(gen, "ImportoTotaleDocumento")) - Number(d.totale)) > 0.001 || !(Number(d.totale) > 0)) return "totale";
   if (campo(mitt, "IdCodice") !== PIVA) return "azienda";
   if (campo(xml, "IdCodice") !== TRASMITTENTE) return "trasmittente";
+  // blocco margine / IVA (Gianluca, 02/01/2027): -C e le note su -C sempre N5 senza IVA, tutto il resto sempre 22%
+  const margine = (d.serie === "NC" ? d.rif_serie : d.serie) === "C";
+  const aliquote = [...xml.matchAll(/<AliquotaIVA>([^<]*)<\/AliquotaIVA>/g)].map((m) => Number(m[1])), nature = [...xml.matchAll(/<Natura>([^<]*)<\/Natura>/g)].map((m) => m[1]);
+  const imposte = [...xml.matchAll(/<Imposta>([^<]*)<\/Imposta>/g)].reduce((a, m) => a + Number(m[1]), 0);
+  if (!aliquote.length || (margine ? aliquote.some((a) => a !== 0) || nature.length !== aliquote.length || nature.some((n) => n !== "N5") || imposte !== 0 || Number(d.iva) !== 0
+    : aliquote.some((a) => a !== 22) || nature.length > 0 || !(imposte > 0) || Math.abs(imposte - Number(d.iva)) > 0.02)) return margine ? "fattura a margine con IVA" : "fattura senza IVA fuori dal margine";
+  if ((d.tipo_doc || "TD01") === "TD01" && (d.serie === "V" || d.serie === "C") && d.contenuto?.vendita?.regime !== (margine ? "margine" : "iva")) return "regime del veicolo non scelto o diverso dalla serie";
   const piva = String(d.cliente_piva || "").toUpperCase().replace(/[\s.]/g, "").replace(/^IT(?=\d{11}$)/, ""), cf = String(d.cliente_cf || "").toUpperCase().replace(/\s/g, "");
   if (campo(cli, "IdCodice") !== piva || campo(cli, "CodiceFiscale") !== cf || cf === CF_FINTO) return "cliente";
   return "";
