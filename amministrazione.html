@@ -6,6 +6,7 @@
 <title>Amministrazione — Paghera Auto</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="noleggio-km.js?v=20270101b"></script>
+<script src="preconsegna-officina.js?v=20270102b"></script>
 <!-- Cruscotto per Enrico (chiesto da Gianluca il 01/01/2027): in alto gli avvisi urgenti, che lampeggiano e aprono la loro sezione;
      sotto i riquadri grafici; le sezioni (officina, noleggi, preconsegna) si aprono a richiesta.
      SOLO LETTURA: ogni riga porta alla pagina dove si fa il lavoro.
@@ -142,6 +143,9 @@ details.v .c small{display:block;color:var(--sec);font-size:13px}
 .det h4{font-size:13px;margin-bottom:3px}
 .det li{margin-left:17px;font-size:13px;overflow-wrap:anywhere}
 .det .vai{justify-self:start;padding:0}
+.det .off{grid-column:1/-1;background:#F3F6FD;border-radius:10px;padding:10px 14px}
+.det .off li{margin:4px 0 0;list-style:none}
+.det .off a{color:var(--blu);font-weight:600}
 .vuoto{padding:14px 18px;color:#14562A;font-weight:600}
 @media(max-width:1180px){.card{grid-column:span 6}}
 @media(max-width:860px){
@@ -183,7 +187,7 @@ details.v .c small{display:block;color:var(--sec);font-size:13px}
     <section id="v-noleggi" hidden><div class="capo"><a href="#riepilogo">‹ Riepilogo</a><h2 tabindex="-1">Noleggi da fatturare</h2></div>
       <div class="sotto">Apri la prenotazione e premi «Fattura».</div><div id="sNol"></div></section>
     <section id="v-preconsegna" hidden><div class="capo"><a href="#riepilogo">‹ Riepilogo</a><h2 tabindex="-1">Preconsegna: a che punto sono i veicoli</h2></div>
-      <div class="sotto">Tocca un veicolo per vedere i lavori.</div>
+      <div class="sotto">Tocca un veicolo per vedere i lavori. Contano anche quelli che i ragazzi hanno scritto nelle schede, pure se la scheda è ancora aperta.</div>
       <div id="preAvviso"></div>
       <div class="filtri" id="filtri"><span id="bottoni" style="display:contents" role="group" aria-label="Filtra i veicoli"></span><input type="search" id="cerca" placeholder="Targa, modello o cliente" aria-label="Cerca un veicolo in preconsegna"></div>
       <div id="sPre"></div></section>
@@ -301,17 +305,21 @@ function gruppiOfficina(schede, esiti, dentro, documenti, oggi){
 }
 
 // ── Preconsegna ──
-function veicoloPre(v, clienti){
-  const giu = { fatti:[], fare:[], ko:[], uff:[] };
+// i lavori ancora aperti si confrontano con le schede dell'officina (preconsegna-officina.js): quelli che risultano fatti passano tra i fatti,
+// i dubbi restano aperti con il rimando alla scheda. «Da verificare in ufficio» non si tocca: lo decide l'ufficio.
+function veicoloPre(v, clienti, off, dentro){
+  const giu = { fatti:[], fare:[], ko:[], uff:[], daSchede:0 }, o = off ? PreOff.veicolo(v.targa, off) : { schede:[], lavori:[], aperte:[] };
   Object.values(v.checklist && typeof v.checklist === 'object' ? v.checklist : {}).forEach(l => (Array.isArray(l) ? l : []).forEach(i => {
     const testo = String(i.note || '').replace(/,?\s*📋\s*Verificare in ufficio/g, '').trim();
     if (i.status === 'ok') { if (testo) giu.fatti.push(testo); return; }       // «ok» senza nota = voce mai citata, non un lavoro fatto
-    (i.status === 'nook' ? giu.ko : i.status === 'controllare' ? giu.uff : giu.fare).push(testo || i.label || '');
+    const e = testo && i.status !== 'controllare' && i.status !== 'non_presente' ? PreOff.voce(testo, o.lavori) : null, rif = e ? 'scheda ' + e.da.numero + ' del ' + ggm(e.da.data) : '';
+    if (e && e.esito === 'fatto') { giu.fatti.push(testo + ' (' + rif + ')'); giu.daSchede++; return; }
+    (i.status === 'nook' ? giu.ko : i.status === 'controllare' ? giu.uff : giu.fare).push((testo || i.label || '') + (e ? ' (forse già fatto: guarda la ' + rif + ')' : ''));
   }));
   const nome = String(v.veicolo || ''), k = nome.indexOf('/');
   const aperti = giu.fare.length + giu.ko.length + giu.uff.length;
   return Object.assign(giu, { targa:String(v.targa || ''), modello:(k < 0 ? nome : nome.slice(0, k)).trim(), cliente:clienti[pulita(v.targa)] || (k < 0 ? '' : nome.slice(k + 1).trim()),
-    pos:v.posizione || '', km:v.km || '', aperti, tot:aperti + giu.fatti.length });
+    pos:v.posizione || '', km:v.km || '', aperti, tot:aperti + giu.fatti.length, off:o, inOff:!!o.dentro || o.schede.some(s => dentro && dentro[s.id]) });
 }
 const POS = { in_sede:['In sede',''], pronto_vendita:['Pronto per la vendita','blu'], officina:['In officina','giallo'] };
 const FILTRI = [
@@ -319,7 +327,8 @@ const FILTRI = [
   ['cliente', 'Con cliente', v => !!v.cliente],
   ['uff', 'Da verificare in ufficio', v => v.uff.length > 0],
   ['aperti', 'Con lavori aperti', v => v.aperti > 0],
-  ['finiti', 'Lavori finiti', v => !v.aperti]
+  ['finiti', 'Lavori finiti', v => !v.aperti],
+  ['officina', 'In officina o con scheda aperta', v => v.inOff || v.off.aperte.length > 0]
 ];
 
 // ── Disegno: sezioni ──
@@ -374,21 +383,23 @@ function disegnaPre(){
   $('bottoni').innerHTML = FILTRI.map(x => '<button type="button" data-f="' + x[0] + '" aria-pressed="' + (x[0] === filtro) + '">' + x[1] + ' (' + PRE.filter(x[2]).length + ')</button>').join('');
   const l = PRE.filter(v => f[2](v) && (!q || pulita(v.targa + v.modello + v.cliente).includes(q)));
   const el = (t, a) => a.length ? '<div><h4>' + t + '</h4><ul>' + a.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '';
+  const scritto = v => v.off.lavori.length ? '<div class="off"><h4>Scritto dai ragazzi nelle schede</h4><ul>' + v.off.lavori.map(x => '<li><a href="scheda.html?id=' + encodeURIComponent(x.id) + '">' + esc(x.numero) + '</a> · ' + esc(gg(x.data)) + (x.chi ? ' · ' + esc(x.chi) : '') + (x.aperta ? ' · scheda aperta' : '') + ': ' + esc(x.testo) + '</li>').join('') + '</ul></div>' : '';
   $('sPre').innerHTML = l.length ? '<div class="gr" style="display:block">' + l.map(v => {
     const p = POS[v.pos] || [v.pos || 'Posizione non indicata', ''];
     return '<details class="v"><summary><span class="n">' + esc(v.targa || 'Senza targa') + '</span><span class="c"><b>' + esc(v.modello) + '</b>' + (v.cliente ? '<small>' + esc(v.cliente) + '</small>' : '') + '</span><span class="av">' +
-      (v.tot ? (v.aperti ? v.fatti.length + ' di ' + v.tot + ' lavori fatti' : 'Lavori finiti') + '<i style="--p:' + Math.round(v.fatti.length / v.tot * 100) + '%"></i>' : 'Nessun lavoro segnato') + '</span><span class="s">' + tag(p[0], p[1]) +
+      (v.tot ? (v.aperti ? v.fatti.length + ' di ' + v.tot + ' lavori fatti' : 'Lavori finiti') + '<i style="--p:' + Math.round(v.fatti.length / v.tot * 100) + '%"></i>' : 'Nessun lavoro segnato') + '</span><span class="s">' + (v.inOff ? tag('In officina adesso', 'giallo') : tag(p[0], p[1])) + v.off.aperte.map(s => tag('Scheda aperta ' + s.numero, 'blu')).join('') +
       (v.ko.length ? tag(v.ko.length + ' non ok', 'rosso') : '') + (v.uff.length ? tag(v.uff.length + ' da verificare', 'giallo') : '') + '</span></summary><div class="det">' +
-      el('Non ok', v.ko) + el('Da verificare in ufficio', v.uff) + el('Da fare', v.fare) + el('Fatti', v.fatti) + '<a class="vai" href="' + PRECONSEGNA + (v.targa ? '?targa=' + encodeURIComponent(pulita(v.targa)) : '') + '">Apri in Preconsegna</a></div></details>';
+      el('Non ok', v.ko) + el('Da verificare in ufficio', v.uff) + el('Da fare', v.fare) + el('Fatti', v.fatti) + scritto(v) + '<a class="vai" href="' + PRECONSEGNA + (v.targa ? '?targa=' + encodeURIComponent(pulita(v.targa)) : '') + '">Apri in Preconsegna</a></div></details>';
   }).join('') + '</div>' : vuoto('Nessun veicolo con questa scelta.');
 }
-function preparaPre(r){
+function preparaPre(r, dentro){
   if (r.errore) { PRE = []; $('filtri').hidden = true; $('preAvviso').innerHTML = ''; $('sPre').innerHTML = guasto('Elenco della preconsegna', r.errore); return null; }
   const cl = {}; r.clienti.forEach(c => { cl[pulita(c.targa)] = c.cliente; });
-  PRE = r.veicoli.map(v => veicoloPre(v, cl)).sort((a, b) => !!b.cliente - !!a.cliente || (b.pos === 'pronto_vendita') - (a.pos === 'pronto_vendita') || b.aperti - a.aperti);
+  PRE = r.veicoli.map(v => veicoloPre(v, cl, r.off, dentro)).sort((a, b) => !!b.cliente - !!a.cliente || (b.pos === 'pronto_vendita') - (a.pos === 'pronto_vendita') || b.aperti - a.aperti);
   const q = r.quando ? new Date(String(r.quando).replace(' ', 'T') + 'Z') : null, vecchio = q && Date.now() - q > 86400000;       // updated_at è senza fuso: è ora UTC
   const t = q ? q.toLocaleString('it-IT', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:'Europe/Rome' }).replace(',', ' alle') : '';
-  $('preAvviso').innerHTML = (vecchio ? '<div class="box avviso">Questi dati sono fermi al ' + esc(t) + '. Quello che è stato scritto dopo nel foglio Google non si vede qui.</div>' : '') +
+  $('preAvviso').innerHTML = (vecchio ? '<div class="box avviso">Questi dati sono fermi al ' + esc(t) + '. Quello che è stato scritto dopo nel foglio Google non si vede qui; i lavori scritti nelle schede dell\'officina sì.</div>' : '') +
+    (r.off ? '' : '<div class="box avviso">Non riesco a leggere le schede dell\'officina: qui sotto c\'è solo quello che arriva dalla Preconsegna. Premi «Aggiorna».</div>') +
     (r.proposte ? '<div class="box avviso">' + esc(uno(r.proposte, 'proposta dei venditori', 'proposte dei venditori')) + ' da confermare. <a href="' + PRECONSEGNA + '">Apri Preconsegna</a></div>' : '');
   $('filtri').hidden = false; disegnaPre();
   return { vecchio, t, proposte:r.proposte };
@@ -430,7 +441,8 @@ async function leggiNoleggi(){
 async function leggiPre(){
   try {
     const [p, clienti, prop] = await Promise.all([leggi(_sb.from('preconsegna').select('data,updated_at').eq('id', 1).single()), leggi(_sb.from('preconsegna_clienti').select('targa,cliente')).catch(() => []), leggi(_sb.from('preconsegna_proposte').select('id').eq('stato', 'in_attesa')).catch(() => [])]);
-    return { veicoli:(p.data && p.data.veicoli) || [], quando:p.updated_at, clienti, proposte:prop.length };
+    const veicoli = (p.data && p.data.veicoli) || [], off = await PreOff.leggi(_sb).catch(e => { console.warn('schede officina', e); return null; });
+    return { veicoli, off, quando:p.updated_at, clienti, proposte:prop.length };
   } catch(e){ return { errore:e }; }
 }
 // ── Icone (tratto semplice, 24×24) ──
@@ -487,7 +499,7 @@ function riepilogo(){
   if (!pre) { $('cPre').innerHTML = nonLetto('Lavori in preconsegna', 'preconsegna'); $('cCons').innerHTML = nonLetto('Veicoli da consegnare', 'preconsegna'); }
   else {
     const s = k => PRE.reduce((t, v) => t + v[k].length, 0), fatti = s('fatti'), tot = PRE.reduce((t, v) => t + v.tot, 0), pc = tot ? fatti / tot : 0;
-    $('cPre').innerHTML = titolo('Lavori in preconsegna', 'preconsegna') + '<div class="sotto">' + uno(PRE.length, 'veicolo', 'veicoli') + ', ' + tot + ' lavori segnati</div><div class="anello">' + anello(pc, Math.round(pc * 100) + '%', 'fatti', '#0B8A7A') +
+    $('cPre').innerHTML = titolo('Lavori in preconsegna', 'preconsegna') + '<div class="sotto">' + uno(PRE.length, 'veicolo', 'veicoli') + ', ' + tot + ' lavori segnati' + (PRE.some(v => v.daSchede) ? ', ' + PRE.reduce((t, v) => t + v.daSchede, 0) + ' fatti presi dalle schede dell\'officina' : '') + '</div><div class="anello">' + anello(pc, Math.round(pc * 100) + '%', 'fatti', '#0B8A7A') +
       voci([[fatti, 'fatti'], [s('fare'), 'da fare'], [s('ko'), 'non ok'], [s('uff'), 'da verificare in ufficio']]) + '</div>';
     const c = PRE.filter(v => v.cliente).sort((a, b) => b.aperti - a.aperti);
     $('cCons').innerHTML = titolo('Veicoli con cliente', 'preconsegna/cliente') + '<div class="sotto">' + uno(c.length, 'veicolo', 'veicoli') + ', prima quelli più indietro</div><div class="cons">' +
@@ -561,7 +573,7 @@ async function carica(){
   try {
     const prima = !ultimo, aperti = new Set([...document.querySelectorAll('details.v[open] .n')].map(x => x.textContent)), gruppi = [...document.querySelectorAll('.gr[open]')].map(x => x.id);
     const [o, n, p] = await Promise.all([leggiOfficina(), leggiNoleggi(), leggiPre()]), oggi = roma(Date.now());
-    DATI = { oggi, off:disegnaOfficina(o, oggi), nol:disegnaNoleggi(n, oggi, o.documenti), pre:preparaPre(p), flotta:n.errore ? null : n };
+    DATI = { oggi, off:disegnaOfficina(o, oggi), nol:disegnaNoleggi(n, oggi, o.documenti), pre:preparaPre(p, o.dentro || {}), flotta:n.errore ? null : n };
     document.querySelectorAll('details.v').forEach(d => { if (aperti.has(d.querySelector('.n').textContent)) d.open = true; });
     gruppi.forEach(i => { if (i && $(i)) $(i).open = true; });
     avvisi(); riepilogo();

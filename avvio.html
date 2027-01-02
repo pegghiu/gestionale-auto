@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="apple-touch-icon" href="icona-192.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="preconsegna-officina.js?v=20270102b"></script>
 <style>
 /* Pagina di partenza dei venditori (31/12/2026): una barra di ricerca, il microfono e due pulsanti.
    Cerca tra le prenotazioni del noleggio (nol_prenotazioni) e i veicoli in preconsegna (preconsegna_elenco_ufficio).
@@ -127,7 +128,7 @@ const _pronto = new Promise(function(ok){
   const stretto = t => norm(t).replace(/[^a-z0-9]/g, '');
   const itData = k => k ? String(k).slice(8, 10) + '/' + String(k).slice(5, 7) : '';
   const STATI = { opzione:['Opzione','attesa'], confermata:['Prenotata',''], ritirata:['Fuori adesso','fuori'], chiusa:['Chiusa',''] };
-  const POS = { in_sede:'In sede', pronto_vendita:'Pronto per la vendita' };
+  const POS = { in_sede:'In sede', pronto_vendita:'Pronto per la vendita', dentro:'In officina adesso' };
   if (DEMO) $('demo').hidden = false;
 
   // ---------- dati: si leggono una volta, alla prima ricerca ----------
@@ -138,7 +139,8 @@ const _pronto = new Promise(function(ok){
     inCarico = (DEMO ? Promise.resolve(finti()) : Promise.all([
       _sb.from('nol_prenotazioni').select('id,car_id,cliente,tel,tel2,dal,ora_dal,al,ora_al,stato,dati').order('dal', { ascending:false }),
       _sb.from('nol_flotta').select('id,modello,targa,riga_extra'),
-      _sb.rpc('preconsegna_elenco_ufficio')
+      _sb.rpc('preconsegna_elenco_ufficio'),
+      Promise.resolve().then(() => PreOff.leggi(_sb)).catch(() => null)      // schede dell'officina: se non si leggono resta quello della Preconsegna
     ]).then(function(r){
       const auto = {}; ((r[1].data) || []).forEach(c => { auto[c.id] = c; });
       return {
@@ -150,13 +152,20 @@ const _pronto = new Promise(function(ok){
           return { id:b.id, cliente:b.cliente || '', modello, targa, dal:b.dal, al:b.al, oraDal:b.ora_dal || '', oraAl:b.ora_al || '', stato:b.stato,
                    testo:[b.cliente, b.tel, b.tel2, modello, targa, cond].join(' ') };
         }),
-        pre: (Array.isArray(r[2].data) ? r[2].data : []).map(function(v){
+        pre: (Array.isArray(r[2].data) ? r[2].data : []).map(v => conOfficina(v, r[3])).map(function(v){
           return Object.assign({}, v, { testo:[v.targa, v.marca, v.modello, v.cliente, v.note, v.operatore].concat(v.da_fare || [], v.non_ok || [], v.fatti || []).join(' ') });
         })
       };
     })).then(function(d){ dati = d; setTimeout(function(){ dati = null; inCarico = null; }, 120000); return d; })
       .catch(function(){ inCarico = null; return { nolOk:false, preOk:false, nol:[], pre:[] }; });
     return inCarico;
+  }
+  // i lavori che i ragazzi hanno già scritto nelle schede, anche aperte, contano come fatti (02/01/2027)
+  function conOfficina(v, off){
+    if (!off) return v;
+    const o = PreOff.veicolo(v.targa, off), fatti = (v.fatti || []).slice();
+    const resta = l => (l || []).filter(t => { const e = PreOff.voce(t, o.lavori); if (!e || e.esito !== 'fatto') return true; fatti.push(t); return false; });
+    return Object.assign({}, v, { da_fare:resta(v.da_fare), non_ok:resta(v.non_ok), fatti, posizione:o.dentro ? 'dentro' : v.posizione });
   }
   function finti(){
     const oggi = new Date(), g = n => { const d = new Date(oggi.getTime() + n * 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
