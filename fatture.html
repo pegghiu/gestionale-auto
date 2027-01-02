@@ -64,6 +64,7 @@ const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.
 <script src="fattura-xml.js?v=20270102b"></script>
 <script src="fattura-nuova.js?v=20270102b"></script>
 <script src="fattura-invio.js?v=20270102b"></script>
+<script src="fattura-pdf.js?v=20270102b"></script>
 <script src="promek-schede.js?v=20270102a"></script>
 <script>
 // Elenco unico delle fatture del gestionale (Gianluca, 31/12/2026): prima per data (la più recente in alto), poi per suffisso
@@ -74,12 +75,14 @@ const eur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigit
 const gg = d => String(d || '').slice(0, 10).split('-').reverse().join('/');
 const ESITI = { non_inviata:['Da inviare','#FFF3C4','#6B5200'], in_invio:['Invio da verificare','#B82020','#FFF'], inviata:['Inviata','#E1E9FB','#1A4FAA'], consegnata:['Consegnata','#CDEFD9','#1F7A35'],
   mancata_consegna:['Emessa, non recapitata','#FFF3C4','#6B5200'], scartata:['Scartata dallo SdI','#B82020','#FFF'], accettata:['Accettata','#CDEFD9','#1F7A35'], rifiutata:['Rifiutata','#B82020','#FFF'], decorsi_termini:['Consegnata','#CDEFD9','#1F7A35'] };
-let SERIE = [], righe = [], scelta = '', giro = 0;
+let SERIE = [], righe = [], scelta = '', giro = 0, giri = 0;
 const ordine = s => (SERIE.find(x => x.serie === s) || { ordine:99 }).ordine;
 const bozza = d => d.numero_base === 0;                 // scritta a mano, ancora senza numero
 const nc = d => d.tipo_doc === 'TD04';                  // nota di credito: importi positivi nel database, in meno nell'elenco e nelle somme
 const segno = d => nc(d) ? -1 : 1;
-const stornabile = d => !nc(d) && !bozza(d) && valida(d);
+// già stornata tutta: il tasto «Nota di credito» non serve più
+const stornata = d => righe.filter(x => x.rif_id === d.id && valida(x)).reduce((t, x) => t + Number(x.totale), 0) >= Number(d.totale) - 0.005;
+const stornabile = d => !nc(d) && !bozza(d) && valida(d) && !stornata(d);
 const numero = d => bozza(d) ? 'Bozza ' + (d.serie === 'F' ? 'officina' : '-' + d.serie) : FatturaNuova.numero(d.numero_base, d.serie);
 const nScheda = d => (d.rapportini && d.rapportini.numero) || '';
 const daInviare = d => d.stato !== 'annullato' && (!d.sdi_stato || d.sdi_stato === 'non_inviata' || d.sdi_stato === 'scartata');
@@ -119,7 +122,7 @@ function disegna(){
   stato(l.length ? '' : righe.length ? 'Nessuna fattura con questa scelta.' : 'Nessuna fattura fatta dal gestionale in questo periodo.');
   $('tab').innerHTML = '<table><thead><tr><th>Data</th><th>Numero</th><th>Cliente</th><th>Targa</th><th>Scheda</th><th class="r">Imponibile</th><th class="r">IVA</th><th class="r">Totale</th><th>Stato</th></tr></thead><tbody>' +
     l.map(d => '<tr class="' + (d.stato === 'annullato' ? 'ann' : '') + '"><td>' + gg(d.data) + '</td><td class="n">' + (daInviare(d) ? '<button type="button" class="apri" data-id="' + esc(d.id) + '">' + esc(numero(d)) + '</button>' : esc(numero(d))) + (nc(d) ? '<br><span class="st" style="background:#EEEDFE;color:#534AB7;font-family:inherit">Nota di credito</span><br><span class="sotto" style="font-weight:400">su ' + esc(d.rif_numero || '') + ' del ' + gg(d.rif_data) + '</span>' : '') + '</td><td>' + esc(d.cliente_nome || '') + '</td><td>' + esc(d.veicolo_targa || '') + '</td><td>' +
-      (d.scheda_id ? '<a href="scheda.html?id=' + encodeURIComponent(d.scheda_id) + '">' + esc(nScheda(d) || 'Apri') + '</a>' : '') + '</td><td class="r">' + eur(segno(d) * d.imponibile) + '</td><td class="r">' + eur(segno(d) * d.iva) + '</td><td class="r"><b>' + eur(segno(d) * d.totale) + '</b></td><td>' + etichetta(d) + (daInviare(d) && accesa(d) ? '<br><button type="button" class="apri" data-invia="' + esc(d.id) + '">Invia</button>' : '') + (valida(d) ? '<br><button type="button" class="apri" data-copia="' + esc(d.id) + '">Stampa copia</button>' : '') + (stornabile(d) ? '<br><button type="button" class="apri" data-storna="' + esc(d.id) + '">Nota di credito</button>' : '') + '</td></tr>').join('') + '</tbody></table>';
+      (d.scheda_id ? '<a href="scheda.html?id=' + encodeURIComponent(d.scheda_id) + '">' + esc(nScheda(d) || 'Apri') + '</a>' : '') + '</td><td class="r">' + eur(segno(d) * d.imponibile) + '</td><td class="r">' + eur(segno(d) * d.iva) + '</td><td class="r"><b>' + eur(segno(d) * d.totale) + '</b></td><td>' + etichetta(d) + (daInviare(d) && accesa(d) ? '<br><button type="button" class="apri" data-invia="' + esc(d.id) + '">Invia</button>' : '') + (valida(d) ? '<br><button type="button" class="apri" data-manda="' + esc(d.id) + '">Manda fattura</button><br><button type="button" class="apri" data-copia="' + esc(d.id) + '">Stampa copia</button>' : '') + (stornabile(d) ? '<br><button type="button" class="apri" data-storna="' + esc(d.id) + '">Nota di credito</button>' : '') + '</td></tr>').join('') + '</tbody></table>';
 }
 (async function(){
   let s = null; try { s = (await _sb.auth.getSession()).data.session; } catch(e){}
@@ -138,10 +141,18 @@ function disegna(){
   $('promek').hidden = false; $('promek').onclick = () => PromekSchede.apri({ sb:_sb, dopo:async () => { await carica(); await contaPk(); } }).catch(e => stato(e.message || String(e), true));
   contaPk();
   $('tab').onclick = ev => { const b = ev.target.closest('.apri'); if (!b) return; const ko = e => stato(e.message || String(e), true);
-    if (b.dataset.invia) FatturaInvio.apri({ sb:_sb, id:b.dataset.invia, dopo:carica }).catch(ko); else if (b.dataset.copia) FatturaInvio.stampa({ sb:_sb, id:b.dataset.copia }).catch(ko); else apri(b.dataset.id, b.dataset.storna); };
+    if (b.dataset.invia) FatturaInvio.apri({ sb:_sb, id:b.dataset.invia, dopo:async () => { giri = 0; await carica(); } }).catch(ko); else if (b.dataset.copia) FatturaPdf.apri({ sb:_sb, id:b.dataset.copia }).catch(ko); else if (b.dataset.manda) FatturaPdf.manda({ sb:_sb, id:b.dataset.manda }).catch(ko); else apri(b.dataset.id, b.dataset.storna); };
   await carica();
-  const attese = righe.filter(d => d.sdi_stato === 'inviata');
-  if (attese.length){ const x = await FatturaInvio.esiti(_sb, attese); if (x.cambiati) await carica(); if (x.errore) stato('Esiti dello SdI non aggiornati: ' + x.errore, true); }
+  // Esiti dello SdI: all'apertura e poi ogni 30 secondi finché c'è una fattura «Inviata» (Gianluca, 02/01/2027). Dopo 20 minuti basta: si rilegge riaprendo la pagina.
+  let leggo = false;
+  const esiti = async () => {
+    const attese = righe.filter(d => d.sdi_stato === 'inviata');
+    if (leggo || document.hidden || !attese.length || giri >= 40) return;
+    leggo = true; giri++;
+    try { const x = await FatturaInvio.esiti(_sb, attese); if (x.cambiati){ giri = 0; await carica(); } if (x.errore && giri === 1) stato('Esiti dello SdI non aggiornati: ' + x.errore, true); } catch(e){}
+    leggo = false;
+  };
+  await esiti(); setInterval(esiti, 30000);
 })();
 </script>
 </body>

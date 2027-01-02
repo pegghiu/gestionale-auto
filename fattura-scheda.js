@@ -9,7 +9,7 @@
   var r2 = function(n){ n = Number(n) || 0; return Math.round((n + (n >= 0 ? 1e-9 : -1e-9)) * 100) / 100; };
   var eur = function(n){ return (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €'; };
   var DA_SCHEDA = { pos:'bancomat', contanti:'contanti', assegno:'assegno', bonifico:'bonifico' };
-  var ACCESA = false;      // si accende quando nel database c'è il trigger fattura_su_scheda (supabase/fattura-su-scheda.sql)
+  var ACCESA = true;       // acceso il 02/01/2027; serve che nel database ci sia il trigger fattura_su_scheda (supabase/fattura-su-scheda.sql)
   function oggi(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function importo(x){ return r2(x.qty * x.prezzo * (1 - (x.sconto || 0) / 100)); }
 
