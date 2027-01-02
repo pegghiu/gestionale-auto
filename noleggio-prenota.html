@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1A1A1A">
+<title>Prenota un noleggio · Paghera Auto</title>
+<script src="noleggio-km.js?v=20270101b"></script>
+<style>
+/* Prenotazione fatta dal cliente con il link uguale per tutti (02/01/2027): date → auto → nome e telefono → dati e foto.
+   Passa solo dalle funzioni nol_online_libere e nol_online_prenota; dati e foto si inseriscono poi in noleggio-dati.html#k=codice. */
+:root{--ar:#C04800;--ne:#1A1A1A;--cr:#EDEBE6;--li:#d6d2ca;--ok:#1F7A35;--ko:#B82020}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--cr);color:var(--ne);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+header{background:var(--ne);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px}
+header b{font-size:1.15rem}header span{color:#FF7A21}header small{color:#ccc}
+main{max-width:600px;margin:0 auto;padding:16px 14px 60px;display:grid;gap:14px}
+h1{margin:4px 0 0;font-size:1.5rem;line-height:1.2}h2{margin:0;font-size:1.1rem}p{margin:0}
+.card{background:#fff;border:1px solid var(--li);border-radius:12px;padding:16px;display:grid;gap:12px}
+.sub{color:#555;font-size:.95rem}.passo{font-weight:700;color:var(--ar);font-size:.9rem}
+label{display:grid;gap:5px;font-weight:600;font-size:.95rem;min-width:0}
+input{font:inherit;padding:10px;min-height:50px;border:1px solid #999;border-radius:8px;width:100%;min-width:0;background:#fff;-webkit-appearance:none;appearance:none}
+.row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px}
+.pill{display:flex;flex-wrap:wrap;gap:8px}.pill button{font:inherit;font-weight:600;min-height:46px;padding:0 16px;border:1px solid #999;border-radius:24px;background:#fff;color:inherit;cursor:pointer}
+.pill button[aria-pressed=true]{background:var(--ar);border-color:var(--ar);color:#fff}
+.btn{font:inherit;font-weight:700;border:0;border-radius:10px;min-height:56px;padding:12px 16px;background:var(--ar);color:#fff;cursor:pointer;text-align:center;text-decoration:none;display:grid;place-items:center;width:100%}
+.btn.sec{background:#fff;color:var(--ne);border:1px solid #999}.btn:disabled{opacity:.55}
+.auto{font:inherit;text-align:left;color:inherit;background:#fff;border:1px solid var(--li);border-radius:12px;padding:14px 16px;display:grid;gap:3px;cursor:pointer;width:100%}
+.auto b{font-size:1.1rem}.auto strong{color:var(--ar)}
+:focus-visible{outline:3px solid var(--ar);outline-offset:2px}
+.msg{padding:12px 14px;border-radius:8px;font-weight:600}.msg.ko{background:#fbe6e6;color:var(--ko)}.msg.ok{background:#e3f3e7;color:var(--ok)}
+dl{margin:0;display:grid;gap:8px}dl div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #eee;padding-bottom:8px}dt{color:#555}dd{margin:0;font-weight:700;text-align:right}
+</style>
+</head>
+<body>
+<header><b>PAGHERA <span>AUTO</span></b><small>Noleggio veicoli</small></header>
+<main>
+  <div class="msg ko" id="err" role="alert" hidden></div>
+
+  <section id="s1" style="display:grid;gap:14px">
+    <p class="passo">Passo 1 di 3</p><h1>Quando le serve il veicolo?</h1>
+    <div class="card"><h2>Ritiro</h2><div class="row"><label>Giorno<input type="date" id="dal"></label><label>Ora<input type="time" id="oraDal" value="09:00"></label></div></div>
+    <div class="card"><h2>Riconsegna</h2><div class="pill" id="durate"></div><div class="row"><label>Giorno<input type="date" id="al"></label><label>Ora<input type="time" id="oraAl" value="18:00"></label></div></div>
+    <button class="btn" type="button" id="cerca">Vedi i veicoli liberi</button>
+  </section>
+
+  <section id="s2" style="display:grid;gap:14px" hidden>
+    <p class="passo">Passo 2 di 3</p><h1>Quale veicolo?</h1><p class="sub" id="quando"></p>
+    <div id="lista" style="display:grid;gap:10px"></div>
+    <button class="btn sec" type="button" id="cambia">Cambia le date</button>
+  </section>
+
+  <section id="s3" style="display:grid;gap:14px" hidden>
+    <p class="passo">Passo 3 di 3</p><h1>Chi prenota?</h1>
+    <div class="card"><dl id="riep"></dl></div>
+    <form class="card" id="chi" novalidate>
+      <div class="pill" id="tipo"><button type="button" data-t="privato" aria-pressed="true">Persona</button><button type="button" data-t="azienda" aria-pressed="false">Azienda</button></div>
+      <label><span id="nomeL">Nome e cognome</span><input id="nome" autocomplete="name" maxlength="120"></label>
+      <label>Cellulare<input id="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20"></label>
+      <p class="sub">Nome e cellulare servono a Paghera Auto S.r.l. per gestire la sua richiesta di noleggio. L'informativa completa è nel passaggio successivo.</p>
+      <button class="btn" type="submit" id="manda">Invia la richiesta</button>
+    </form>
+    <button class="btn sec" type="button" id="altra">Scegli un altro veicolo</button>
+  </section>
+
+  <section id="s4" style="display:grid;gap:14px" hidden>
+    <div class="msg ok">✓ Richiesta ricevuta. La ricontattiamo noi per confermarla.</div>
+    <div class="card" id="conDati"><h2>Ultimo passaggio: dati e documenti</h2><p>Inserisca i suoi dati e fotografi patente e documento d'identità: al ritiro farà molto prima.</p><a class="btn" id="vaiDati">Continua</a></div>
+    <p class="sub">Per qualsiasi cosa: <a href="tel:0376639525">0376 639525</a></p>
+  </section>
+</main>
+<script>
+(function(){
+  var SB='https://iztrrgqkzsovorcmixum.supabase.co/rest/v1/rpc/';
+  var ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U';
+  var $=function(i){return document.getElementById(i);}, DAY=86400000;
+  function rpc(f,b){return fetch(SB+f,{method:'POST',headers:{'Content-Type':'application/json',apikey:ANON,Authorization:'Bearer '+ANON},body:JSON.stringify(b)}).then(function(r){if(!r.ok)throw new Error('rete');return r.json();});}
+  function p2(n){return ('0'+n).slice(-2);}
+  function ms(k){var p=k.split('-').map(Number);return Date.UTC(p[0],p[1]-1,p[2]);}
+  function key(t){var d=new Date(t);return d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate());}
+  function piu(k,n){return key(ms(k)+n*DAY);}
+  function mese(k){var p=k.split('-').map(Number),u=new Date(Date.UTC(p[0],p[1]+1,0)).getUTCDate();return key(Date.UTC(p[0],p[1],Math.min(p[2],u)));}
+  function giorno(k){return new Date(ms(k)).toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'long',timeZone:'UTC'});}
+  function eur(v){return Number(v).toLocaleString('it-IT',{maximumFractionDigits:2})+' €';}
+  function oggi(){var n=new Date();return n.getFullYear()+'-'+p2(n.getMonth()+1)+'-'+p2(n.getDate());}
+  var ERR={date:'Scelga giorno e ora del ritiro e della riconsegna.',passata:'Il ritiro scelto è già passato: scelga un altro giorno o un\'altra ora.',ordine:'La riconsegna deve essere dopo il ritiro.',
+    lunga:'Per noleggi oltre i 3 mesi o così lontani ci chiami allo 0376 639525.',nome:'Scriva il suo nome.',telefono:'Il numero di cellulare sembra incompleto: lo controlli.',
+    troppe:'Abbiamo già ricevuto più richieste: ci chiami allo 0376 639525.',occupata:'Questo veicolo è appena stato prenotato. Ne scelga un altro.'};
+  var RETE='Non riesco a collegarmi. Controlli la connessione e riprovi.';
+  function err(t){$('err').textContent=t||'';$('err').hidden=!t;if(t)scrollTo(0,0);}
+  function vai(n){err('');for(var i=1;i<5;i++)$('s'+i).hidden=i!==n;scrollTo(0,0);}
+  var N={tipo:'privato'}, dur=[['1 giorno',function(d){$('al').value=d;$('oraAl').value='18:00';}],
+    ['Fine settimana',function(d){var w=new Date(ms(d)).getUTCDay();d=piu(d,(12-w)%7);$('dal').value=d;$('oraDal').value='18:30';$('al').value=piu(d,3);$('oraAl').value='09:00';}],
+    ['1 settimana',function(d){$('al').value=piu(d,7);$('oraAl').value=$('oraDal').value;}],['1 mese',function(d){$('al').value=mese(d);$('oraAl').value=$('oraDal').value;}]];
+  dur.forEach(function(x){var b=document.createElement('button');b.type='button';b.textContent=x[0];b.setAttribute('aria-pressed','false');
+    b.onclick=function(){if(!$('dal').value)$('dal').value=piu(oggi(),1);x[1]($('dal').value);spegni();b.setAttribute('aria-pressed','true');};$('durate').appendChild(b);});
+  function spegni(){[].forEach.call($('durate').children,function(b){b.setAttribute('aria-pressed','false');});}
+  ['dal','oraDal','al','oraAl'].forEach(function(i){$(i).addEventListener('change',spegni);});
+  $('dal').min=$('al').min=oggi();$('dal').value=$('al').value=piu(oggi(),1);
+  $('dal').addEventListener('change',function(){if($('al').value<$('dal').value)$('al').value=$('dal').value;});
+
+  // stessa tariffa e stesso conto del noleggio guidato
+  function conto(l){
+    if(!l)return null;
+    var n=Math.round((ms(N.al)-ms(N.dal))/DAY), w=new Date(ms(N.dal)).getUTCDay()===5&&n===3;
+    var t=w?['totale',l.weekend,'noleggio',l.km_weekend]:n+1>=28?['mese',l.mese,'mese',l.km_mese]:n+1>=7?['settimana',l.settimana,'settimana',l.km_settimana]:['giorno',l.giorno,'giorno',l.km_giorno];
+    var d={dal:N.dal,oraDal:N.oraDal,al:N.al,oraAl:N.oraAl,listino:{giorno:+l.giorno,settimana:+l.settimana,mese:+l.mese}};
+    var c=NolKm.prezzo(Object.assign({per:t[0],prezzo:+t[1]},d)),k=NolKm.compresi(Object.assign({per:t[2],limite:+t[3]},d));
+    return {tot:c.totale,km:k.km};
+  }
+  function cerca(avviso){
+    Object.assign(N,{dal:$('dal').value,oraDal:$('oraDal').value.slice(0,5),al:$('al').value,oraAl:$('oraAl').value.slice(0,5)});
+    if(!N.dal||!N.al||!N.oraDal||!N.oraAl){err(ERR.date);return;}
+    var b=$('cerca');b.disabled=true;b.textContent='Cerco…';
+    rpc('nol_online_libere',{p_dal:N.dal,p_ora_dal:N.oraDal,p_al:N.al,p_ora_al:N.oraAl}).then(function(r){
+      if(!r.ok){vai(1);err(ERR[r.errore]||RETE);return;}
+      vai(2);err(avviso);N.extra=r.km_extra;N.fr=r.franchigia;$('quando').textContent='Dal '+giorno(N.dal)+' ore '+N.oraDal+' al '+giorno(N.al)+' ore '+N.oraAl+'. Prezzi IVA compresa.';
+      var L=$('lista');L.replaceChildren();
+      r.auto.forEach(function(a){var c=conto(a.listino),e=document.createElement('button'),x;e.type='button';e.className='auto';
+        x=document.createElement('b');x.textContent=a.modello;e.appendChild(x);x=document.createElement('strong');x.textContent=c?eur(c.tot)+' in tutto':'Prezzo da confermare';e.appendChild(x);
+        if(c){x=document.createElement('span');x.className='sub';x.textContent=c.km.toLocaleString('it-IT')+' km compresi';e.appendChild(x);}
+        e.onclick=function(){N.modello=a.modello;N.conto=c;riepilogo();vai(3);};L.appendChild(e);});
+      if(!r.auto.length){var v=document.createElement('p');v.className='card';v.textContent='In quei giorni non abbiamo veicoli liberi. Provi altre date oppure ci chiami allo 0376 639525.';L.appendChild(v);}
+    }).catch(function(){err(RETE);}).then(function(){b.disabled=false;b.textContent='Vedi i veicoli liberi';});
+  }
+  function riepilogo(){var R=[['Veicolo',N.modello],['Ritiro',giorno(N.dal)+' ore '+N.oraDal],['Riconsegna',giorno(N.al)+' ore '+N.oraAl]];
+    if(N.conto){R.push(['Totale IVA compresa',eur(N.conto.tot)],['Km compresi',N.conto.km.toLocaleString('it-IT')]);}else R.push(['Prezzo','da confermare']);
+    if(N.extra!=null)R.push(['Ogni km in più',Number(N.extra).toLocaleString('it-IT',{minimumFractionDigits:2})+' €']);if(N.fr!=null)R.push(['Franchigia danni',eur(N.fr)]);
+    $('riep').replaceChildren.apply($('riep'),R.map(function(r){var d=document.createElement('div'),a=document.createElement('dt'),b=document.createElement('dd');a.textContent=r[0];b.textContent=r[1];d.append(a,b);return d;}));}
+  $('cerca').onclick=function(){cerca('');};$('cambia').onclick=function(){vai(1);};$('altra').onclick=function(){vai(2);};
+  $('tipo').onclick=function(e){var t=e.target.dataset.t;if(!t)return;N.tipo=t;[].forEach.call(this.children,function(b){b.setAttribute('aria-pressed',b.dataset.t===t);});$('nomeL').textContent=t==='azienda'?'Nome dell\'azienda':'Nome e cognome';};
+  $('chi').addEventListener('submit',function(ev){ev.preventDefault();err('');
+    var nome=$('nome').value.trim(),tel=$('tel').value.trim(),b=$('manda');
+    if(nome.length<3){err(ERR.nome);return;} if(tel.replace(/\D/g,'').length<8){err(ERR.telefono);return;}
+    b.disabled=true;b.textContent='Invio…';
+    rpc('nol_online_prenota',{p_modello:N.modello,p_dal:N.dal,p_ora_dal:N.oraDal,p_al:N.al,p_ora_al:N.oraAl,p_nome:nome,p_tel:tel,p_tipo:N.tipo}).then(function(r){
+      if(!r.ok){if(r.errore==='occupata')cerca(ERR.occupata);else err(ERR[r.errore]||RETE);return;}
+      vai(4);if(r.codice)$('vaiDati').href='noleggio-dati.html#k='+r.codice;else $('conDati').hidden=true;
+    }).catch(function(){err('Non so se la richiesta è arrivata. Prima di riprovare ci chiami allo 0376 639525.');}).then(function(){b.disabled=false;b.textContent='Invia la richiesta';});
+  });
+})();
+</script>
+</body>
+</html>
