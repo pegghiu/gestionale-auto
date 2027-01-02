@@ -112,7 +112,25 @@ function disegna(){
   stato(l.length ? '' : (righe.length ? 'Nessuno scontrino con questa ricerca.' : 'Nessuno scontrino fatto dal gestionale in questo periodo.'));
   $('tab').innerHTML = '<table><thead><tr><th>Numero</th><th>Data</th><th>Scheda</th><th>Targa</th><th>Cliente</th><th>Pagamento</th><th class="r">Totale</th><th>Stato</th><th></th></tr></thead><tbody>' +
     l.map(d => '<tr data-id="' + esc(d.id) + '" class="' + (incerto(d) ? 'dub' : d.stato === 'annullato' ? 'ann' : '') + '"><td class="n">' + esc(numero(d)) + '</td><td>' + S.gg(d.data) + (d.ora ? ' ' + esc(String(d.ora).slice(0, 5)) : '') + '</td><td>' + esc(nScheda(d)) + '</td><td>' + esc(d.veicolo_targa || '') + '</td><td>' + esc(d.cliente_nome || '') + '</td><td>' +
-      modi(d).map(k => S.MODI[k]).join(' + ') + (FASE[d.fase] ? ' · <b>' + FASE[d.fase] + '</b>' : '') + '</td><td class="r"><b>' + eur(d.totale) + '</b></td><td>' + etichetta(d) + '</td><td class="r"><button type="button">Apri</button></td></tr>').join('') + '</tbody></table>';
+      modi(d).map(k => S.MODI[k]).join(' + ') + (FASE[d.fase] ? ' · <b>' + FASE[d.fase] + '</b>' : '') + '</td><td class="r"><b>' + eur(d.totale) + '</b></td><td>' + etichetta(d) + '</td><td class="r">' + (stampabile(d) ? '<button type="button" data-copia title="Stampa una copia dello scontrino">🖨 Copia</button> ' : '') + '<button type="button">Apri</button></td></tr>').join('') + '</tbody></table>';
+}
+
+// Copia di cortesia (02/01/2027, Gianluca): esce dalla stampante del PC, non dalla cassa, e non è un documento fiscale.
+const stampabile = d => !!d.numero_scontrino_fiscale && !incerto(d);
+function stampaCopia(d){
+  const ann = d.stato === 'annullato', a = d.annullo || {}, v = $('fCopia'); if (v) v.remove();
+  const f = document.createElement('iframe'); f.id = 'fCopia'; f.title = 'Copia scontrino';
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); };
+  f.srcdoc = '<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><base href="' + esc(document.baseURI) + '"><title>Copia scontrino ' + esc(d.numero_scontrino_fiscale) + '</title><style>' +
+    '@page{margin:8mm}*{box-sizing:border-box}body{margin:0;font:12px/1.45 monospace;color:#000}.f{width:100%;max-width:80mm}.c{text-align:center}img{height:16mm;max-width:100%}' +
+    '.q{border:1px solid #000;padding:5px;margin:8px 0;text-align:center;font-weight:700}</style></head><body><div class="f">' +
+    '<div class="c"><img src="logo-paghera.jpg" alt=""><br><b>PAGHERA AUTO SRL</b><br>Via Medole 81<br>46043 Castiglione delle Stiviere (MN)<br>P.IVA 02630620207</div>' +
+    '<div class="q">COPIA<br>non valida ai fini fiscali</div>' +
+    (ann ? '<div class="q">SCONTRINO ANNULLATO' + (a.numero ? '<br>con documento n. ' + esc(a.numero) + (a.data ? ' del ' + S.gg(a.data) : '') : '') + '</div>' : '') +
+    S.carta(d.contenuto, d.numero_scontrino_fiscale, S.gg(d.data) + ' ' + String(d.ora || '').slice(0, 5)) +
+    (nScheda(d) ? '<div class="c" style="margin-top:8px">Scheda ' + esc(nScheda(d)) + '</div>' : '') + '</div></body></html>';
+  document.body.appendChild(f);
 }
 
 function apri(d){
@@ -122,8 +140,10 @@ function apri(d){
   if (d.stato === 'annullato') h += S.nota('background:#F4F2EE;border:1px solid #DDD9D2;', esc(d.annullato_motivo || 'Annullato') + (d.annullo && d.annullo.da ? ' — ' + esc(d.annullo.da) : ''));
   h += '<div>Scheda <a href="scheda.html?id=' + encodeURIComponent(d.scheda_id || '') + '"><b>' + esc(nScheda(d)) + '</b></a> · ' + esc(d.cliente_nome || '') + (FASE[d.fase] ? ' · <b>' + FASE[d.fase] + '</b>' : '') + '</div>' +
     '<div style="font-family:monospace;font-size:13px;line-height:1.5;border:1px dashed #9A9690;border-radius:4px;padding:14px;background:#FCFBF9">' + S.carta(d.contenuto, d.numero_scontrino_fiscale, S.gg(d.data) + ' ' + String(d.ora || '').slice(0, 5)) + '</div>' +
+    (stampabile(d) ? '<button type="button" id="copia">🖨 Stampa una copia</button>' : '') +
     '<div id="azioni" style="display:flex;flex-direction:column;gap:10px"></div><div id="esito" role="status"></div>';
   corpo.innerHTML = h;
+  if ($('copia')) $('copia').onclick = () => stampaCopia(d);
   const az = $('azioni'), dice = (stile, t) => { $('esito').innerHTML = S.nota(stile, t); };
   const lavora = async (b, testo, f) => {
     const campi = o.querySelectorAll('button,input'); campi.forEach(x => x.disabled = true); o.dataset.occupata = '1'; b.textContent = testo;
@@ -166,11 +186,13 @@ function apri(d){
   const d = new Date(), iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
   $('al').value = iso(d); d.setDate(d.getDate() - 30); $('dal').value = iso(d);
   $('aggiorna').onclick = carica; $('dal').onchange = $('al').onchange = carica; $('cerca').oninput = disegna;
-  $('tab').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-id]'); if (tr){ const x = righe.find(y => y.id === tr.dataset.id); if (x) apri(x); } });
+  $('tab').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-id]'); if (tr){ const x = righe.find(y => y.id === tr.dataset.id); if (x) ev.target.closest('[data-copia]') ? stampaCopia(x) : apri(x); } });
   await carica();
   const id = new URLSearchParams(location.search).get('id');
   if (id) try { const x = righe.find(y => y.id === id) || (await leggi(id))[0]; if (x) apri(x); } catch(e){}
 })();
 </script>
+<!-- Avviso errori fatture -->
+<script src="fattura-avvisi.js?v=20270102a"></script>
 </body>
 </html>

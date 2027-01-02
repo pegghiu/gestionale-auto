@@ -118,4 +118,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', monta); else monta();
 
   window.Richieste = { apri: apri };
+
+  // avviso errori delle fatture elettroniche, in tutte le pagine che hanno questo pulsante (02/01/2027)
+  var fa = document.createElement('script'); fa.src = 'fattura-avvisi.js?v=20270102a'; document.head.appendChild(fa);
 })();

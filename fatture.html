@@ -134,14 +134,17 @@ function disegna(){
   $('dal').value = anno + '-01-01'; $('al').value = anno + '-12-31';
   $('dal').onchange = $('al').onchange = carica; $('cerca').oninput = disegna;
   $('serie').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; scelta = b.dataset.s; disegna(); const n = $('serie').querySelector('[data-s="' + scelta + '"]'); if (n) n.focus(); };
-  const apri = (id, storna) => FatturaNuova.apri({ sb:_sb, serie:SERIE, scelta, id, storna, dopo:carica }).catch(e => stato(e.message || String(e), true));
+  // scartata o rifiutata: nel modulo si legge il motivo
+  const motivo = async id => { try { const r = await _sb.rpc('fatture_problemi'), x = (r.data || []).find(y => y.id === id); return x && x.motivo ? 'Motivo dell’errore: ' + x.motivo : ''; } catch(e){ return ''; } };
+  const fine = async () => { await carica(); if (window.FattureAvvisi) FattureAvvisi.controlla(); };
+  const apri = async (id, storna) => FatturaNuova.apri({ sb:_sb, serie:SERIE, scelta, id, storna, avviso:id ? await motivo(id) : '', dopo:fine }).catch(e => stato(e.message || String(e), true));
   $('nuova').hidden = false; $('nuova').onclick = () => apri();
   // schede 2026 rimaste su ProMEK senza documento (promek-schede.js)
   const contaPk = async () => { try { const n = await PromekSchede.quante(_sb); $('promek').textContent = 'Schede ProMEK (' + n + ')'; } catch(e){} };
   $('promek').hidden = false; $('promek').onclick = () => PromekSchede.apri({ sb:_sb, dopo:async () => { await carica(); await contaPk(); } }).catch(e => stato(e.message || String(e), true));
   contaPk();
   $('tab').onclick = ev => { const b = ev.target.closest('.apri'); if (!b) return; const ko = e => stato(e.message || String(e), true);
-    if (b.dataset.invia) FatturaInvio.apri({ sb:_sb, id:b.dataset.invia, dopo:async () => { giri = 0; await carica(); } }).catch(ko); else if (b.dataset.copia) FatturaPdf.apri({ sb:_sb, id:b.dataset.copia }).catch(ko); else if (b.dataset.manda) FatturaPdf.manda({ sb:_sb, id:b.dataset.manda }).catch(ko); else apri(b.dataset.id, b.dataset.storna); };
+    if (b.dataset.invia) FatturaInvio.apri({ sb:_sb, id:b.dataset.invia, dopo:async () => { giri = 0; await fine(); } }).catch(ko); else if (b.dataset.copia) FatturaPdf.apri({ sb:_sb, id:b.dataset.copia }).catch(ko); else if (b.dataset.manda) FatturaPdf.manda({ sb:_sb, id:b.dataset.manda }).catch(ko); else apri(b.dataset.id, b.dataset.storna); };
   await carica();
   // Esiti dello SdI: all'apertura e poi ogni 30 secondi finché c'è una fattura «Inviata» (Gianluca, 02/01/2027). Dopo 20 minuti basta: si rilegge riaprendo la pagina.
   let leggo = false;
@@ -153,7 +156,16 @@ function disegna(){
     leggo = false;
   };
   await esiti(); setInterval(esiti, 30000);
+  // arrivo dall'avviso: si apre la fattura se si può correggere, altrimenti la si mostra da sola
+  const voluta = new URLSearchParams(location.search).get('apri');
+  if (voluta){
+    history.replaceState(null, '', 'fatture.html');
+    const d = righe.find(x => x.id === voluta);
+    if (d && daInviare(d)) apri(d.id); else if (d){ $('cerca').value = numero(d); scelta = d.serie; disegna(); } else stato('La fattura dell’avviso non è in questo periodo: cambia le date.', true);
+  }
 })();
 </script>
+<!-- Avviso errori fatture -->
+<script src="fattura-avvisi.js?v=20270102a"></script>
 </body>
 </html>
