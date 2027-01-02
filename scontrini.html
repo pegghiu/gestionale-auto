@@ -62,6 +62,8 @@ tr.dub td{background:#FDECEC}
 const _sb = window.supabase.createClient('https://iztrrgqkzsovorcmixum.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6dHJyZ3FrenNvdm9yY21peHVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMDI3NzMsImV4cCI6MjA4OTc3ODc3M30.3IyUCDpFs9x_iSi5C4asodt5_O3F_cwgdb3eBkoQh3U');
 </script>
 <script src="scontrino.js?v=20261231e"></script>
+<script src="fattura-pdf.js?v=20270102e"></script>
+<script src="scontrino-pdf.js?v=20270102b"></script>
 <script>
 const $ = i => document.getElementById(i), S = window.ScontrinoUI, esc = S.esc, eur = n => S.num(n) + ' €';
 const FASE = { acconto:'Acconto', saldo:'Saldo', unico:'' };
@@ -112,7 +114,7 @@ function disegna(){
   stato(l.length ? '' : (righe.length ? 'Nessuno scontrino con questa ricerca.' : 'Nessuno scontrino fatto dal gestionale in questo periodo.'));
   $('tab').innerHTML = '<table><thead><tr><th>Numero</th><th>Data</th><th>Scheda</th><th>Targa</th><th>Cliente</th><th>Pagamento</th><th class="r">Totale</th><th>Stato</th><th></th></tr></thead><tbody>' +
     l.map(d => '<tr data-id="' + esc(d.id) + '" class="' + (incerto(d) ? 'dub' : d.stato === 'annullato' ? 'ann' : '') + '"><td class="n">' + esc(numero(d)) + '</td><td>' + S.gg(d.data) + (d.ora ? ' ' + esc(String(d.ora).slice(0, 5)) : '') + '</td><td>' + esc(nScheda(d)) + '</td><td>' + esc(d.veicolo_targa || '') + '</td><td>' + esc(d.cliente_nome || '') + '</td><td>' +
-      modi(d).map(k => S.MODI[k]).join(' + ') + (FASE[d.fase] ? ' · <b>' + FASE[d.fase] + '</b>' : '') + '</td><td class="r"><b>' + eur(d.totale) + '</b></td><td>' + etichetta(d) + '</td><td class="r">' + (stampabile(d) ? '<button type="button" data-copia title="Stampa una copia dello scontrino">🖨 Copia</button> ' : '') + '<button type="button">Apri</button></td></tr>').join('') + '</tbody></table>';
+      modi(d).map(k => S.MODI[k]).join(' + ') + (FASE[d.fase] ? ' · <b>' + FASE[d.fase] + '</b>' : '') + '</td><td class="r"><b>' + eur(d.totale) + '</b></td><td>' + etichetta(d) + '</td><td class="r">' + (stampabile(d) ? (d.stato === 'emesso' ? '<button type="button" data-manda title="Manda al cliente una copia, per mail o WhatsApp">📨 Manda</button> ' : '') + '<button type="button" data-copia title="Stampa una copia dello scontrino">🖨 Copia</button> <button type="button" data-a4 title="Stampa una copia su foglio A4, con la grafica della fattura">🖨 A4</button> ' : '') + '<button type="button">Apri</button></td></tr>').join('') + '</tbody></table>';
 }
 
 // Copia di cortesia (02/01/2027, Gianluca): esce dalla stampante del PC, non dalla cassa, e non è un documento fiscale.
@@ -133,6 +135,14 @@ function stampaCopia(d){
   document.body.appendChild(f);
 }
 
+const mandaCopia = (d, b) => prepara(b, () => ScontrinoPdf.manda(_sb, d)), stampaA4 = (d, b) => prepara(b, () => ScontrinoPdf.stampaA4(_sb, d));
+async function prepara(b, f){
+  b.disabled = true;
+  try { await f(); stato(''); }
+  catch(e){ S.chiudi(); stato('Copia non preparata: ' + (e.message || e), true); scrollTo(0, 0); }
+  b.disabled = false;
+}
+
 function apri(d){
   const o = S.finestra('Scontrino ' + (d.numero_scontrino_fiscale || 'da controllare')), corpo = $('scoCorpo'), dub = incerto(d), ann = d.stato === 'emesso' && dub;
   let h = '';
@@ -140,10 +150,12 @@ function apri(d){
   if (d.stato === 'annullato') h += S.nota('background:#F4F2EE;border:1px solid #DDD9D2;', esc(d.annullato_motivo || 'Annullato') + (d.annullo && d.annullo.da ? ' — ' + esc(d.annullo.da) : ''));
   h += '<div>Scheda <a href="scheda.html?id=' + encodeURIComponent(d.scheda_id || '') + '"><b>' + esc(nScheda(d)) + '</b></a> · ' + esc(d.cliente_nome || '') + (FASE[d.fase] ? ' · <b>' + FASE[d.fase] + '</b>' : '') + '</div>' +
     '<div style="font-family:monospace;font-size:13px;line-height:1.5;border:1px dashed #9A9690;border-radius:4px;padding:14px;background:#FCFBF9">' + S.carta(d.contenuto, d.numero_scontrino_fiscale, S.gg(d.data) + ' ' + String(d.ora || '').slice(0, 5)) + '</div>' +
-    (stampabile(d) ? '<button type="button" id="copia">🖨 Stampa una copia</button>' : '') +
+    (stampabile(d) ? (d.stato === 'emesso' ? '<button type="button" id="manda">📨 Manda una copia</button>' : '') + '<button type="button" id="copia">🖨 Stampa una copia</button><button type="button" id="a4">🖨 Stampa su A4, come la fattura</button>' : '') +
     '<div id="azioni" style="display:flex;flex-direction:column;gap:10px"></div><div id="esito" role="status"></div>';
   corpo.innerHTML = h;
   if ($('copia')) $('copia').onclick = () => stampaCopia(d);
+  if ($('a4')) $('a4').onclick = () => stampaA4(d, $('a4'));
+  if ($('manda')) $('manda').onclick = () => mandaCopia(d, $('manda'));
   const az = $('azioni'), dice = (stile, t) => { $('esito').innerHTML = S.nota(stile, t); };
   const lavora = async (b, testo, f) => {
     const campi = o.querySelectorAll('button,input'); campi.forEach(x => x.disabled = true); o.dataset.occupata = '1'; b.textContent = testo;
@@ -186,7 +198,7 @@ function apri(d){
   const d = new Date(), iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
   $('al').value = iso(d); d.setDate(d.getDate() - 30); $('dal').value = iso(d);
   $('aggiorna').onclick = carica; $('dal').onchange = $('al').onchange = carica; $('cerca').oninput = disegna;
-  $('tab').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-id]'); if (tr){ const x = righe.find(y => y.id === tr.dataset.id); if (x) ev.target.closest('[data-copia]') ? stampaCopia(x) : apri(x); } });
+  $('tab').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-id]'); if (tr){ const x = righe.find(y => y.id === tr.dataset.id); if (x) { const m = ev.target.closest('[data-manda]'); const f = ev.target.closest('[data-a4]'); if (m) mandaCopia(x, m); else if (f) stampaA4(x, f); else if (ev.target.closest('[data-copia]')) stampaCopia(x); else apri(x); } } });
   await carica();
   const id = new URLSearchParams(location.search).get('id');
   if (id) try { const x = righe.find(y => y.id === id) || (await leggi(id))[0]; if (x) apri(x); } catch(e){}
